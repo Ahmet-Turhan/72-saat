@@ -1,0 +1,48 @@
+# Özel çalışma dosyaları (ilk commit'ten itibaren hariç)
+CLAUDE.md
+PROGRESS.md
+docs/learning/
+.claude/
+
+# Veri
+data/raw/
+data/samples/
+data/processed/*
+!data/processed/.gitkeep
+*.tif
+*.tiff
+*.zip
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Model ağırlıkları ve çıktılar
+*.pt
+*.pth
+*.ckpt
+runs/
+wandb/
+
+# Node
+node_modules/
+dist/
+
+# Ortam ve sırlar
+.env
+.env.*
+
+# İşletim sistemi / editör
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Üretilen büyük raporlar
+reports/*.html
+cache/
