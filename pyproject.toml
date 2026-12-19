@@ -14,7 +14,23 @@ dependencies = [
     "folium>=0.17",
     "scikit-image>=0.24",
     "requests>=2.32",
+    "torch>=2.16",
+    "torchvision>=0.29",
+    "segmentation-models-pytorch>=0.5",
+    "scikit-learn>=1.6",
+    "pyarrow>=18",
+    "huggingface-hub>=0.30",
 ]
+
+# PyTorch CUDA 13.2 tekerlekleri (Windows/Linux); macOS PyPI'dan CPU sürümü
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform != 'darwin'" }]
+torchvision = [{ index = "pytorch-cu132", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]

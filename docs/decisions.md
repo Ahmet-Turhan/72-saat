@@ -51,3 +51,33 @@ Each entry records a decision, the alternatives considered and the rationale.
 ## D-009 xBD source
 - **Decision:** Hugging Face mirror `kshitijrajsharma/xview2-xbd` (parquet, CC BY-NC-SA 4.0 retained), train + test splits only.
 - **Rationale:** No account required, license and attribution preserved, split structure matches the official release. Image/label counts are checked against the official release before use; xview2.org remains the fallback.
+
+## D-010 Building footprints: Microsoft Global ML Building Footprints
+- **Alternatives:** pre-event OSM snapshot, current OSM, Microsoft Global ML Building Footprints.
+- **Evidence:** A dated Overpass query shows almost no pre-event OSM buildings in the study towns (Islahiye + Antakya centres: 353 buildings on 2023-02-05 vs 17,618 today); most were mapped after the event. Current OSM misses many collapsed buildings: share of EMS *Destroyed* polygons with a footprint within 10 m is 16 % (Antakya) and 37 % (Islahiye) for OSM vs 82 % and 97 % for Microsoft (`reports/footprint_coverage.csv`, `scripts/footprint_coverage.py`). Microsoft coverage of destroyed buildings is not lower than of intact ones, so its footprints are not systematically missing collapsed buildings.
+- **Decision:** Microsoft footprints (ODbL) are the building layer for damage inference. Current OSM is read from the Geofabrik Turkey extract (`turkey-latest.osm.pbf`, MD5-verified) only for comparison.
+- **Limitation:** Footprint dates vary and are not documented per building; footprints and imagery are offset by a few metres.
+
+## D-011 Damage model: per-building Siamese classifier
+- **Alternatives:** (A) per-building classifier on pre/post crops, (B) pixel-wise Siamese U-Net.
+- **Decision:** (A). Footprints are an input of the pipeline, so localisation does not need to be learned; the task reduces to 4-class classification and the confidence comes out per building.
+- **Design:** Shared ResNet-34 encoder (ImageNet weights, 4 input channels: RGB + building mask) applied to pre and post crops; feature maps and their difference are fused and classified. Crops are square, centred on the building, side = 2 × building extent, resized to 96 px, so imagery of different resolution looks alike to the model. Loss: cross-entropy with 1/√frequency class weights and 0.05 label smoothing. Augmentation on GPU: rotations/flips, independent brightness/contrast for pre and post, random ±8 px post-image shift (misregistration, D-008). Model selection on validation macro-F1; probabilities calibrated with temperature scaling on the validation split.
+- **xBD instances:** The Hugging Face mirror provides masks, not polygons. Buildings are recovered as 4-connected components per damage class (≥ 20 px); touching buildings of the same class may merge. Area-weighted scores therefore equal the official pixel-level damage F1 given ground-truth localisation.
+- **Split:** validation = training images with `crc32(name) % 10 == 0` (≈ 10 %, proportional per disaster); the official test split is used only for the final report.
+
+## D-012 EMS validation unit: EMS polygon
+- **Finding:** EMSR648 `builtUpA` polygons are mostly building blocks, not single buildings (Islahiye median 4,558 m², median 6 Microsoft buildings per polygon, max 195); damaged structures are usually separate, smaller polygons (median ≈ 1,000–1,500 m²).
+- **Decision:** Agreement is measured per EMS polygon. Predictions of the buildings whose centroid lies in the polygon are combined by two rules, both reported: *area* (area-weighted mean damage probability; area-weighted majority class) and *max* (most severe building). The binary level uses Damaged + Destroyed as positive; a variant including Possibly damaged is reported. This refines D-002.
+
+## D-013 Tooling added for damage detection
+- **PyTorch 2.16 (CUDA 13.2)** from the official PyTorch wheel index, declared in `pyproject.toml` (`tool.uv.index`) so the lock file pins the CUDA build.
+- **timm** (via segmentation_models_pytorch) for the pretrained encoder.
+- **Baseline classifier:** scikit-learn `HistGradientBoostingClassifier` on 20 hand-crafted change features. Alternatives LightGBM / XGBoost add native dependencies for no expected gain at this data size.
+- **OSM access:** Geofabrik extract read with GDAL's OSM driver (already present via pyogrio). Public Overpass instances were overloaded or missing history data during the work, and the ohsome API v2 requires an API key.
+- **Figures:** Pillow (already installed) instead of adding matplotlib.
+
+## D-014 Decision threshold adapted to Turkey; final model choice
+- **Problem:** The argmax of the xBD-calibrated classes under-calls damage in Islahiye and over-calls it in Osmaniye.
+- **Decision:** Binary decisions use a threshold on p(major) + p(destroyed) that maximises binary F1 against EMS. Its effect is measured out of region (threshold for each area chosen on the other areas): headline binary F1 0.24 → 0.30, baseline under the same procedure 0.16. The operational threshold, fitted on all three headline areas, is 0.360. Class probabilities are kept unchanged for downstream use.
+- **Model choice:** A retrained variant with footprint-offset (±16 px mask shift) and resolution-degradation augmentation kept xBD performance but lowered Turkish agreement (AUC 0.71 → 0.65), so the model without these augmentations is used.
+- **Rationale:** Uses no labels of an area to set that area's threshold; keeps the trained model and calibration untouched.

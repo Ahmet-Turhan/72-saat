@@ -46,3 +46,6 @@ Thumbs.db
 # Üretilen büyük raporlar
 reports/*.html
 cache/
+
+# Eğitim çıktıları
+models/

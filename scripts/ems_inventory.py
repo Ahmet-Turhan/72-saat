@@ -59,7 +59,7 @@ def main(zdir: Path) -> None:
     print(gdf[["aoi", "product", "name", "n_buildings"]].to_string())
     print("\nTüm hasar sınıfları:", dict(all_classes))
     print("\nÖrnek görüntü bilgisi:", rows[0]["images"])
-    print("imageFootprint kolonları:", list(read_layer(sorted(zdir.glob("*.zip"))[0], "imageFootprintA").columns))
+    print("imageFootprint kolonları:", list(read_layer(min(zdir.glob("*.zip")), "imageFootprintA").columns))
 
 
 if __name__ == "__main__":

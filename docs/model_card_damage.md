@@ -1,0 +1,36 @@
+# Model Card – Building Damage Classifier
+
+## Overview
+- **Task:** Classify each building into no damage / minor / major / destroyed (xBD scale) from a pre-event and a post-event satellite image, with a calibrated confidence.
+- **Architecture:** Siamese ResNet-34 (ImageNet weights, timm). Input per image: RGB + building mask (4 channels), 96 × 96 crop, side = 2 × building extent. Encoder features of both images and their difference are fused (1 × 1 conv) and classified.
+- **Output:** 4 class probabilities (temperature-scaled, T = 0.946), `p_damaged = p(major) + p(destroyed)`, binary decision at threshold 0.360 (fitted on Turkish EMS data, see report §2.2), confidence and normalised entropy.
+- **Weights:** `models/damage/resnet34/best.pt` (epoch 16 of 20). Licence CC BY-NC-SA 4.0 (inherits xBD terms).
+
+## Training data
+xBD (xView2) train split via the Hugging Face mirror `kshitijrajsharma/xview2-xbd` (SHA-256 verified, 2,799 image pairs). Building instances are derived from damage masks (4-connected components per class, ≥ 20 px): 98,611 training and 10,893 validation buildings (validation = ~10 % of images, fixed hash). xBD contains no Turkish imagery and few earthquake scenes.
+
+Training: AdamW, one-cycle LR 3e-4, batch 256, bf16, 20 epochs (~22 min on an RTX 4070 Laptop GPU). Loss: cross-entropy with 1/√frequency class weights and 0.05 label smoothing. Augmentation: rotations/flips, independent brightness/contrast for pre and post, ±8 px post-image shift.
+
+## Evaluation (details: `reports/damage_report.md`)
+| Data | Metric | Model | Baseline |
+|---|---|---|---|
+| xBD test (36,292 buildings) | pixel damage F1 (harmonic) | 0.671 | 0.508 |
+| xBD test | ECE | 0.032 | – |
+| Turkey, 3 areas vs EMS | AUC (damaged vs not) | 0.71 | 0.50 |
+| Turkey, 3 areas vs EMS | binary F1, out-of-region threshold | 0.30 | 0.16 |
+
+## Intended use
+Ranking and first-pass screening of buildings for verification (e.g. drone reconnaissance) in the first days after an earthquake, inside a decision-support prototype. Not a substitute for field assessment or official damage grading.
+
+## Limitations
+- **Domain gap.** Trained on xBD (mostly US hurricanes, floods, fires); agreement with EMS in Turkey is modest (binary F1 0.12–0.50 depending on area). Recall of damaged blocks is low with the xBD decision rule; the Turkey-adapted threshold trades precision for recall.
+- **Imagery.** Oblique (~40°) and coarser (0.77 m) post-event images reduce performance (Osmaniye). Pre-event images from winter have long shadows.
+- **Footprints.** Microsoft footprints have undocumented capture dates and are offset by a few metres from the imagery; footprints falling on shadows cause false alarms.
+- **Co-registration.** Per-200 m-block translation only (median offsets 5.0 m Islahiye, 8.3 m Osmaniye, 8.5 m Antakya, 9.7 m Kahramanmaraş); building lean in oblique images is not corrected. In Kahramanmaraş most blocks fall back to the median shift.
+- **Reference labels.** EMS grading is conservative and mostly block-level; reported Turkish scores measure agreement with EMS, not with ground truth.
+- **xBD instances.** Touching buildings of the same class merge into one instance; minor damage remains the weakest class (F1 0.46).
+- **ShakeMap** (used elsewhere in the system) is the current revision, not the real-time version available on the day.
+- **Calibration** was fitted on xBD validation data; probabilities are not calibrated for Turkey.
+
+## Attribution
+xBD: Gupta et al. 2019, CC BY-NC-SA 4.0. Imagery: Maxar Open Data Program, CC BY-NC 4.0. Reference labels: © European Union, Copernicus Emergency Management Service (EMSR648). Footprints: Microsoft Global ML Building Footprints, ODbL.

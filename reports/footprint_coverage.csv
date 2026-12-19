@@ -1,0 +1,33 @@
+region,source,ems_class,n_ems,covered,n_footprints,within_10m
+Islahiye,osm_current,Damaged,69,0.304,5304,0.58
+Islahiye,osm_current,Destroyed,65,0.215,5304,0.369
+Islahiye,osm_current,No visible damage,478,0.343,5304,0.697
+Islahiye,osm_current,Possibly damaged,33,0.455,5304,0.727
+Islahiye,microsoft,Damaged,69,0.638,5214,0.884
+Islahiye,microsoft,Destroyed,65,0.769,5214,0.969
+Islahiye,microsoft,No visible damage,478,0.354,5214,0.724
+Islahiye,microsoft,Possibly damaged,33,0.606,5214,0.818
+Antakya,osm_current,Damaged,212,0.344,51339,0.561
+Antakya,osm_current,Destroyed,68,0.132,51339,0.162
+Antakya,osm_current,No visible damage,3295,0.391,51339,0.662
+Antakya,osm_current,Possibly damaged,114,0.316,51339,0.632
+Antakya,microsoft,Damaged,212,0.528,56162,0.854
+Antakya,microsoft,Destroyed,68,0.588,56162,0.824
+Antakya,microsoft,No visible damage,3295,0.459,56162,0.743
+Antakya,microsoft,Possibly damaged,114,0.386,56162,0.754
+Osmaniye,osm_current,Damaged,133,0.579,39309,0.895
+Osmaniye,osm_current,Destroyed,33,0.515,39309,0.848
+Osmaniye,osm_current,No visible damage,2075,0.5,39309,0.851
+Osmaniye,osm_current,Possibly damaged,83,0.59,39309,0.892
+Osmaniye,microsoft,Damaged,133,0.511,32910,0.872
+Osmaniye,microsoft,Destroyed,33,0.545,32910,0.939
+Osmaniye,microsoft,No visible damage,2075,0.471,32910,0.849
+Osmaniye,microsoft,Possibly damaged,83,0.566,32910,0.904
+Kahramanmaras,osm_current,Damaged,185,0.708,54244,0.795
+Kahramanmaras,osm_current,Destroyed,286,0.364,54244,0.594
+Kahramanmaras,osm_current,No visible damage,3692,0.961,54244,0.981
+Kahramanmaras,osm_current,Possibly damaged,456,0.765,54244,0.888
+Kahramanmaras,microsoft,Damaged,185,0.827,40115,0.892
+Kahramanmaras,microsoft,Destroyed,286,0.888,40115,0.958
+Kahramanmaras,microsoft,No visible damage,3692,0.932,40115,0.978
+Kahramanmaras,microsoft,Possibly damaged,456,0.884,40115,0.967
