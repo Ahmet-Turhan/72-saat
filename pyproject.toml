@@ -20,6 +20,8 @@ dependencies = [
     "scikit-learn>=1.6",
     "pyarrow>=18",
     "huggingface-hub>=0.30",
+    "ortools>=9.10",
+    "simpy>=4.1",
 ]
 
 # PyTorch CUDA 13.2 tekerlekleri (Windows/Linux); macOS PyPI'dan CPU sürümü

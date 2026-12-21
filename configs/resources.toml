@@ -1,0 +1,94 @@
+# Resource planning and simulation configuration
+# Time unit: minutes; distances: metres; T+0 = 2023-02-06 01:17:34 UTC (Mw 7.8 origin time)
+
+[event]
+origin_utc = "2023-02-06T01:17:34Z"
+horizon_h = 72
+
+# ---- Vehicle types (generic: a new type only needs a new table) ----
+[vehicle_types.recon_drone]
+kind = "air"
+cruise_speed_mps = 15.0      # below the 23 m/s maximum of a DJI Matrice 30T (published spec)
+endurance_min = 41.0         # published lab maximum flight time (Matrice 30T)
+usable_share = 0.75          # planning share of endurance: reserve for wind, climb and landing
+swap_min = 5.0               # battery hot-swap on the ground (assumption)
+tasks = ["scan", "verify"]
+
+[vehicle_types.ground_team]
+kind = "road"
+walk_speed_mps = 1.0         # from the road to the cell centre
+tasks = ["search"]
+
+# ---- Task types ----
+[task_types.scan]            # cover a cell with a nadir camera (lawnmower pattern)
+swath_m = 100.0              # ground footprint width at the flight altitude (assumption)
+speed_mps = 8.0              # scanning speed
+turn_min = 0.25              # per lane turn
+
+[task_types.verify]          # low oblique orbit over the most damaged part of a cell
+duration_min = 3.0
+
+[task_types.search]          # ground search and rescue in a cell
+base_min = 60.0
+per_damaged_building_min = 10.0
+max_min = 480.0
+
+# ---- Road travel (OSM highway class → km/h, post-event conditions) ----
+[road_speed_kmh]
+motorway = 60
+trunk = 50
+primary = 40
+secondary = 30
+tertiary = 25
+default = 15                 # residential, service, unclassified, links
+debris_factor = 0.7          # slowdown applied to every road in the affected area (assumption)
+
+# ---- Planners ----
+[drone_planner]
+batch_cells = 250            # cells planned per routing call
+time_limit_s = 20
+verify_top_n = 30            # after the damage layer: top priority cells get a verify orbit
+value_floor = 0.01
+
+[team_planner]
+drone_verified_bonus = 1.5   # value multiplier for cells already observed by a drone
+
+# ---- Fleets per area (launch points: k-means on pre-imagery priority, snapped to the road network) ----
+[fleet.Islahiye]
+drones = 2
+launch_points = 1
+teams = 3
+drones_from_h = 3.0
+teams_from_h = 4.0
+
+[fleet.Antakya]
+drones = 4
+launch_points = 2
+teams = 6
+drones_from_h = 3.0
+teams_from_h = 4.0
+
+[fleet.Osmaniye]
+drones = 3
+launch_points = 2
+teams = 4
+drones_from_h = 3.0
+teams_from_h = 4.0
+
+[fleet.Kahramanmaras]
+drones = 4
+launch_points = 2
+teams = 5
+drones_from_h = 3.0
+teams_from_h = 4.0
+
+# ---- Simulation perturbations ----
+[simulation]
+replications = 50
+seed = 72
+wind_speed_factor_sd = 0.10      # per sortie: ground speed multiplier ~ N(1, sd)
+endurance_factor_sd = 0.08       # per sortie: endurance multiplier ~ N(1, sd), cold and wind
+drone_failure_per_sortie = 0.02
+drone_repair_h = 4.0
+team_travel_sigma = 0.25         # lognormal travel-time noise
+team_work_sigma = 0.30           # lognormal work-time noise

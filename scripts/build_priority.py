@@ -95,6 +95,9 @@ def road_network(poly, crs: str, cfg: dict, aoi: str) -> tuple[gpd.GeoDataFrame,
     lines = pyogrio.read_dataframe(pbf, layer="lines", bbox=tuple(bounds4326), columns=["highway"],
                                    where=f"highway IN ({hw})").to_crs(crs)
     seg = gpd.GeoDataFrame(geometry=list(shapely.unary_union(lines.geometry.values).geoms), crs=crs)  # düğümleme
+    # düğümlemede kaybolan yol sınıfı: parçanın orta noktasına en yakın özgün çizgiden
+    mid = gpd.GeoDataFrame(geometry=seg.geometry.interpolate(0.5, normalized=True), crs=crs)
+    seg["highway"] = gpd.sjoin_nearest(mid, lines[["highway", "geometry"]]).groupby(level=0).highway.first()
     dmg = ems_layer(aoi, "transportationL")
     removed = 0
     if len(dmg):
