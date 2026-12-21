@@ -81,3 +81,17 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Decision:** Binary decisions use a threshold on p(major) + p(destroyed) that maximises binary F1 against EMS. Its effect is measured out of region (threshold for each area chosen on the other areas): headline binary F1 0.24 → 0.30, baseline under the same procedure 0.16. The operational threshold, fitted on all three headline areas, is 0.360. Class probabilities are kept unchanged for downstream use.
 - **Model choice:** A retrained variant with footprint-offset (±16 px mask shift) and resolution-degradation augmentation kept xBD performance but lowered Turkish agreement (AUC 0.71 → 0.65), so the model without these augmentations is used.
 - **Rationale:** Uses no labels of an area to set that area's threshold; keeps the trained model and calibration untouched.
+
+## D-015 Cell priority score
+- **Form:** Weighted geometric mean of components normalised to 0..1 (each divided by its 99th percentile within the area and clipped). A cell with no damage or no population scores 0. Weights are in `configs/priority.toml` (post imagery: damage 1, population 1, access 0.5; before imagery: shaking 1, population 1, building density 1, access 0.5).
+- **Alternative:** Weighted sum. It lets a large population compensate for zero damage, which contradicts the purpose of the score.
+- **Access direction:** Reachable cells rank higher (access = exp(−distance to the road network / 150 m)). Ground teams can act only where they can reach. Access never reaches zero, so isolated cells fall back in the list but stay in it, and they keep a high drone task value through uncertainty.
+- **Road network:** Drivable OSM roads (Geofabrik extract), noded, reduced to the largest connected component; segments that lie ≥ 50 % within 10 m of an EMS Damaged/Destroyed road are removed (Islahiye 135, Antakya 205, Osmaniye 4, Kahramanmaraş 227 segments).
+- **Before imagery:** shaking = max MMI of the two 6 February ShakeMaps at the cell centre, scaled linearly from MMI 5 (0) to 9 (1); building density = Microsoft footprint area. The damage layer replaces it at the acquisition time of the first post-event image of the area.
+- **Explanation:** Each cell carries its normalised components and their percentile among active cells; the component with the highest percentile is reported as the main driver.
+- **Uncertainty (D-003):** U = 1 − Π(1 − w·u) over building-area-weighted normalised prediction entropy (w 1), share of buildings without usable imagery (w 1) and share in blocks with unreliable co-registration (w 0.5). Buildings without imagery take the area's mean damage probability. Drone task value = priority × uncertainty.
+
+## D-016 Damage component: expected damaged footprint area
+- **Alternatives:** expected number of damaged buildings Σp, expected damaged footprint area Σ(p × area), thresholded count.
+- **Check:** Per-cell Spearman correlation and share of EMS damaged structures captured by the top 10 % cells. Σ(p × area) captures 0.57 / 0.46 / 0.26 / 0.49 (Antakya / Islahiye / Osmaniye / Kahramanmaraş) against 0.30 / 0.42 / 0.19 / 0.13 for Σp and 0.35 / 0.44 / 0.19 / 0.21 for building area alone (random: 0.10).
+- **Decision:** Σ(p × area). Large damaged buildings hold more occupants; the building count is dominated by small structures. The EMS comparison is a consistency check, because EMS is also the reference used to set the damage threshold.

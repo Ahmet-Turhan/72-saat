@@ -38,16 +38,20 @@ def ems_points(aoi: str) -> gpd.GeoDataFrame:
     return g
 
 
-def ems_buildings(aoi: str) -> gpd.GeoDataFrame:
-    """EMS bina poligonları (AOI'nin en güncel ürünü, D-006) ve hasar derecesi."""
+def ems_layer(aoi: str, layer: str) -> gpd.GeoDataFrame:
+    """AOI'nin en güncel EMS ürününden (D-006) bir katman, ör. builtUp[AP], transportationL."""
     inv = gpd.read_file(RAW / "ems/aoi_inventory.geojson")
     inv = inv[inv.aoi == aoi]
     rank = inv["product"].map(lambda p: 0 if p == "PRODUCT" else int(p[-2:]))
     z = RAW / "ems/zips" / inv.loc[rank.idxmax(), "file"]
     parts = [gpd.read_file(f"zip://{z.as_posix()}!{n}") for n in ZipFile(z).namelist()
-             if re.search(r"_builtUp[AP]_r\d+_v\d+\.shp$", n)]
-    g = pd.concat(parts, ignore_index=True)
-    return g.to_crs(4326)[["damage_gra", "geometry"]]
+             if re.search(rf"_{layer}_r\d+_v\d+\.shp$", n)]
+    return pd.concat(parts, ignore_index=True).to_crs(4326) if parts else gpd.GeoDataFrame(geometry=[], crs=4326)
+
+
+def ems_buildings(aoi: str) -> gpd.GeoDataFrame:
+    """EMS bina poligonları/noktaları (AOI'nin en güncel ürünü, D-006) ve hasar derecesi."""
+    return ems_layer(aoi, "builtUp[AP]")[["damage_gra", "geometry"]]
 
 
 def quadkey(lon: float, lat: float, z: int = 9) -> str:

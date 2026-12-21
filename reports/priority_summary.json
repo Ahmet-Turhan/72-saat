@@ -1,0 +1,58 @@
+{
+ "Islahiye": {
+  "cells": 256,
+  "cells_with_buildings": 197,
+  "buildings": 5993,
+  "buildings_without_imagery": 9,
+  "damaged_roads_removed": 135,
+  "population": 12343,
+  "exp_damaged": 1148.0,
+  "exp_damaged_m2": 169465,
+  "damage_layer_available_utc": "2023-02-07T08:27:07+00:00",
+  "top10_overlap_pre_vs_post": 0.6,
+  "kendall_tau_pre_vs_post": 0.8801,
+  "uncertainty_mean": 0.494
+ },
+ "Antakya": {
+  "cells": 1480,
+  "cells_with_buildings": 1269,
+  "buildings": 48454,
+  "buildings_without_imagery": 3848,
+  "damaged_roads_removed": 205,
+  "population": 283670,
+  "exp_damaged": 9827.2,
+  "exp_damaged_m2": 2449817,
+  "damage_layer_available_utc": "2023-02-08T09:02:33+00:00",
+  "top10_overlap_pre_vs_post": 0.2,
+  "kendall_tau_pre_vs_post": 0.8817,
+  "uncertainty_mean": 0.6796
+ },
+ "Osmaniye": {
+  "cells": 601,
+  "cells_with_buildings": 552,
+  "buildings": 32038,
+  "buildings_without_imagery": 4863,
+  "damaged_roads_removed": 4,
+  "population": 164518,
+  "exp_damaged": 7849.9,
+  "exp_damaged_m2": 1623260,
+  "damage_layer_available_utc": "2023-02-08T09:02:25+00:00",
+  "top10_overlap_pre_vs_post": 0.4,
+  "kendall_tau_pre_vs_post": 0.8953,
+  "uncertainty_mean": 0.7588
+ },
+ "Kahramanmaras": {
+  "cells": 984,
+  "cells_with_buildings": 915,
+  "buildings": 37317,
+  "buildings_without_imagery": 14023,
+  "damaged_roads_removed": 227,
+  "population": 198920,
+  "exp_damaged": 12335.0,
+  "exp_damaged_m2": 4000122,
+  "damage_layer_available_utc": "2023-02-08T09:02:04+00:00",
+  "top10_overlap_pre_vs_post": 0.3,
+  "kendall_tau_pre_vs_post": 0.8761,
+  "uncertainty_mean": 0.9341
+ }
+}

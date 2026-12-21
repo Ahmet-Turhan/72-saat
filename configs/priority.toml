@@ -1,0 +1,44 @@
+# Cell priority and uncertainty configuration (250 m grid)
+
+[grid]
+cell_m = 250
+crs = "EPSG:32637"
+
+# Priority after the damage layer is available: weighted geometric mean of normalised components
+[weights.post]
+damage = 1.0      # expected damaged footprint area: sum of (p(major)+p(destroyed)) x footprint area
+population = 1.0  # HRSL population
+access = 0.5      # reachability by road (higher = easier; option A)
+
+# Priority before imagery: ShakeMap shaking × population × building density (+ access)
+[weights.pre]
+shaking = 1.0
+population = 1.0
+buildings = 1.0
+access = 0.5
+
+[normalize]
+quantile = 0.99   # components are divided by this quantile within the area and clipped to 1
+
+[access]
+scale_m = 150.0                 # distance at which access drops to 0.37
+damaged_road_buffer_m = 10.0    # EMS damaged/destroyed road segments are removed from the network
+damaged_road_overlap = 0.5      # share of an OSM segment inside the buffer to drop it
+drivable = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential",
+            "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link",
+            "living_street", "service"]
+
+[shaking]
+mmi_low = 5.0   # MMI at or below → 0
+mmi_high = 9.0  # MMI at or above → 1
+
+# Cell uncertainty = 1 − Π(1 − w·u)
+[uncertainty]
+model = 1.0      # building-area-weighted normalised entropy of the damage prediction
+no_image = 1.0   # share of buildings without usable pre/post imagery
+alignment = 0.5  # share of buildings in blocks with unreliable co-registration
+min_valid = 0.9  # minimum share of valid pixels in a crop to count as imaged
+
+[sensitivity]
+factors = [0.5, 1.5]
+top_k = 10
