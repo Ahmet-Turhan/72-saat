@@ -183,6 +183,20 @@ def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[l
         g[f"{name}_drone_h"] = np.round(np.where(np.isfinite(r.drone_visit), r.drone_visit / H, np.nan), 2)
         g[f"{name}_team_h"] = np.round(np.where(np.isfinite(r.team_visit), r.team_visit / H, np.nan), 2)
     g.to_crs(4326).to_file(out_dir / f"{region}_cells.geojson", driver="GeoJSON")
+    # zaman çizelgesi (panel): nominal çalıştırmada İHA uçuşları ve ekip hareketleri, saat cinsinden
+    def tl(r):
+        hr = lambda x: round(float(x) / H, 4)
+        return {"flights": [{"drone": f["drone"], "launch": f["launch"], "start": hr(f["start"]),
+                             "end": hr(f["start"] + f["duration"]), "failed": bool(f["failed"]),
+                             "visits": [[int(c), t, hr(a), hr(e)] for c, t, a, e in f["visits"]]} for f in r.flights],
+                "trips": [{"team": x["team"], "from": int(x["from"]), "cell": int(x["cell"]), "depart": hr(x["depart"]),
+                           "arrive": hr(x["arrive"]), "end": hr(x["end"])} for x in r.team_trips]}
+    ll = gpd.GeoSeries(gpd.points_from_xy(*launches.T), crs=CRS).to_crs(4326)
+    timeline = {"area": region, "origin_utc": area.event.origin_utc, "damage_layer_h": round(t_img / H, 3),
+                "horizon_h": horizon / H, "drones_from_h": fleet["drones_from_h"], "teams_from_h": fleet["teams_from_h"],
+                "cells": cells.cell_id.tolist(), "launches": [[round(p.x, 6), round(p.y, 6)] for p in ll],
+                "n_cells": n, "optimized": tl(nom), "baseline": tl(nom_b)}
+    (out_dir / f"{region}_timeline.json").write_text(json.dumps(timeline), encoding="utf-8")
     rows = []
     for phase, plan in (("pre", plan_pre), ("post", plan_post), ("baseline", plan_base)):
         for i, s in enumerate(plan):
@@ -198,7 +212,7 @@ def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[l
     runs = []
     t0 = time.perf_counter()
     for name, pol in policies.items():
-        for r in range(reps):
+        for r in range(reps):  # reps = 0: sadece plan ve zaman çizelgesi
             rng = np.random.default_rng([sim["seed"], r])  # iki yöntem aynı tohumları kullanır
             res = simulate(world, pol, rng=rng, **args)
             runs.append({"region": region, "method": name, "rep": r, **metrics(res, dv, post, horizon)})
@@ -209,7 +223,7 @@ def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[l
         "drone_plan_pre": times_pre, "drone_plan_post": times_post,
         "max_batch_solve_s": max(t["solve_s"] for t in times_pre + times_post),
         "sorties": {"pre": len(plan_pre), "post": len(plan_post), "baseline": len(plan_base)},
-        "simulation_s_per_run": round(t_sim / (2 * reps), 2), "total_s": round(time.perf_counter() - t_start, 1),
+        "simulation_s_per_run": round(t_sim / (2 * reps), 2) if reps else None, "total_s": round(time.perf_counter() - t_start, 1),
     }
     return runs, timing
 
@@ -222,7 +236,7 @@ def main() -> None:
     a = ap.parse_args()
     cfg = tomllib.loads((ROOT / "configs/resources.toml").read_text(encoding="utf-8"))
     pcfg = tomllib.loads((ROOT / "configs/priority.toml").read_text(encoding="utf-8"))
-    reps = a.reps or cfg["simulation"]["replications"]
+    reps = cfg["simulation"]["replications"] if a.reps is None else a.reps
     runs_path, timing_path = ROOT / "reports/simulation_runs.csv", ROOT / "reports/planning_timing.json"
     all_runs = pd.read_csv(runs_path) if runs_path.exists() else pd.DataFrame()
     timing = json.loads(timing_path.read_text(encoding="utf-8")) if timing_path.exists() else {}
@@ -230,6 +244,9 @@ def main() -> None:
         if region not in a.regions:
             continue
         runs, tm = run_region(area, cfg, pcfg, reps)
+        if not reps:  # sadece plan/zaman çizelgesi yenilendi; simülasyon sonuçlarına dokunma
+            print(region, "plan + timeline written", flush=True)
+            continue
         timing[region] = tm
         df = pd.DataFrame(runs)
         all_runs = pd.concat([all_runs[all_runs.region != region] if len(all_runs) else all_runs, df], ignore_index=True)

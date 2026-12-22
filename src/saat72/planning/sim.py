@@ -42,7 +42,8 @@ class Result:
     drone_visit: np.ndarray
     verify_visit: np.ndarray
     team_visit: np.ndarray
-    flights: list[dict] = field(default_factory=list)
+    flights: list[dict] = field(default_factory=list)      # İHA uçuşları (zaman çizelgesi için ziyaretler dahil)
+    team_trips: list[dict] = field(default_factory=list)   # ekip hareketleri
 
 
 def simulate(w: World, pol: Policy, drone: VehicleType, n_drones: list[int], team_start: list[int],
@@ -64,7 +65,7 @@ def simulate(w: World, pol: Policy, drone: VehicleType, n_drones: list[int], tea
             return max(0.5, rng.normal(1, sim["endurance_factor_sd"]))
         return float(rng.lognormal(0, sim[kind]))
 
-    def drone_proc(k: int):
+    def drone_proc(k: int, did: int):
         yield env.timeout(start_drone_s)
         home = w.launches[k]
         while True:
@@ -83,7 +84,7 @@ def simulate(w: World, pol: Policy, drone: VehicleType, n_drones: list[int], tea
             spd = drone.cruise_speed_mps * draw("wind")
             lim = limit_s * draw("endurance")
             fail_at = int(rng.integers(len(todo))) if rng is not None and rng.random() < sim["drone_failure_per_sortie"] else -1
-            t0, pos, done = env.now, home, 0
+            t0, pos, done, visits = env.now, home, 0, []
             for i, (c, task, sv) in enumerate(todo):
                 leg = np.linalg.norm(w.xy[c] - pos) / spd
                 back = np.linalg.norm(w.xy[c] - home) / spd
@@ -94,10 +95,11 @@ def simulate(w: World, pol: Policy, drone: VehicleType, n_drones: list[int], tea
                 arr = res.verify_visit if task == "verify" else res.drone_visit
                 arr[c] = min(arr[c], env.now)
                 res.drone_visit[c] = min(res.drone_visit[c], env.now)
+                visits.append((c, task, env.now - sv, env.now))  # (hücre, görev, varış, bitiş)
                 if i == fail_at:
                     break
             yield env.timeout(np.linalg.norm(pos - home) / spd)
-            res.flights.append({"launch": k, "start": t0, "duration": env.now - t0, "limit": lim,
+            res.flights.append({"drone": did, "launch": k, "start": t0, "visits": visits, "duration": env.now - t0, "limit": lim,
                                 "cells": done, "planned": len(todo), "failed": fail_at >= 0 and done == fail_at + 1})
             rest = todo[done:]
             if rest:  # yarım kalan hücreler bir sonraki sortiye
@@ -162,14 +164,21 @@ def simulate(w: World, pol: Policy, drone: VehicleType, n_drones: list[int], tea
             c = yield ev
             if c is None:
                 return
+            depart = env.now
             yield env.timeout(w.travel[place, c] * draw("team_travel_sigma"))
             res.team_visit[c] = env.now
-            yield env.timeout(w.work_s[c] * draw("team_work_sigma"))
+            work = w.work_s[c] * draw("team_work_sigma")
+            # ufuk içinde bitmeyen işler de kaydedilsin: bitiş baştan hesaplanır
+            res.team_trips.append({"team": t, "from": place, "cell": c, "depart": depart, "arrive": env.now,
+                                   "end": env.now + work})
+            yield env.timeout(work)
             place = c
 
+    did = 0
     for launch, nd in enumerate(n_drones):
         for _ in range(nd):
-            env.process(drone_proc(launch))
+            env.process(drone_proc(launch, did))
+            did += 1
     env.process(replan())
     env.process(dispatcher())
     for t, place in enumerate(team_start):

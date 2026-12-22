@@ -8,6 +8,7 @@ docs/learning/
 data/raw/
 data/samples/
 data/processed/*
+data/panel/
 !data/processed/.gitkeep
 *.tif
 *.tiff
@@ -49,3 +50,8 @@ cache/
 
 # Eğitim çıktıları
 models/
+
+# arayüz
+web/node_modules/
+web/dist/
+.hallmark/
