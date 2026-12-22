@@ -16,8 +16,9 @@ import pandas as pd
 import requests
 
 QUAKE = pd.Timestamp("2023-02-06T01:17:00Z")
-REGIONS = {"AOI10": "Islahiye", "AOI11": "Antakya", "AOI06": "Osmaniye", "AOI04": "Kahramanmaras"}
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
+sys.path.insert(0, str(RAW.parents[1] / "scripts"))
+from footprint_coverage import REGIONS  # EMS etiketli bölgeler (configs/regions.toml)
 
 
 def select() -> pd.DataFrame:

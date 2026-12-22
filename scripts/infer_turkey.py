@@ -30,30 +30,30 @@ from scipy.ndimage import find_objects
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
-from footprint_coverage import REGIONS, ms_buildings, osm_buildings
+from footprint_coverage import ms_buildings, osm_buildings
 
 from saat72.damage.baseline import features
 from saat72.damage.coreg import apply_shift, estimate_shift
 from saat72.damage.crops import make_crop_from_labels
 from saat72.damage.model import SiameseDamageNet
+from saat72.regions import Area, areas
 
 RAW = ROOT / "data/raw"
-UTM = "EPSG:32637"
 RES = 0.5  # ortak ızgara çözünürlüğü (m)
 BLOCK = 200.0  # blok kenarı (m)
 MARGIN = 60.0  # blok çevresi bağlam payı (m)
 CLASSES = ["no-damage", "minor-damage", "major-damage", "destroyed"]
 
 
-def region_area(aoi: str, sel: pd.DataFrame) -> gpd.GeoSeries:
+def region_area(area: Area, sel: pd.DataFrame) -> gpd.GeoSeries:
+    """Bölge sınırı ∩ öncesi kapsamı ∩ sonrası kapsamı (bölgenin metrik CRS'inde)."""
     inv = gpd.read_file(RAW / "maxar/inventory.geojson")
-    aois = gpd.read_file(RAW / "ems/aoi_inventory.geojson").dissolve("aoi").reset_index()
-    geom = aois.loc[aois.aoi == aoi].geometry.iloc[0]
+    geom = area.polygon(4326)
     for phase in ("pre", "post"):
-        s = sel[(sel.aoi == aoi) & (sel.phase == phase)]
+        s = sel[(sel.region == area.imagery) & (sel.phase == phase)]
         cov = inv[inv.visual_href.isin(s.href)].union_all()
         geom = geom.intersection(cov)
-    return gpd.GeoSeries([geom], crs=4326).to_crs(UTM)
+    return gpd.GeoSeries([geom], crs=4326).to_crs(area.crs)
 
 
 def tile_paths(region: str, phase: str) -> list[Path]:
@@ -79,7 +79,7 @@ def load_footprints(source: str, area: gpd.GeoSeries) -> gpd.GeoDataFrame:
         fp = ms_buildings(b, index)
     else:
         fp = osm_buildings()[["geometry"]]
-    fp = fp.to_crs(UTM)
+    fp = fp.to_crs(area.crs)
     fp = fp[fp.geometry.centroid.within(area.iloc[0])].reset_index(drop=True)
     fp["building_id"] = np.arange(len(fp))
     return fp
@@ -90,7 +90,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--footprints", choices=["microsoft", "osm"], required=True)
     ap.add_argument("--run", default="resnet34")
-    ap.add_argument("--regions", nargs="+", default=list(REGIONS.values()))
+    ap.add_argument("--regions", nargs="+", default=[n for n, a in areas().items() if a.imagery])
     args = ap.parse_args()
     mdir = ROOT / "models/damage" / args.run
     ck = torch.load(mdir / "best.pt")
@@ -103,12 +103,12 @@ def main() -> None:
     out_dir = ROOT / "data/processed/damage"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    for aoi, region in REGIONS.items():
-        if region not in args.regions:
+    for region, ar in areas().items():
+        if region not in args.regions or not ar.imagery:
             continue
-        area = region_area(aoi, sel)
+        area = region_area(ar, sel)
         fp = load_footprints(args.footprints, area)
-        pre_p, post_p = tile_paths(region, "pre"), tile_paths(region, "post")
+        pre_p, post_p = tile_paths(ar.imagery, "pre"), tile_paths(ar.imagery, "post")
         c = fp.geometry.centroid
         fp["block"] = list(zip((c.x // BLOCK).astype(int), (c.y // BLOCK).astype(int), strict=True))
         blocks = sorted(fp.block.unique())

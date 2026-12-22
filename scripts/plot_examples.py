@@ -22,6 +22,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from eval_ems import EMS_ORDER
 from footprint_coverage import REGIONS, ems_buildings
 
+from saat72.regions import area
+
 N_PER = 8
 TILE = 96 * 2
 PAD, HEAD = 6, 22
@@ -36,9 +38,10 @@ def tile(c: np.ndarray, k: int) -> Image.Image:
 
 def single_building_matches(region: str, source: str) -> gpd.GeoDataFrame:
     aoi = {v: k for k, v in REGIONS.items()}[region]
-    pred = gpd.read_file(ROOT / f"data/processed/damage/{region}_{source}.geojson").to_crs(32637)
+    crs = area(region).crs
+    pred = gpd.read_file(ROOT / f"data/processed/damage/{region}_{source}.geojson").to_crs(crs)
     ems = ems_buildings(aoi)
-    ems = ems[ems.damage_gra.isin(EMS_ORDER)].to_crs(32637).reset_index(drop=True)
+    ems = ems[ems.damage_gra.isin(EMS_ORDER)].to_crs(crs).reset_index(drop=True)
     ems["ems"] = ems.damage_gra.map(EMS_ORDER.index)
     if (ems.geom_type == "Point").all():  # nokta etiket (Kahramanmaraş): nokta 3 m tamponlu ayak izinde
         k = gpd.sjoin(ems[["ems", "geometry"]], pred.assign(geometry=pred.buffer(3.0)), predicate="within")

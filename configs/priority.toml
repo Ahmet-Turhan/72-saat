@@ -1,8 +1,7 @@
 # Cell priority and uncertainty configuration (250 m grid)
 
 [grid]
-cell_m = 250
-crs = "EPSG:32637"
+cell_m = 250   # metric CRS per area: configs/regions.toml
 
 # Priority after the damage layer is available: weighted geometric mean of normalised components
 [weights.post]
@@ -21,6 +20,7 @@ access = 0.5
 quantile = 0.99   # components are divided by this quantile within the area and clipped to 1
 
 [access]
+osm_pbf = "data/raw/osm/turkey-*.osm.pbf"   # OSM extract covering the areas (glob, newest is used)
 scale_m = 150.0                 # distance at which access drops to 0.37
 damaged_road_buffer_m = 10.0    # EMS damaged/destroyed road segments are removed from the network
 damaged_road_overlap = 0.5      # share of an OSM segment inside the buffer to drop it

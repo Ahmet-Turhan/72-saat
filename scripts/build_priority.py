@@ -30,7 +30,7 @@ from scipy.stats import kendalltau
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
-from footprint_coverage import MS_INDEX, REGIONS, ems_layer, ms_buildings
+from footprint_coverage import MS_INDEX, ems_layer, ms_buildings
 from infer_turkey import region_area
 
 from saat72.priority.scoring import (
@@ -41,15 +41,9 @@ from saat72.priority.scoring import (
     top_k_overlap,
     weighted_geomean,
 )
+from saat72.regions import Area, areas
 
 RAW = ROOT / "data/raw"
-HRSL = "/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/v1.5/cog_globallat_30_lon_30_general-v1.5.3.tif"
-SHAKEMAP = {"mmi_1": ("jllz", "2023-02-06T01:17:34Z"), "mmi_2": ("jlqa", "2023-02-06T10:24:49Z")}  # Mw 7.8, Mw 7.5
-
-
-def aoi_polygon(aoi: str, crs: str):
-    aois = gpd.read_file(RAW / "ems/aoi_inventory.geojson").dissolve("aoi").reset_index()
-    return aois.loc[aois.aoi == aoi].to_crs(crs).geometry.iloc[0]
 
 
 def make_grid(poly, cell: float, crs: str) -> gpd.GeoDataFrame:
@@ -70,11 +64,13 @@ def cell_key(x: np.ndarray, y: np.ndarray, cell: float) -> pd.Series:
     return pd.Series(np.floor(x / cell).astype(int).astype(str)) + "_" + pd.Series(np.floor(y / cell).astype(int).astype(str))
 
 
-def buildings(aoi: str, region: str, cfg: dict, crs: str, index: pd.DataFrame) -> gpd.GeoDataFrame:
+def buildings(area: Area, cfg: dict, crs: str, index: pd.DataFrame) -> gpd.GeoDataFrame:
     """Hasar tahmini olan binalar + görüntü kapsamı dışında kalan Microsoft binaları (tahminsiz)."""
-    pred = gpd.read_file(ROOT / f"data/processed/damage/{region}_microsoft.geojson").to_crs(crs)
-    poly = aoi_polygon(aoi, crs)
-    imaged_area = region_area(aoi, pd.read_csv(RAW / "maxar/selection.csv", dtype={"quadkey": str})).iloc[0]
+    if not area.imagery:  # görüntüsüz (senaryo) bölge için hasar katmanı yok: henüz desteklenmiyor
+        raise NotImplementedError(f"{area.name}: areas without post-event imagery are not supported yet")
+    pred = gpd.read_file(ROOT / f"data/processed/damage/{area.name}_microsoft.geojson").to_crs(crs)
+    poly = area.polygon(crs)
+    imaged_area = region_area(area, pd.read_csv(RAW / "maxar/selection.csv", dtype={"quadkey": str})).iloc[0]
     ms = ms_buildings(tuple(gpd.GeoSeries([poly], crs=crs).to_crs(4326).total_bounds), index).to_crs(crs)
     c = ms.centroid
     outside = ms[c.within(poly) & ~c.within(imaged_area)].copy()
@@ -86,11 +82,11 @@ def buildings(aoi: str, region: str, cfg: dict, crs: str, index: pd.DataFrame) -
     return gpd.GeoDataFrame(b, geometry="geometry", crs=crs)
 
 
-def road_network(poly, crs: str, cfg: dict, aoi: str) -> tuple[gpd.GeoDataFrame, int]:
-    """Sürülebilir OSM yolları, kesişimlerde bölünmüş; EMS hasarlı parçalar çıkarılır; ana bağlı bileşen."""
+def road_network(poly, crs: str, cfg: dict, ems_aoi: str | None) -> tuple[gpd.GeoDataFrame, int]:
+    """Sürülebilir OSM yolları, kesişimlerde bölünmüş; EMS hasarlı parçalar (varsa) çıkarılır; ana bağlı bileşen."""
     a = cfg["access"]
     bounds4326 = gpd.GeoSeries([poly.buffer(2000)], crs=crs).to_crs(4326).total_bounds
-    pbf = max((RAW / "osm").glob("turkey-*.osm.pbf"))
+    pbf = max(ROOT.glob(a["osm_pbf"]))
     hw = ",".join(f"'{h}'" for h in a["drivable"])
     lines = pyogrio.read_dataframe(pbf, layer="lines", bbox=tuple(bounds4326), columns=["highway"],
                                    where=f"highway IN ({hw})").to_crs(crs)
@@ -98,7 +94,7 @@ def road_network(poly, crs: str, cfg: dict, aoi: str) -> tuple[gpd.GeoDataFrame,
     # düğümlemede kaybolan yol sınıfı: parçanın orta noktasına en yakın özgün çizgiden
     mid = gpd.GeoDataFrame(geometry=seg.geometry.interpolate(0.5, normalized=True), crs=crs)
     seg["highway"] = gpd.sjoin_nearest(mid, lines[["highway", "geometry"]]).groupby(level=0).highway.first()
-    dmg = ems_layer(aoi, "transportationL")
+    dmg = ems_layer(ems_aoi, "transportationL") if ems_aoi else gpd.GeoDataFrame(geometry=[], crs=4326)
     removed = 0
     if len(dmg):
         dmg = dmg[dmg.damage_gra.isin(["Damaged", "Destroyed"])].to_crs(crs)
@@ -116,9 +112,9 @@ def road_network(poly, crs: str, cfg: dict, aoi: str) -> tuple[gpd.GeoDataFrame,
     return seg.iloc[sorted(keep)].reset_index(drop=True), removed
 
 
-def population(grid: gpd.GeoDataFrame, crs: str, cell: float) -> pd.Series:
+def population(grid: gpd.GeoDataFrame, crs: str, cell: float, source: str) -> pd.Series:
     b = grid.to_crs(4326).total_bounds
-    with rasterio.open(HRSL) as src:
+    with rasterio.open(source) as src:
         win = from_bounds(*b, src.transform).round_offsets().round_lengths()
         a = src.read(1, window=win)
         tr = src.window_transform(win)
@@ -129,14 +125,15 @@ def population(grid: gpd.GeoDataFrame, crs: str, cell: float) -> pd.Series:
     return pd.Series(a[rows, cols]).groupby(key).sum()
 
 
-def shaking(grid: gpd.GeoDataFrame) -> pd.DataFrame:
+def shaking(grid: gpd.GeoDataFrame, sources: tuple[dict, ...]) -> pd.DataFrame:
+    """Olayın ShakeMap ızgaralarından hücre merkezindeki MMI (mmi_1, mmi_2, …) ve en büyüğü."""
     c = grid.to_crs(4326).centroid
     out = {}
-    for col, (ev, _) in SHAKEMAP.items():
-        with rasterio.open(f"/vsizip/{(RAW / f'shakemap/{ev}_raster.zip').as_posix()}/mmi_mean.flt") as src:
-            out[col] = [v[0] for v in src.sample(zip(c.x, c.y, strict=True))]  # CRS yok: coğrafi (WGS84)
+    for i, s in enumerate(sources, start=1):
+        with rasterio.open(f"/vsizip/{(ROOT / s['file']).as_posix()}/{s['layer']}") as src:
+            out[f"mmi_{i}"] = [v[0] for v in src.sample(zip(c.x, c.y, strict=True))]  # CRS yok: coğrafi (WGS84)
     df = pd.DataFrame(out, index=grid.index)
-    df["mmi_max"] = df[["mmi_1", "mmi_2"]].max(axis=1)
+    df["mmi_max"] = df.max(axis=1)
     return df
 
 
@@ -157,10 +154,10 @@ def sensitivity(comp: dict, weights: dict, factors: list[float], k: int, region:
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--regions", nargs="+", default=list(REGIONS.values()))
+    ap.add_argument("--regions", nargs="+", default=list(areas()))
     args = ap.parse_args()
     cfg = tomllib.loads((ROOT / "configs/priority.toml").read_text(encoding="utf-8"))
-    crs, cell = cfg["grid"]["crs"], cfg["grid"]["cell_m"]
+    cell = cfg["grid"]["cell_m"]
     q = cfg["normalize"]["quantile"]
     index = pd.read_csv(io.StringIO(requests.get(MS_INDEX, timeout=300).text))
     sel = pd.read_csv(RAW / "maxar/selection.csv")
@@ -168,12 +165,13 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     sens_rows, summary = [], {}
 
-    for aoi, region in REGIONS.items():
+    for region, area in areas().items():
         if region not in args.regions:
             continue
-        poly = aoi_polygon(aoi, crs)
+        crs = area.crs
+        poly = area.polygon(crs)
         grid = make_grid(poly, cell, crs)
-        b = buildings(aoi, region, cfg, crs, index)
+        b = buildings(area, cfg, crs, index)
         c = b.centroid
         b["cell_id"] = cell_key(c.x.to_numpy(), c.y.to_numpy(), cell).to_numpy()
 
@@ -185,7 +183,7 @@ def main() -> None:
         b["align_bad"] = (~b.shift_reliable.fillna(False).astype(bool)) & b.imaged
 
         # Erişim: binadan ana yol ağına uzaklık (hücre medyanı)
-        roads, removed = road_network(poly, crs, cfg, aoi)
+        roads, removed = road_network(poly, crs, cfg, area.ems_aoi)
         near = gpd.sjoin_nearest(b[["geometry"]], roads, how="left", max_distance=3000, distance_col="road_m")
         b["road_m"] = near.groupby(level=0).road_m.min()
 
@@ -198,8 +196,8 @@ def main() -> None:
         g = grid.merge(agg, left_on="cell_id", right_index=True, how="left")
         cols = ["n_buildings", "footprint_m2", "exp_damaged", "exp_damaged_m2", "n_damaged_decision"]
         g[cols] = g[cols].fillna(0)
-        g["population"] = g.cell_id.map(population(grid, crs, cell)).fillna(0.0)
-        g = pd.concat([g, shaking(g)], axis=1)
+        g["population"] = g.cell_id.map(population(grid, crs, cell, area.population_source())).fillna(0.0)
+        g = pd.concat([g, shaking(g, area.event.shaking)], axis=1)
 
         # Bileşenler (0..1)
         has_b = g.n_buildings > 0
@@ -238,9 +236,10 @@ def main() -> None:
         k = cfg["sensitivity"]["top_k"]
         sens_rows += sensitivity(comp_post, cfg["weights"]["post"], cfg["sensitivity"]["factors"], k, region, "post")
         sens_rows += sensitivity(comp_pre, cfg["weights"]["pre"], cfg["sensitivity"]["factors"], k, region, "pre")
-        post_t = pd.to_datetime(sel[(sel.region == region) & (sel.phase == "post")].datetime).min()
+        post_t = pd.to_datetime(sel[(sel.region == area.imagery) & (sel.phase == "post")].datetime).min()
         active = g.priority > 0
         summary[region] = {
+            "event": area.event.key, "hazard": area.event.hazard, "role": area.role, "crs": crs,
             "cells": len(g), "cells_with_buildings": int(has_b.sum()), "buildings": len(b),
             "buildings_without_imagery": int((~b.imaged).sum()), "damaged_roads_removed": removed,
             "population": round(float(g.population.sum())), "exp_damaged": round(float(g.exp_damaged.sum()), 1),

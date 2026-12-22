@@ -19,9 +19,12 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_priority import cell_key
 from footprint_coverage import REGIONS, ems_buildings
+
+from saat72.regions import area
 
 CELL = 250
 
@@ -40,7 +43,7 @@ def main() -> None:
         g = gpd.read_file(ROOT / f"data/processed/priority/{region}_cells.geojson")
         g = g[g.n_buildings > 0].set_index("cell_id")
         e = ems_buildings(aoi)
-        e = e[e.damage_gra.isin(["Damaged", "Destroyed"])].to_crs(32637)
+        e = e[e.damage_gra.isin(["Damaged", "Destroyed"])].to_crs(area(region).crs)
         p = e.geometry.representative_point()
         dmg = pd.Series(1, index=cell_key(p.x.to_numpy(), p.y.to_numpy(), CELL)).groupby(level=0).sum()
         g["ems_damaged"] = dmg.reindex(g.index).fillna(0)

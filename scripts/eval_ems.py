@@ -30,11 +30,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from footprint_coverage import REGIONS, ems_buildings
 
 from saat72.damage.metrics import summary
+from saat72.regions import area
 
 EMS_ORDER = ["No visible damage", "Possibly damaged", "Damaged", "Destroyed"]  # xBD 0..3 ile aynı sıra
 XBD = ["no-damage", "minor-damage", "major-damage", "destroyed"]
 POINT_TOL_M = 3.0  # nokta etiketlerinde ayak izi toleransı (m)
-HEADLINE = ["Islahiye", "Antakya", "Osmaniye"]  # Kahramanmaraş ayrı "zor vaka" (D-007)
+# ana metrik bölgeleri (role = "headline"); diğerleri ayrı raporlanır (D-007)
+HEADLINE = [n for n in REGIONS.values() if area(n).headline]
 
 
 def binary(y_true: np.ndarray, y_pred: np.ndarray, score: np.ndarray, pos_from: int) -> dict:
@@ -53,10 +55,11 @@ def _area_majority(w: pd.Series, cls: pd.Series) -> int:
 def aggregate(aoi: str, pred: gpd.GeoDataFrame) -> tuple[pd.DataFrame, int]:
     """EMS poligonu başına birleştirilmiş tahminler; ikinci değer: içinde bina olmayan poligon sayısı."""
     ems = ems_buildings(aoi)
-    ems = ems[ems.damage_gra.isin(EMS_ORDER)].to_crs(32637).reset_index(drop=True)
+    crs = area(REGIONS[aoi]).crs
+    ems = ems[ems.damage_gra.isin(EMS_ORDER)].to_crs(crs).reset_index(drop=True)
     ems["ems_id"] = np.arange(len(ems))
     ems["ems"] = ems.damage_gra.map(EMS_ORDER.index)
-    b = pred.to_crs(32637)
+    b = pred.to_crs(crs)
     b["fp_area"] = b.area
     b["cls"] = b.pred.map(XBD.index)
     b["p_dmg"] = b.p_major + b.p_destroyed

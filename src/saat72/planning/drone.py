@@ -35,7 +35,8 @@ def sortie_duration(launch_xy, cells_xy, service_s, speed: float) -> float:
 
 def plan_sorties(xy: np.ndarray, value: np.ndarray, service_s: np.ndarray, tasks: list[str], cell_idx: np.ndarray,
                  launches: np.ndarray, drones_per_launch: list[int], speed: float, usable_s: float,
-                 time_limit_s: float = 20, batch: int = 0) -> tuple[list[Sortie], np.ndarray, float]:
+                 time_limit_s: float = 180, batch: int = 0,
+                 solution_limit: int | None = 300) -> tuple[list[Sortie], np.ndarray, float]:
     """Bir hücre grubu için sortiler. Dönüş: (sortiler, düşürülen düğümler, çözüm süresi s).
 
     Ödül toplayan araç rotalama: her düğüm düşürülebilir, ceza = değer. Araç = sorti; kapasite = batarya süresi.
@@ -74,7 +75,9 @@ def plan_sorties(xy: np.ndarray, value: np.ndarray, service_s: np.ndarray, tasks
     p = pywrapcp.DefaultRoutingSearchParameters()
     p.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
     p.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
-    p.time_limit.FromMilliseconds(int(time_limit_s * 1000))
+    p.time_limit.FromMilliseconds(int(time_limit_s * 1000))  # güvenlik sınırı; dolarsa sonuç tekrar üretilemez
+    if solution_limit:  # çözüm sayısı sınırı: aynı girdi → aynı plan (süre sınırı makine hızına bağlı)
+        p.solution_limit = solution_limit
     sol = rm.SolveWithParameters(p)
 
     out, visited = [], set()

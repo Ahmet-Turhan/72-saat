@@ -26,8 +26,7 @@ from shapely.geometry import LineString
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
-from build_priority import aoi_polygon, road_network
-from footprint_coverage import REGIONS
+from build_priority import road_network
 from scipy.spatial import cKDTree
 
 from saat72.planning.drone import (
@@ -39,8 +38,8 @@ from saat72.planning.drone import (
 from saat72.planning.roads import build_graph, edge_speed_mps, travel_matrix
 from saat72.planning.sim import Policy, World, simulate
 from saat72.planning.vehicles import task_duration_s, vehicle_types
+from saat72.regions import Area, areas
 
-CRS = "EPSG:32637"
 H = 3600.0
 
 
@@ -74,7 +73,7 @@ def plan_batches(order: np.ndarray, xy, value, serv, tasks, cell_idx, launches, 
         rest = rest[max(take, 0):]
         s, dropped, dt = plan_sorties(xy[idx], value[idx], serv[idx], [tasks[i] for i in idx], cell_idx[idx],
                                       launches, per_launch, drone.cruise_speed_mps, drone.usable_s,
-                                      pcfg["time_limit_s"], batch=b)
+                                      pcfg["time_limit_s"], batch=b, solution_limit=pcfg["solution_limit"])
         times.append({"batch": b, "nodes": int(idx.size), "sorties": len(s), "solve_s": round(dt, 2)})
         sorties += s
         new_carry = idx[dropped]
@@ -102,12 +101,13 @@ def metrics(res, w_ver: np.ndarray, w_pri: np.ndarray, horizon: float) -> dict:
     return out
 
 
-def run_region(aoi: str, region: str, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[list[dict], dict]:
+def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[list[dict], dict]:
     t_start = time.perf_counter()
+    region, CRS = area.name, area.crs
     vt = vehicle_types(cfg)
     drone, team = vt["recon_drone"], vt["ground_team"]
     fleet, dp = cfg["fleet"][region], cfg["drone_planner"]
-    origin = pd.Timestamp(cfg["event"]["origin_utc"])
+    origin = pd.Timestamp(area.event.origin_utc)
     horizon = cfg["event"]["horizon_h"] * H
     summ = json.loads((ROOT / "reports/priority_summary.json").read_text(encoding="utf-8"))[region]
     t_img = (pd.Timestamp(summ["damage_layer_available_utc"]) - origin).total_seconds()
@@ -120,12 +120,18 @@ def run_region(aoi: str, region: str, cfg: dict, pcfg_priority: dict, reps: int)
     floor = dp["value_floor"]
 
     # yol ağı, kalkış/toplanma noktaları, seyahat süreleri
-    poly = aoi_polygon(aoi, CRS)
-    roads, _ = road_network(poly, CRS, pcfg_priority, aoi)
+    poly = area.polygon(CRS)
+    roads, _ = road_network(poly, CRS, pcfg_priority, area.ems_aoi)
     st = np.array([g.coords[0] for g in roads.geometry])
     en = np.array([g.coords[-1] for g in roads.geometry])
     graph, nodes = build_graph(st, en, roads.length.to_numpy(), edge_speed_mps(roads.highway.to_numpy(), cfg["road_speed_kmh"]))
-    centers = weighted_kmeans(xy, pre, fleet["launch_points"], seed=cfg["simulation"]["seed"])
+    if "launch_lonlat" in fleet:  # config'de verilmiş kalkış noktaları
+        ll = np.asarray(fleet["launch_lonlat"], float)
+        pts = gpd.GeoSeries(gpd.points_from_xy(ll[:, 0], ll[:, 1]), crs=4326).to_crs(CRS)
+        centers = np.c_[pts.x, pts.y]
+        fleet = fleet | {"launch_points": len(ll)}
+    else:  # yoksa öncelik ağırlıklı k-ortalama
+        centers = weighted_kmeans(xy, pre, fleet["launch_points"], seed=cfg["simulation"]["seed"])
     launches = nodes[cKDTree(nodes).query(centers)[1]]  # açık alan varsayımı: yol üzerindeki nokta
     t0 = time.perf_counter()
     travel = travel_matrix(graph, nodes, np.vstack([xy, launches]), n, team.walk_speed_mps)
@@ -211,7 +217,7 @@ def run_region(aoi: str, region: str, cfg: dict, pcfg_priority: dict, reps: int)
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--regions", nargs="+", default=list(REGIONS.values()))
+    ap.add_argument("--regions", nargs="+", default=list(areas()))
     ap.add_argument("--reps", type=int, default=None)
     a = ap.parse_args()
     cfg = tomllib.loads((ROOT / "configs/resources.toml").read_text(encoding="utf-8"))
@@ -220,10 +226,10 @@ def main() -> None:
     runs_path, timing_path = ROOT / "reports/simulation_runs.csv", ROOT / "reports/planning_timing.json"
     all_runs = pd.read_csv(runs_path) if runs_path.exists() else pd.DataFrame()
     timing = json.loads(timing_path.read_text(encoding="utf-8")) if timing_path.exists() else {}
-    for aoi, region in REGIONS.items():
+    for region, area in areas().items():
         if region not in a.regions:
             continue
-        runs, tm = run_region(aoi, region, cfg, pcfg, reps)
+        runs, tm = run_region(area, cfg, pcfg, reps)
         timing[region] = tm
         df = pd.DataFrame(runs)
         all_runs = pd.concat([all_runs[all_runs.region != region] if len(all_runs) else all_runs, df], ignore_index=True)

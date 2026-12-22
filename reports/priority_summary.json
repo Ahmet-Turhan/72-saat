@@ -1,5 +1,9 @@
 {
  "Islahiye": {
+  "event": "tr_2023_02_06",
+  "hazard": "earthquake",
+  "role": "headline",
+  "crs": "EPSG:32637",
   "cells": 256,
   "cells_with_buildings": 197,
   "buildings": 5993,
@@ -14,6 +18,10 @@
   "uncertainty_mean": 0.494
  },
  "Antakya": {
+  "event": "tr_2023_02_06",
+  "hazard": "earthquake",
+  "role": "headline",
+  "crs": "EPSG:32637",
   "cells": 1480,
   "cells_with_buildings": 1269,
   "buildings": 48454,
@@ -28,6 +36,10 @@
   "uncertainty_mean": 0.6796
  },
  "Osmaniye": {
+  "event": "tr_2023_02_06",
+  "hazard": "earthquake",
+  "role": "headline",
+  "crs": "EPSG:32637",
   "cells": 601,
   "cells_with_buildings": 552,
   "buildings": 32038,
@@ -42,6 +54,10 @@
   "uncertainty_mean": 0.7588
  },
  "Kahramanmaras": {
+  "event": "tr_2023_02_06",
+  "hazard": "earthquake",
+  "role": "hard_case",
+  "crs": "EPSG:32637",
   "cells": 984,
   "cells_with_buildings": 915,
   "buildings": 37317,

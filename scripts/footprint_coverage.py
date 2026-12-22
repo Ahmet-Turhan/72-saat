@@ -25,8 +25,12 @@ import requests
 from shapely.geometry import box, shape
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from saat72.regions import areas
+
 RAW = ROOT / "data" / "raw"
-REGIONS = {"AOI10": "Islahiye", "AOI11": "Antakya", "AOI06": "Osmaniye", "AOI04": "Kahramanmaras"}
+# EMS etiketli bölgeler: AOI → bölge adı (configs/regions.toml)
+REGIONS = {a.ems_aoi: name for name, a in areas().items() if a.ems_aoi}
 MS_INDEX = "https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv"
 BUFFER_M = 2.0
 NEAR_M = 10.0

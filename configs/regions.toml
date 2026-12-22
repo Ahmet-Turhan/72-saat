@@ -1,0 +1,55 @@
+# Study areas and events. Adding an area of an existing event type is a change to this file only.
+#
+# Area fields
+#   event      key of an [events.*] table
+#   role       "headline" (main metrics), "hard_case" (reported separately) or "scenario" (no validation claim)
+#   boundary   where the area polygon comes from:
+#                { source = "ems", aoi = "AOI10" }        Copernicus EMS area of interest (EMSR648 inventory)
+#                { source = "file", path = "data/..." }   any vector file (all features are merged)
+#                { source = "bbox", bbox = [lon0, lat0, lon1, lat1] }
+#   crs        "auto" = UTM zone of the area centroid, or an explicit "EPSG:xxxx"
+#   ems_aoi    optional: EMS AOI used for damaged roads and validation
+#   imagery    optional: key of the pre/post image selection (data/raw/maxar/<imagery>/), enables the damage layer
+
+[defaults]
+crs = "auto"
+# Meta HRSL v1.5 general population, 30° tiles named by their south-west corner
+population_url = "https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/v1.5/cog_globallat_{lat}_lon_{lon}_general-v1.5.3.tif"
+
+[events.tr_2023_02_06]
+hazard = "earthquake"
+name = "Kahramanmaraş earthquakes, 6 February 2023"
+origin_utc = "2023-02-06T01:17:34Z"
+# ShakeMap grids (MMI); the cell value is the maximum over the listed events
+shaking = [
+  { id = "us6000jllz", magnitude = 7.8, file = "data/raw/shakemap/jllz_raster.zip", layer = "mmi_mean.flt" },
+  { id = "us6000jlqa", magnitude = 7.5, file = "data/raw/shakemap/jlqa_raster.zip", layer = "mmi_mean.flt" },
+]
+
+[areas.Islahiye]
+event = "tr_2023_02_06"
+role = "headline"
+boundary = { source = "ems", aoi = "AOI10" }
+ems_aoi = "AOI10"
+imagery = "Islahiye"
+
+[areas.Antakya]
+event = "tr_2023_02_06"
+role = "headline"
+boundary = { source = "ems", aoi = "AOI11" }
+ems_aoi = "AOI11"
+imagery = "Antakya"
+
+[areas.Osmaniye]
+event = "tr_2023_02_06"
+role = "headline"
+boundary = { source = "ems", aoi = "AOI06" }
+ems_aoi = "AOI06"
+imagery = "Osmaniye"
+
+[areas.Kahramanmaras]
+event = "tr_2023_02_06"
+role = "hard_case"
+boundary = { source = "ems", aoi = "AOI04" }
+ems_aoi = "AOI04"
+imagery = "Kahramanmaras"
