@@ -1,0 +1,212 @@
+{
+  "method": "dNBR (B8A, B12)",
+  "tolerance_m": 250,
+  "generated": "2026-12-23T02:08:34",
+  "areas": {
+    "Marmaris": {
+      "pre": "2021-07-28",
+      "post": "2021-08-07",
+      "reference_ha": 11542,
+      "threshold_out_of_region": 0.08,
+      "fixed_0.10": {
+        "precision": 0.95,
+        "recall": 0.9312,
+        "f1": 0.9405,
+        "iou": 0.8877,
+        "tp": 1074798,
+        "fp": 56555,
+        "fn": 79447,
+        "predicted_ha": 11314,
+        "f1_outside_edge_band": 0.9683,
+        "iou_outside_edge_band": 0.9385
+      },
+      "fixed_0.27": {
+        "precision": 0.9819,
+        "recall": 0.7224,
+        "f1": 0.8324,
+        "iou": 0.713,
+        "tp": 833874,
+        "fp": 15360,
+        "fn": 320371,
+        "predicted_ha": 8492,
+        "f1_outside_edge_band": 0.8659,
+        "iou_outside_edge_band": 0.7636
+      },
+      "out_of_region": {
+        "precision": 0.9416,
+        "recall": 0.9439,
+        "f1": 0.9428,
+        "iou": 0.8917,
+        "tp": 1089499,
+        "fp": 67573,
+        "fn": 64746,
+        "predicted_ha": 11571,
+        "f1_outside_edge_band": 0.9715,
+        "iou_outside_edge_band": 0.9446
+      },
+      "severity_ha_inside_reference": {
+        "unburned": 794,
+        "low": 2409,
+        "moderate_low": 3217,
+        "moderate_high": 2986,
+        "high": 2136
+      }
+    },
+    "Koycegiz": {
+      "pre": "2021-07-28",
+      "post": "2021-08-12",
+      "reference_ha": 10363,
+      "threshold_out_of_region": 0.07,
+      "fixed_0.10": {
+        "precision": 0.9232,
+        "recall": 0.8903,
+        "f1": 0.9065,
+        "iou": 0.829,
+        "tp": 922641,
+        "fp": 76718,
+        "fn": 113654,
+        "predicted_ha": 9994,
+        "f1_outside_edge_band": 0.9314,
+        "iou_outside_edge_band": 0.8717
+      },
+      "fixed_0.27": {
+        "precision": 0.9771,
+        "recall": 0.5645,
+        "f1": 0.7156,
+        "iou": 0.5572,
+        "tp": 585019,
+        "fp": 13691,
+        "fn": 451276,
+        "predicted_ha": 5987,
+        "f1_outside_edge_band": 0.7442,
+        "iou_outside_edge_band": 0.5927
+      },
+      "out_of_region": {
+        "precision": 0.8858,
+        "recall": 0.9215,
+        "f1": 0.9033,
+        "iou": 0.8236,
+        "tp": 954958,
+        "fp": 123153,
+        "fn": 81337,
+        "predicted_ha": 10781,
+        "f1_outside_edge_band": 0.9271,
+        "iou_outside_edge_band": 0.8641
+      },
+      "severity_ha_inside_reference": {
+        "unburned": 1137,
+        "low": 3376,
+        "moderate_low": 3075,
+        "moderate_high": 1647,
+        "high": 1128
+      }
+    },
+    "BodrumMilas": {
+      "pre": "2021-07-28",
+      "post": "2021-08-10",
+      "reference_ha": 16146,
+      "threshold_out_of_region": 0.08,
+      "fixed_0.10": {
+        "precision": 0.9359,
+        "recall": 0.9338,
+        "f1": 0.9348,
+        "iou": 0.8776,
+        "tp": 1507687,
+        "fp": 103336,
+        "fn": 106899,
+        "predicted_ha": 16110,
+        "f1_outside_edge_band": 0.9586,
+        "iou_outside_edge_band": 0.9205
+      },
+      "fixed_0.27": {
+        "precision": 0.9643,
+        "recall": 0.7997,
+        "f1": 0.8743,
+        "iou": 0.7767,
+        "tp": 1291148,
+        "fp": 47783,
+        "fn": 323438,
+        "predicted_ha": 13389,
+        "f1_outside_edge_band": 0.8988,
+        "iou_outside_edge_band": 0.8162
+      },
+      "out_of_region": {
+        "precision": 0.9267,
+        "recall": 0.9459,
+        "f1": 0.9362,
+        "iou": 0.8801,
+        "tp": 1527219,
+        "fp": 120712,
+        "fn": 87367,
+        "predicted_ha": 16479,
+        "f1_outside_edge_band": 0.9609,
+        "iou_outside_edge_band": 0.9248
+      },
+      "severity_ha_inside_reference": {
+        "unburned": 1069,
+        "low": 2165,
+        "moderate_low": 2840,
+        "moderate_high": 4411,
+        "high": 5661
+      }
+    },
+    "MilasNorth": {
+      "pre": "2021-08-02",
+      "post": "2021-08-12",
+      "reference_ha": 15275,
+      "threshold_out_of_region": 0.08,
+      "fixed_0.10": {
+        "precision": 0.9287,
+        "recall": 0.8565,
+        "f1": 0.8911,
+        "iou": 0.8036,
+        "tp": 1308258,
+        "fp": 100475,
+        "fn": 219263,
+        "predicted_ha": 14087,
+        "f1_outside_edge_band": 0.9299,
+        "iou_outside_edge_band": 0.8689
+      },
+      "fixed_0.27": {
+        "precision": 0.9572,
+        "recall": 0.6853,
+        "f1": 0.7987,
+        "iou": 0.6649,
+        "tp": 1046738,
+        "fp": 46801,
+        "fn": 480783,
+        "predicted_ha": 10935,
+        "f1_outside_edge_band": 0.837,
+        "iou_outside_edge_band": 0.7197
+      },
+      "out_of_region": {
+        "precision": 0.9219,
+        "recall": 0.8731,
+        "f1": 0.8969,
+        "iou": 0.813,
+        "tp": 1333747,
+        "fp": 112924,
+        "fn": 193774,
+        "predicted_ha": 14467,
+        "f1_outside_edge_band": 0.9354,
+        "iou_outside_edge_band": 0.8787
+      },
+      "severity_ha_inside_reference": {
+        "unburned": 2193,
+        "low": 2615,
+        "moderate_low": 2600,
+        "moderate_high": 2906,
+        "high": 4961
+      }
+    }
+  },
+  "pooled_fixed_0.10": {
+    "precision": 0.9346,
+    "recall": 0.9026,
+    "f1": 0.9183,
+    "iou": 0.849,
+    "tp": 4813384,
+    "fp": 337084,
+    "fn": 519263
+  }
+}

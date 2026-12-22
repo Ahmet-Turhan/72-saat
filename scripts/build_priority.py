@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from footprint_coverage import MS_INDEX, ems_layer, ms_buildings
 from infer_turkey import region_area
 
+from saat72.grid import make_grid
 from saat72.priority.scoring import (
     access_score,
     combine_uncertainty,
@@ -44,20 +45,6 @@ from saat72.priority.scoring import (
 from saat72.regions import Area, areas
 
 RAW = ROOT / "data/raw"
-
-
-def make_grid(poly, cell: float, crs: str) -> gpd.GeoDataFrame:
-    """Global olarak hizalı (cell'in katları) kare ızgara; AOI ile kesişen hücreler."""
-    x0, y0, x1, y1 = poly.bounds
-    ix = np.arange(np.floor(x0 / cell), np.ceil(x1 / cell)).astype(int)
-    iy = np.arange(np.floor(y0 / cell), np.ceil(y1 / cell)).astype(int)
-    gx, gy = np.meshgrid(ix, iy)
-    gx, gy = gx.ravel(), gy.ravel()
-    geoms = shapely.box(gx * cell, gy * cell, (gx + 1) * cell, (gy + 1) * cell)
-    g = gpd.GeoDataFrame({"ix": gx, "iy": gy}, geometry=geoms, crs=crs)
-    g = g[g.intersects(poly)].reset_index(drop=True)
-    g["cell_id"] = g.ix.astype(str) + "_" + g.iy.astype(str)
-    return g
 
 
 def cell_key(x: np.ndarray, y: np.ndarray, cell: float) -> pd.Series:
@@ -154,7 +141,7 @@ def sensitivity(comp: dict, weights: dict, factors: list[float], k: int, region:
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--regions", nargs="+", default=list(areas()))
+    ap.add_argument("--regions", nargs="+", default=list(areas("earthquake")))
     args = ap.parse_args()
     cfg = tomllib.loads((ROOT / "configs/priority.toml").read_text(encoding="utf-8"))
     cell = cfg["grid"]["cell_m"]
@@ -165,7 +152,7 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     sens_rows, summary = [], {}
 
-    for region, area in areas().items():
+    for region, area in areas("earthquake").items():
         if region not in args.regions:
             continue
         crs = area.crs

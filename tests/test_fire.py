@@ -1,0 +1,82 @@
+import numpy as np
+
+from saat72.fire.metrics import confusion_metrics, severity
+
+
+def test_severity_classes():
+    d = np.array([-0.2, 0.05, 0.10, 0.2, 0.3, 0.5, 0.66, 0.9])
+    assert severity(d).tolist() == [0, 0, 1, 1, 2, 3, 4, 4]
+
+
+def test_confusion_metrics():
+    ref = np.array([1, 1, 1, 0, 0, 0], bool)
+    pred = np.array([1, 1, 0, 1, 0, 0], bool)
+    m = confusion_metrics(pred, ref)
+    assert (m["tp"], m["fp"], m["fn"]) == (2, 1, 1)
+    assert m["precision"] == round(2 / 3, 4) and m["recall"] == round(2 / 3, 4)
+    assert m["iou"] == 0.5
+    assert confusion_metrics(np.zeros(3, bool), np.zeros(3, bool))["f1"] == 0.0
+
+
+def test_arrival_hours_first_detection():
+    import geopandas as gpd
+    import pandas as pd
+    from shapely.geometry import box
+
+    from saat72.fire.progression import arrival_hours, burnt_by
+    grid = gpd.GeoDataFrame({"cell_id": ["a", "b", "c"]},
+                            geometry=[box(0, 0, 250, 250), box(250, 0, 500, 250), box(5000, 0, 5250, 250)],
+                            crs=32635)
+    t0 = pd.Timestamp("2021-07-29T10:00Z")
+    hot = gpd.GeoDataFrame({"t": [t0 + pd.Timedelta(hours=h) for h in (2, 5, 1)], "sensor": ["VIIRS"] * 3},
+                           geometry=gpd.points_from_xy([100, 100, 375], [100, 100, 100]), crs=32635)
+    r = arrival_hours(grid, hot, t0).set_index("cell_id")
+    assert r.loc["a", "first_h"] == 1 and r.loc["a", "last_h"] == 5 and r.loc["a", "n_detections"] == 3
+    assert r.loc["b", "first_h"] == 1            # 375 m'deki tespit 190 m dairesiyle b'ye değer
+    assert np.isnan(r.loc["c", "first_h"]) and r.loc["c", "n_detections"] == 0
+    assert burnt_by(r["first_h"].to_numpy(), 1.5).tolist() == [True, True, False]
+    assert burnt_by(r["first_h"].to_numpy(), np.inf).tolist() == [True, True, False]
+
+
+def _cfg():
+    return {"timeline": {"front_window_h": 12}, "threat": {"scale_m": 1000},
+            "exposure": {"population": 0.5, "buildings": 0.5}, "weights": {"exposure": 1.0, "threat": 1.0},
+            "uncertainty": {"stale_h": 12}}
+
+
+def test_snapshot_uses_only_past_and_zeroes_burnt():
+    import pandas as pd
+
+    from saat72.fire.priority import snapshot
+    cells = pd.DataFrame({"x": [0, 500, 3000, 0], "y": [0, 0, 0, 5000], "population": [10, 10, 10, 0],
+                          "buildings": [5, 5, 5, 8], "first_h": [1.0, np.nan, np.nan, np.nan]})
+    hot_xy = np.array([[0, 0], [3000, 0]])
+    hot_h = np.array([1.0, 20.0])                   # ikinci tespit gelecekte (t=10'da görülmemeli)
+    s = snapshot(cells, hot_xy, hot_h, 10.0, _cfg())
+    assert s.burnt.tolist() == [True, False, False, False]
+    assert s.priority.iloc[0] == 0                  # yanmış hücre listeden çıkar
+    assert s.priority.iloc[1] > s.priority.iloc[2]  # cepheye yakın hücre önde; gelecekteki tespit etkisiz
+    assert s.priority.iloc[3] > 0                   # nüfus yok ama bina var: maruziyet sıfır değil
+    assert s.uncertainty.iloc[0] == 9 / 12          # son gözlem t=1, karar anı t=10
+
+
+def test_auc():
+    from saat72.fire.priority import auc
+    assert auc(np.array([0.9, 0.8, 0.1, 0.2]), np.array([1, 1, 0, 0])) == 1.0
+    assert auc(np.array([0.5, 0.5]), np.array([1, 0])) == 0.5
+    assert np.isnan(auc(np.array([1.0, 2.0]), np.array([1, 1])))
+
+
+def test_aircraft_cycle_and_allocation():
+    from saat72.fire.aircraft import AircraftType, allocate, litres_per_hour
+    a = AircraftType("s", capacity_l=6000, cruise_speed_mps=100, refill_min=2, drop_min=1, water="any")
+    # 6 km su mesafesi: 2*6000/100 = 120 s uçuş + 180 s = 300 s → 12 tur/saat
+    assert litres_per_hour(a, np.array([6000.0]))[0] == 72000
+    # iki araç, iki hedef: değerli hedef önce; doyum yüzünden ikinci araç diğer hedefe gider
+    value = np.array([1.0, 0.8])
+    lph = np.array([[50000.0, 50000.0], [50000.0, 50000.0]])
+    choice, load = allocate(value, lph, saturation=10000)
+    assert sorted(choice.tolist()) == [0, 1] and load.tolist() == [50000.0, 50000.0]
+    # değeri sıfır hedefe araç gönderilmez
+    choice, _ = allocate(np.array([0.0]), np.array([[1000.0]]), 10000)
+    assert choice.tolist() == [-1]

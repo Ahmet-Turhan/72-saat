@@ -11,7 +11,7 @@ def test_utm_zone():
 
 
 def test_configured_areas():
-    a = areas()
+    a = areas("earthquake")
     assert list(a) == ["Islahiye", "Antakya", "Osmaniye", "Kahramanmaras"]
     assert [n for n, x in a.items() if x.headline] == ["Islahiye", "Antakya", "Osmaniye"]
     for x in a.values():
@@ -21,7 +21,7 @@ def test_configured_areas():
 @pytest.mark.skipif(not (regions.ROOT / "data/raw/ems/aoi_inventory.geojson").exists(),
                     reason="EMS AOI envanteri yerel veri (CI'da yok)")
 def test_configured_boundaries():
-    for x in areas().values():
+    for x in areas("earthquake").values():
         assert x.crs == "EPSG:32637"   # otomatik UTM, sınırın merkezinden
         assert x.polygon(x.crs).area > 1e6
         assert x.population_source().endswith("lat_30_lon_30_general-v1.5.3.tif")
@@ -44,7 +44,26 @@ boundary = { source = "bbox", bbox = [29.08, 36.60, 29.15, 36.66] }
     monkeypatch.setattr(regions, "CONFIG", cfg)
     f = area("Fethiye")
     assert f.crs == "EPSG:32635" and f.role == "scenario" and not f.headline
-    assert f.population_source() == "/vsicurl/https://x/cog_globallat_30_lon_0.tif"
+    # HRSL karoları 10° genişliğinde: 29° D → lon_20
+    assert f.population_source() == "/vsicurl/https://x/cog_globallat_30_lon_20.tif"
     assert f.imagery is None and f.ems_aoi is None
     with pytest.raises(KeyError):
         area("Islahiye")
+
+
+def test_wildfire_areas_configured():
+    w = areas("wildfire")
+    assert list(w) == ["Marmaris", "Koycegiz", "BodrumMilas", "MilasNorth"]
+    for x in w.values():
+        assert x.reference["source"] == "effis" and x.event.end_utc > x.event.origin_utc
+    assert set(areas()) == set(areas("earthquake")) | set(w)
+
+
+@pytest.mark.skipif(not (regions.ROOT / "data/raw/effis/effis_ba_2021.geojson").exists(),
+                    reason="EFFIS yanık alan dosyası yerel veri (CI'da yok)")
+def test_wildfire_boundaries():
+    for x in areas("wildfire").values():
+        assert x.crs == "EPSG:32635"          # Muğla: UTM 35
+        per = regions.effis_perimeter(x.reference["year"], x.reference["id"])
+        assert x.polygon(4326).contains(per.iloc[0])
+

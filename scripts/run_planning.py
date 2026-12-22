@@ -231,7 +231,7 @@ def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[l
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--regions", nargs="+", default=list(areas()))
+    ap.add_argument("--regions", nargs="+", default=list(areas("earthquake")))
     ap.add_argument("--reps", type=int, default=None)
     a = ap.parse_args()
     cfg = tomllib.loads((ROOT / "configs/resources.toml").read_text(encoding="utf-8"))
@@ -240,7 +240,7 @@ def main() -> None:
     runs_path, timing_path = ROOT / "reports/simulation_runs.csv", ROOT / "reports/planning_timing.json"
     all_runs = pd.read_csv(runs_path) if runs_path.exists() else pd.DataFrame()
     timing = json.loads(timing_path.read_text(encoding="utf-8")) if timing_path.exists() else {}
-    for region, area in areas().items():
+    for region, area in areas("earthquake").items():
         if region not in a.regions:
             continue
         runs, tm = run_region(area, cfg, pcfg, reps)

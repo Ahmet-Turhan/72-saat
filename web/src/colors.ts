@@ -8,7 +8,7 @@ const hex = (s: string): RGBA => {
 
 export interface Palette {
   damage: RGBA[]; noImage: RGBA; buildingPre: RGBA; rampLo: RGBA; rampHi: RGBA;
-  person: RGBA; instrument: RGBA; ink: RGBA; rule: RGBA; paper: RGBA;
+  person: RGBA; instrument: RGBA; ink: RGBA; rule: RGBA; paper: RGBA; fire: RGBA; burnt: RGBA;
 }
 
 let cached: Palette | null = null;
@@ -22,6 +22,7 @@ export function palette(): Palette {
     rampLo: v("--map-ramp-lo"), rampHi: v("--map-ramp-hi"),
     person: v("--map-person"), instrument: v("--map-instrument"),
     ink: v("--map-ink"), rule: v("--map-rule"), paper: v("--map-paper"),
+    fire: v("--map-fire"), burnt: v("--map-burnt"),
   };
   return cached;
 }

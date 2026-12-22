@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 ROOT = Path(__file__).resolve().parents[3]
 DATA = Path(os.environ.get("SAAT72_PANEL_DATA", ROOT / "data/panel"))
 WEB = Path(os.environ.get("SAAT72_WEB_DIST", ROOT / "web/dist"))
-LAYERS = {"cells", "buildings", "timeline", "simulation"}
+LAYERS = {"cells", "buildings", "timeline", "simulation", "fire"}
 
 app = FastAPI(title="72 saat – decision support API", version="0.1.0")
 app.add_middleware(GZipMiddleware, minimum_size=1024)

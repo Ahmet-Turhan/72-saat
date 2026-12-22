@@ -1,0 +1,67 @@
+# Yangın önceliklendirmesi (wildfire). Deprem ayarlarıyla aynı mantık: bileşenler q99 ile normalize,
+# ağırlıklı geometrik ortalama; belirsizlik ayrı tutulur.
+
+[grid]
+cell_m = 250
+
+[timeline]
+step_h = 6            # karar anları: yangın başlangıcından itibaren her step_h saatte bir
+front_window_h = 12   # "aktif cephe": son front_window_h saatteki sıcak noktalar
+
+[threat]
+# tehdit = exp(-uzaklık / scale_m); uzaklık en yakın aktif sıcak noktaya
+scale_m = 2000
+horizon_h = 24        # doğrulama: tehdit, sonraki horizon_h saatte yanacak hücreleri ne kadar öngörüyor
+
+[exposure]
+# maruziyet = nüfus ve bina bileşenlerinin ağırlıklı ortalaması (biri sıfırken diğeri hücreyi taşır)
+population = 0.5
+buildings = 0.5
+
+[weights]
+# öncelik = maruziyet ve tehdidin ağırlıklı geometrik ortalaması
+exposure = 1.0
+threat = 1.5
+access = 0.5          # yol erişimi (deprem tarafıyla aynı anlam: ekibin ulaşabildiği hücre öne)
+
+[validation]
+top_k = 20            # nüfus ağırlıklı yakalama oranı için ilk K hücre
+
+[uncertainty]
+# son uydu gözleminden bu yana geçen süre / stale_h (en çok 1)
+stale_h = 12
+
+[access]
+osm_pbf = "data/raw/osm/turkey-*.osm.pbf"
+road_scale_m = 150
+
+# ---- Söndürme hava araçları (genel araç tipi; deprem tarafındaki vehicle_types ile aynı mantık) ----
+# Kaynaklar docs/decisions.md'de; işaretsiz değerler varsayımdır.
+[aircraft_types.scooper]          # amfibi su alan uçak (Canadair CL-415 sınıfı)
+capacity_l = 6137                 # yayımlanmış tank kapasitesi
+cruise_speed_mps = 92.5           # 333 km/h yayımlanmış seyir hızı
+refill_min = 2.0                  # ~12 s su alma + yaklaşma/tur (varsayım)
+drop_min = 1.0                    # atış turu (varsayım)
+water = "scooper"                 # deniz veya büyük göl
+
+[aircraft_types.helicopter]       # kovalı orta helikopter (Airbus H215 sınıfı)
+capacity_l = 4000                 # üreticinin verdiği en fazla atış hacmi
+cruise_speed_mps = 55.0           # kova asılıyken 200 km/h (varsayım)
+refill_min = 1.5                  # kovayı doldurma (varsayım)
+drop_min = 1.0
+water = "any"                     # deniz, göl, baraj, gölet
+
+[water]
+scooper_min_km2 = 2.0             # su alan uçak için en küçük göl/baraj alanı (yaklaşık 1,5 km düz su varsayımı)
+heli_min_ha = 1.0                 # helikopter kovası için en küçük su yüzeyi
+coast_step_m = 500                # kıyı çizgisi bu aralıkla su alma noktalarına bölünür
+search_km = 40                    # bölge çevresinde su kaynağı arama mesafesi
+
+[aerial]
+daylight_utc = [3.5, 16.5]        # hava araçları yalnız gün ışığında atış yapar (Temmuz-Ağustos, Muğla)
+target_max_front_m = 1000         # hedef: aktif cepheye en çok bu kadar uzak, henüz yanmamış hücre
+saturation_lph = 20000            # bir hücreye saatte bu kadar suyun ötesinde getiri azalır (varsayım)
+
+[aerial_fleet]                    # kurgusal filo (tüm yangın bölgeleri için aynı)
+scooper = 2
+helicopter = 4

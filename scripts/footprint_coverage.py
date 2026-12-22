@@ -76,8 +76,14 @@ def ms_buildings(bounds: tuple, index: pd.DataFrame) -> gpd.GeoDataFrame:
     geoms = []
     for url in rows.Url:
         f = cache / url.split("/")[-1]
-        if not f.exists():
-            f.write_bytes(requests.get(url, timeout=300).content)
+        for attempt in range(5):  # yavaş/kesik bağlantıda yeniden dene; dosya ancak tamamı inince yazılır
+            if f.exists():
+                break
+            try:
+                f.write_bytes(requests.get(url, timeout=300).content)
+            except requests.RequestException:
+                if attempt == 4:
+                    raise
         with gzip.open(f, "rt") as fh:
             for line in fh:
                 geoms.append(shape(json.loads(line)["geometry"]))

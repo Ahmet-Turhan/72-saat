@@ -13,6 +13,7 @@
   --map-ramp-lo: #2a2f36; --map-ramp-hi: #f1eee6;
   --map-person: #f7b83d; --map-instrument: #74b6f2;
   --map-ink: #eef0f3; --map-rule: #3a3f46; --map-paper: #1b1e22;
+  --map-fire: #ff6a3d; --map-burnt: #5b3b33;   /* yangın: sıcak nokta, yangının ulaştığı hücre */
   --side: 500px;
   --control-h: 36px;
 }
@@ -132,6 +133,10 @@ body { overflow: hidden; }
 .swatch--dmg-0 { background: var(--map-dmg-0); } .swatch--dmg-1 { background: var(--map-dmg-1); }
 .swatch--dmg-2 { background: var(--map-dmg-2); } .swatch--dmg-3 { background: var(--map-dmg-3); }
 .swatch--no-image { background: var(--map-no-image); }
+.swatch--burnt { background: var(--map-burnt); }
+.swatch--fire { background: var(--map-fire); border-radius: 50%; }
+.swatch--water { background: color-mix(in oklab, var(--map-instrument) 45%, transparent); border-radius: 50%; }
+.swatch--perimeter { background: transparent; border: 1.5px solid var(--map-ink); }
 
 /* ---------- zaman çizgisi (imza) ---------- */
 .timeline { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(220px, 300px); align-items: center; gap: var(--space-lg); padding: var(--space-sm) var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); background: var(--color-paper-3); }

@@ -1,6 +1,7 @@
 """Karar paneli için sıkıştırılmış veri paketi (GPU ve ağ gerektirmez; demo paketi de budur).
 
-Çıktı: data/panel/areas.json ve data/panel/<bölge>/{cells,buildings,timeline,simulation}.json
+Çıktı: data/panel/areas.json ve data/panel/<bölge>/{cells,buildings,timeline,simulation}.json (deprem),
+data/panel/<bölge>/fire.json (orman yangını)
 Koordinatlar bölge başlangıç noktasına göre 1e-6 derece tamsayı olarak yazılır (dosya küçük kalsın).
 Kullanım: uv run python -I scripts/export_panel.py
 """
@@ -106,6 +107,75 @@ def export_area(name: str, area, res_cfg: dict, summ: dict, timing: dict, runs: 
     }
 
 
+FIRE = ROOT / "data/processed/fire"
+FIRE_FIELDS = ["population", "n_buildings", "footprint_m2", "road_m", "c_access", "first_h", "effis_frac", "dnbr_frac"]
+
+
+def export_fire_area(name: str, area, fcfg: dict, reports: dict) -> dict:
+    """Yangın bölgesi: hücreler, karar anlarındaki öncelik/tehdit, sıcak noktalar, su noktaları, hava aracı planı."""
+    d = OUT / name
+    d.mkdir(parents=True, exist_ok=True)
+    poly = area.polygon(4326)
+    origin = np.round(np.array(poly.centroid.coords[0]), 4)
+    cells = gpd.read_file(FIRE / f"{name}_cells.geojson")
+    prog = pd.read_csv(FIRE / f"{name}_progression.csv").set_index("cell_id")  # en güncel ilerleyiş + dNBR
+    for k in ("first_h", "effis_frac", "dnbr_frac"):
+        cells[k] = cells.cell_id.map(prog[k])
+    idx = pd.Series(np.arange(len(cells)), index=cells.cell_id)
+    rows = []
+    for _, r in cells.iterrows():
+        c = r.geometry.centroid
+        rows.append({"id": r.cell_id, "ring": enc(np.asarray(r.geometry.exterior.coords)[:-1], origin),
+                     "c": enc(np.array([[c.x, c.y]]), origin), **{k: q(r[k], 3) for k in FIRE_FIELDS}})
+    tl = pd.read_csv(FIRE / f"{name}_timeline.csv.gz")
+    times = sorted(tl.t.unique().tolist())
+    pri, thr, unc = [], [], []
+    for t in times:
+        s = tl[tl.t == t].set_index("cell_id").reindex(cells.cell_id)
+        pri.append(np.round(1000 * s.priority.fillna(0)).astype(int).tolist())
+        thr.append(np.round(1000 * s.threat.fillna(0)).astype(int).tolist())
+        unc.append(q(s.uncertainty.iloc[0], 3))
+
+    # gözlenen sıcak noktalar (zaman kaydırıcısıyla birikir)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from fire_progression import FIRMS
+
+    from saat72.fire.progression import load_hotspots
+    t0 = pd.Timestamp(area.event.origin_utc)
+    hot = load_hotspots(FIRMS, poly, t0 - pd.Timedelta(hours=12), pd.Timestamp(area.event.end_utc))
+    hot_h = ((hot.t - t0).dt.total_seconds() / 3600).round(2)
+    water = gpd.read_file(FIRE / f"{name}_water.geojson")
+    plans = pd.read_csv(FIRE / f"{name}_aircraft.csv")
+    air = {}
+    for m, g in plans.groupby("method"):
+        air[m] = [[float(r.t), r.aircraft, r.type, int(idx[r.cell_id]), int(r.lph), int(r.water_idx)]
+                  for r in g.itertuples()]
+    r = area.reference
+    eff = gpd.read_file(ROOT / f"data/raw/effis/effis_ba_{r['year']}.geojson")
+    eff = eff[eff["id"].astype(int) == int(r["id"])].explode(index_parts=False)
+    out = {"origin": origin.tolist(), "step_h": fcfg["timeline"]["step_h"], "times": times, "cells": rows,
+           "priority": pri, "threat": thr, "uncertainty": unc,
+           "hotspots": enc(np.c_[hot.geometry.x, hot.geometry.y], origin), "hotspot_h": hot_h.tolist(),
+           "water": enc(np.c_[water.geometry.x, water.geometry.y], origin), "water_kind": water.kind.tolist(),
+           "aircraft": air, "perimeter": [enc(np.asarray(g.exterior.coords)[:-1], origin) for g in eff.geometry],
+           "daylight_utc": fcfg["aerial"]["daylight_utc"]}
+    (d / "fire.json").write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
+    x0, y0, x1, y1 = poly.bounds
+    pr, ac, bl = reports["priority"].get(name, {}), reports["aircraft"].get(name, {}), reports["baseline"].get(name, {})
+    return {
+        "name": name, "role": area.role, "hazard": area.event.hazard, "event": area.event.name,
+        "origin_utc": area.event.origin_utc, "end_utc": area.event.end_utc,
+        "bbox": [q(x0, 5), q(y0, 5), q(x1, 5), q(y1, 5)], "horizon_h": float(times[-1] + fcfg["timeline"]["step_h"]),
+        "cells": len(rows), "population": pr.get("population"), "buildings_total": pr.get("buildings"),
+        "aircraft": dict(fcfg["aerial_fleet"]),
+        "validation": {"auc_threat": pr.get("mean", {}).get("auc_threat_front"),
+                       "auc_baseline": pr.get("mean", {}).get("auc_dist_all_detections"),
+                       "useful_share": ac.get("useful_share_mean"), "exposure_share": ac.get("exposure_share_mean"),
+                       "dnbr_f1": (bl.get("out_of_region") or {}).get("f1"),
+                       "reference_ha": bl.get("reference_ha")},
+    }
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     res_cfg = tomllib.loads((ROOT / "configs/resources.toml").read_text(encoding="utf-8"))
@@ -114,10 +184,21 @@ def main() -> None:
     runs = pd.read_csv(ROOT / "reports/simulation_runs.csv")
     OUT.mkdir(parents=True, exist_ok=True)
     meta = []
-    for name, area in areas().items():
+    for name, area in areas("earthquake").items():
         meta.append(export_area(name, area, res_cfg, summary[name], timing.get(name, {}), runs))
         sizes = {f.name: round(f.stat().st_size / 1e6, 2) for f in (OUT / name).glob("*.json")}
         print(name, sizes, flush=True)
+    fcfg = tomllib.loads((ROOT / "configs/fire.toml").read_text(encoding="utf-8"))
+    rep = {k: (json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}) for k, f in
+           {"priority": ROOT / "reports/fire_priority.json", "aircraft": ROOT / "reports/fire_aircraft.json",
+            "baseline": ROOT / "reports/fire_baseline.json"}.items()}
+    rep["baseline"] = rep["baseline"].get("areas", {})
+    for name, area in areas("wildfire").items():
+        if not (FIRE / f"{name}_aircraft.csv").exists():
+            print(name, "atlandı: yangın planı yok (scripts/fire_aircraft.py)", flush=True)
+            continue
+        meta.append(export_fire_area(name, area, fcfg, rep))
+        print(name, {f.name: round(f.stat().st_size / 1e6, 2) for f in (OUT / name).glob("*.json")}, flush=True)
     (OUT / "areas.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
 
 

@@ -2,10 +2,15 @@ import { useEffect, useRef } from "react";
 import type { AreaMeta } from "./data";
 import { clock, fmt, t as tr, type Lang } from "./i18n";
 
-interface Props { meta: AreaMeta; time: number; setTime: (h: number) => void; playing: boolean; setPlaying: (b: boolean) => void; lang: Lang }
+type Meta = Pick<AreaMeta, "horizon_h" | "origin_utc" | "drones_from_h" | "teams_from_h" | "damage_layer_h">;
+interface Mark { h: number; label: string; kind: string }
+interface Props {
+  meta: Meta; time: number; setTime: (h: number) => void; playing: boolean; setPlaying: (b: boolean) => void; lang: Lang;
+  marks?: Mark[]; phase?: string; phaseOn?: boolean;   // başka afet türü kendi işaretlerini ve evre metnini verir
+}
 
 // Zaman çizgisi: T+0 … T+72, olay işaretleri ve okunan saat (panelin imzası)
-export default function Timeline({ meta, time, setTime, playing, setPlaying, lang }: Props) {
+export default function Timeline({ meta, time, setTime, playing, setPlaying, lang, marks: custom, phase, phaseOn }: Props) {
   const raf = useRef(0);
   useEffect(() => {
     if (!playing) return;
@@ -21,12 +26,14 @@ export default function Timeline({ meta, time, setTime, playing, setPlaying, lan
   useEffect(() => { if (time >= meta.horizon_h) setPlaying(false); }, [time, meta.horizon_h, setPlaying]);
 
   const pct = (h: number) => `${(100 * h) / meta.horizon_h}%`;
-  const marks = [
+  const marks = custom ?? [
     { h: meta.drones_from_h, label: tr(lang, "dronesStart"), kind: "cool" },
     { h: meta.teams_from_h, label: tr(lang, "teamsStart"), kind: "person" },
     { h: meta.damage_layer_h, label: tr(lang, "damageArrives"), kind: "event" },
   ];
-  const post = time >= meta.damage_layer_h;
+  const post = phaseOn ?? time >= meta.damage_layer_h;
+  const tick = meta.horizon_h <= 72 ? 12 : meta.horizon_h <= 168 ? 24 : 48;
+  const ticks = Array.from({ length: Math.floor(meta.horizon_h / tick) + 1 }, (_, i) => i * tick);
   return (
     <section className="timeline" aria-label="timeline">
       <div className="timeline__reading">
@@ -45,14 +52,14 @@ export default function Timeline({ meta, time, setTime, playing, setPlaying, lan
           onChange={(e) => { setPlaying(false); setTime(Number(e.target.value)); }}
           aria-label="T+" aria-valuetext={`T+${fmt(lang, time, 1)} ${tr(lang, "hours")}`} />
         <div className="timeline__scale measured muted" aria-hidden="true">
-          {[0, 12, 24, 36, 48, 60, 72].map((h) => <span key={h} style={{ left: pct(h) }}>{h}</span>)}
+          {ticks.map((h) => <span key={h} style={{ left: pct(h) }}>{h}</span>)}
         </div>
       </div>
       <div className="timeline__side">
         <button className="btn btn--primary" type="button" onClick={() => { if (time >= meta.horizon_h) setTime(0); setPlaying(!playing); }}>
           {playing ? tr(lang, "pause") : tr(lang, "play")}
         </button>
-        <p className={`phase ${post ? "phase--post" : ""}`}>{post ? tr(lang, "phasePost") : tr(lang, "phasePre")}</p>
+        <p className={`phase ${post ? "phase--post" : ""}`}>{phase ?? (post ? tr(lang, "phasePost") : tr(lang, "phasePre"))}</p>
       </div>
     </section>
   );

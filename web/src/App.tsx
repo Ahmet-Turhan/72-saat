@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AreaData, AreaMeta } from "./data";
 import { droneStates, fetchArea, fetchAreas, indexPlan, teamStates } from "./data";
+import { fetchFire, type FireData, type FireMeta } from "./fire";
+import FireWork from "./FireView";
 import FieldView, { unitCells, type Unit } from "./FieldView";
 import { t as tr, type Key, type Lang } from "./i18n";
 import MapView, { type CellLayer } from "./MapView";
@@ -27,6 +29,7 @@ export default function App() {
   const [areas, setAreas] = useState<Load<AreaMeta[]>>({ state: "loading" });
   const [areaName, setAreaName] = useState<string | null>(init.area);
   const [data, setData] = useState<Load<AreaData>>({ state: "loading" });
+  const [fire, setFire] = useState<Load<FireData>>({ state: "loading" });
   const [time, setTime] = useState(init.t);
   const [playing, setPlaying] = useState(false);
   const [view, setView] = useState<View>(init.view);
@@ -47,8 +50,16 @@ export default function App() {
   }, [reload]);
 
   const meta = areas.state === "ok" ? areas.value.find((a) => a.name === areaName) : undefined;
+  const isFire = meta?.hazard === "wildfire";
   useEffect(() => {
-    if (!meta) return;
+    if (!meta || meta.hazard !== "wildfire") return;
+    setFire({ state: "loading" });
+    fetchFire(meta as unknown as FireMeta).then((f) => setFire({ state: "ok", value: f }))
+      .catch((e: Error) => setFire({ state: "error", msg: e.message }));
+  }, [meta, reload]);
+
+  useEffect(() => {
+    if (!meta || meta.hazard === "wildfire") return;
     setData({ state: "loading" }); setSelected(null);
     fetchArea(meta).then((d) => {
       setData({ state: "ok", value: d });
@@ -79,26 +90,32 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand"><span className="brand__mark">{tr(lang, "title")}</span><span className="brand__sub muted">{tr(lang, "subtitle")}</span></div>
+        <div className="brand"><span className="brand__mark">{tr(lang, "title")}</span><span className="brand__sub muted">{tr(lang, isFire ? "subtitleFire" : "subtitle")}</span></div>
         <nav className="seg" aria-label={tr(lang, "area")}>
           {areas.state === "ok" && areas.value.map((a) => (
             <button key={a.name} type="button" className="seg__btn" aria-pressed={a.name === areaName} onClick={() => setAreaName(a.name)}>
-              {a.name}{a.role !== "headline" && <span className="seg__note"> {tr(lang, a.role as Key)}</span>}
+              {a.name}{a.hazard === "wildfire" ? <span className="seg__note"> {tr(lang, "wildfire")}</span>
+                : a.role !== "headline" && <span className="seg__note"> {tr(lang, a.role as Key)}</span>}
             </button>
           ))}
         </nav>
         <div className="topbar__end">
-          <div className="seg" role="group" aria-label="view">
+          {!isFire && <div className="seg" role="group" aria-label="view">
             <button type="button" className="seg__btn" aria-pressed={view === "coord"} onClick={() => setView("coord")}>{tr(lang, "coordinator")}</button>
             <button type="button" className="seg__btn" aria-pressed={view === "field"} onClick={() => setView("field")}>{tr(lang, "field")}</button>
-          </div>
+          </div>}
           <div className="seg" role="group" aria-label={tr(lang, "lang")}>
             {(["tr", "en"] as const).map((l) => <button key={l} type="button" className="seg__btn" aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}
           </div>
         </div>
       </header>
 
-      {areas.state === "loading" || (meta && data.state === "loading") ? (
+      {isFire ? (
+        fire.state === "ok" ? <FireWork data={fire.value} lang={lang} time={Math.min(time, fire.value.meta.horizon_h)} setTime={setTime} />
+          : fire.state === "error" ? <main className="state"><p>{tr(lang, "error")}: <span className="measured">{fire.msg}</span></p>
+            <button className="btn btn--primary" type="button" onClick={() => setReload((r) => r + 1)}>{tr(lang, "retry")}</button></main>
+          : <main className="state" aria-busy="true"><div className="skeleton skeleton--map" /><div className="skeleton skeleton--side" /><p className="muted">{tr(lang, "loading")}</p></main>
+      ) : areas.state === "loading" || (meta && data.state === "loading") ? (
         <main className="state" aria-busy="true"><div className="skeleton skeleton--map" /><div className="skeleton skeleton--side" /><p className="muted">{tr(lang, "loading")}</p></main>
       ) : areas.state === "error" || data.state === "error" ? (
         <main className="state"><p>{tr(lang, "error")}: <span className="measured">{areas.state === "error" ? areas.msg : data.state === "error" ? data.msg : ""}</span></p>

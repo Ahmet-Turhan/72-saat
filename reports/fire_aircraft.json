@@ -1,0 +1,1159 @@
+{
+ "Marmaris": {
+  "water_points": {
+   "sea": 1830,
+   "lake": 437,
+   "scooper_usable": 2031
+  },
+  "decision_steps": 20,
+  "mean_water_dist_m": {
+   "scooper": 1802,
+   "helicopter": 1772
+  },
+  "litres_total": {
+   "priority": 47945389,
+   "threat_only": 47056141
+  },
+  "useful_share_mean": {
+   "priority": 0.1224,
+   "threat_only": 0.1496
+  },
+  "exposure_share_mean": {
+   "priority": 0.0396,
+   "threat_only": 0.0109
+  },
+  "steps_priority_better": 2,
+  "steps_threat_only_better": 10,
+  "per_step": [
+   {
+    "t_h": 0.0,
+    "daylight_h": 5.75,
+    "targets": 159,
+    "priority_litres": 3353416,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3329462,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 12.0,
+    "daylight_h": 1.25,
+    "targets": 531,
+    "priority_litres": 654779,
+    "priority_useful_share": 0.1388,
+    "priority_exposure_share": 0.0975,
+    "threat_only_litres": 651587,
+    "threat_only_useful_share": 0.1759,
+    "threat_only_exposure_share": 0.0007
+   },
+   {
+    "t_h": 18.0,
+    "daylight_h": 6.0,
+    "targets": 552,
+    "priority_litres": 3122945,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3450779,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 24.0,
+    "daylight_h": 5.75,
+    "targets": 440,
+    "priority_litres": 3053796,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3306997,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 36.0,
+    "daylight_h": 1.25,
+    "targets": 231,
+    "priority_litres": 728440,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 696146,
+    "threat_only_useful_share": 0.2916,
+    "threat_only_exposure_share": 0.0489
+   },
+   {
+    "t_h": 42.0,
+    "daylight_h": 6.0,
+    "targets": 238,
+    "priority_litres": 3377547,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2988020,
+    "threat_only_useful_share": 0.2052,
+    "threat_only_exposure_share": 0.0036
+   },
+   {
+    "t_h": 48.0,
+    "daylight_h": 5.75,
+    "targets": 274,
+    "priority_litres": 3284089,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2859021,
+    "threat_only_useful_share": 0.1465,
+    "threat_only_exposure_share": 0.007
+   },
+   {
+    "t_h": 60.0,
+    "daylight_h": 1.25,
+    "targets": 136,
+    "priority_litres": 616996,
+    "priority_useful_share": 0.1432,
+    "priority_exposure_share": 0.0265,
+    "threat_only_litres": 561004,
+    "threat_only_useful_share": 0.4953,
+    "threat_only_exposure_share": 0.0063
+   },
+   {
+    "t_h": 66.0,
+    "daylight_h": 6.0,
+    "targets": 260,
+    "priority_litres": 3478041,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3235880,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 72.0,
+    "daylight_h": 5.75,
+    "targets": 249,
+    "priority_litres": 3333122,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3101052,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 84.0,
+    "daylight_h": 1.25,
+    "targets": 184,
+    "priority_litres": 702559,
+    "priority_useful_share": 0.5012,
+    "priority_exposure_share": 0.2229,
+    "threat_only_litres": 693242,
+    "threat_only_useful_share": 0.1377,
+    "threat_only_exposure_share": 0.0107
+   },
+   {
+    "t_h": 90.0,
+    "daylight_h": 6.0,
+    "targets": 223,
+    "priority_litres": 3514732,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3489572,
+    "threat_only_useful_share": 0.1556,
+    "threat_only_exposure_share": 0.0095
+   },
+   {
+    "t_h": 96.0,
+    "daylight_h": 5.75,
+    "targets": 223,
+    "priority_litres": 3368285,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3344174,
+    "threat_only_useful_share": 0.1556,
+    "threat_only_exposure_share": 0.0095
+   },
+   {
+    "t_h": 108.0,
+    "daylight_h": 1.25,
+    "targets": 97,
+    "priority_litres": 706937,
+    "priority_useful_share": 0.1604,
+    "priority_exposure_share": 0.0296,
+    "threat_only_litres": 711902,
+    "threat_only_useful_share": 0.1659,
+    "threat_only_exposure_share": 0.0015
+   },
+   {
+    "t_h": 114.0,
+    "daylight_h": 6.0,
+    "targets": 215,
+    "priority_litres": 3536869,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3531099,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 120.0,
+    "daylight_h": 5.75,
+    "targets": 215,
+    "priority_litres": 3389499,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3383970,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 132.0,
+    "daylight_h": 1.25,
+    "targets": 41,
+    "priority_litres": 756147,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 725554,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 138.0,
+    "daylight_h": 6.0,
+    "targets": 6,
+    "priority_litres": 3046781,
+    "priority_useful_share": 0.2789,
+    "priority_exposure_share": 0.0071,
+    "threat_only_litres": 3108737,
+    "threat_only_useful_share": 0.3393,
+    "threat_only_exposure_share": 0.0077
+   },
+   {
+    "t_h": 144.0,
+    "daylight_h": 5.75,
+    "targets": 27,
+    "priority_litres": 3230016,
+    "priority_useful_share": 0.8618,
+    "priority_exposure_share": 0.3169,
+    "threat_only_litres": 3181131,
+    "threat_only_useful_share": 0.2078,
+    "threat_only_exposure_share": 0.0726
+   },
+   {
+    "t_h": 156.0,
+    "daylight_h": 1.25,
+    "targets": 39,
+    "priority_litres": 690393,
+    "priority_useful_share": 0.3638,
+    "priority_exposure_share": 0.0915,
+    "threat_only_litres": 706812,
+    "threat_only_useful_share": 0.5162,
+    "threat_only_exposure_share": 0.0407
+   }
+  ]
+ },
+ "Koycegiz": {
+  "water_points": {
+   "sea": 1117,
+   "lake": 681,
+   "scooper_usable": 1465
+  },
+  "decision_steps": 37,
+  "mean_water_dist_m": {
+   "scooper": 7749,
+   "helicopter": 5135
+  },
+  "litres_total": {
+   "priority": 48267580,
+   "threat_only": 55369261
+  },
+  "useful_share_mean": {
+   "priority": 0.2406,
+   "threat_only": 0.0752
+  },
+  "exposure_share_mean": {
+   "priority": 0.0094,
+   "threat_only": 0.0011
+  },
+  "steps_priority_better": 15,
+  "steps_threat_only_better": 7,
+  "per_step": [
+   {
+    "t_h": 6.0,
+    "daylight_h": 5.25,
+    "targets": 106,
+    "priority_litres": 1914462,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1888955,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 12.0,
+    "daylight_h": 6.0,
+    "targets": 106,
+    "priority_litres": 2187956,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2158805,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 18.0,
+    "daylight_h": 1.75,
+    "targets": 59,
+    "priority_litres": 537725,
+    "priority_useful_share": 1.0,
+    "priority_exposure_share": 0.0119,
+    "threat_only_litres": 573560,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 30.0,
+    "daylight_h": 5.25,
+    "targets": 91,
+    "priority_litres": 1903224,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1840447,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 36.0,
+    "daylight_h": 6.0,
+    "targets": 89,
+    "priority_litres": 2175113,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2103368,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 42.0,
+    "daylight_h": 1.75,
+    "targets": 92,
+    "priority_litres": 513574,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 503754,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 54.0,
+    "daylight_h": 5.25,
+    "targets": 72,
+    "priority_litres": 1537032,
+    "priority_useful_share": 0.1349,
+    "priority_exposure_share": 0.0012,
+    "threat_only_litres": 1659689,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 60.0,
+    "daylight_h": 6.0,
+    "targets": 61,
+    "priority_litres": 1640739,
+    "priority_useful_share": 0.6364,
+    "priority_exposure_share": 0.0059,
+    "threat_only_litres": 1896788,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 66.0,
+    "daylight_h": 1.75,
+    "targets": 48,
+    "priority_litres": 478549,
+    "priority_useful_share": 1.0,
+    "priority_exposure_share": 0.0068,
+    "threat_only_litres": 541790,
+    "threat_only_useful_share": 0.1276,
+    "threat_only_exposure_share": 0.0011
+   },
+   {
+    "t_h": 78.0,
+    "daylight_h": 5.25,
+    "targets": 37,
+    "priority_litres": 1446986,
+    "priority_useful_share": 1.0,
+    "priority_exposure_share": 0.0066,
+    "threat_only_litres": 1487130,
+    "threat_only_useful_share": 0.1415,
+    "threat_only_exposure_share": 0.0003
+   },
+   {
+    "t_h": 84.0,
+    "daylight_h": 6.0,
+    "targets": 37,
+    "priority_litres": 1653698,
+    "priority_useful_share": 1.0,
+    "priority_exposure_share": 0.0066,
+    "threat_only_litres": 1699577,
+    "threat_only_useful_share": 0.1415,
+    "threat_only_exposure_share": 0.0003
+   },
+   {
+    "t_h": 90.0,
+    "daylight_h": 1.75,
+    "targets": 58,
+    "priority_litres": 473858,
+    "priority_useful_share": 0.2651,
+    "priority_exposure_share": 0.0024,
+    "threat_only_litres": 521771,
+    "threat_only_useful_share": 0.2019,
+    "threat_only_exposure_share": 0.0018
+   },
+   {
+    "t_h": 102.0,
+    "daylight_h": 5.25,
+    "targets": 120,
+    "priority_litres": 1640422,
+    "priority_useful_share": 0.1473,
+    "priority_exposure_share": 0.0002,
+    "threat_only_litres": 1674481,
+    "threat_only_useful_share": 0.3586,
+    "threat_only_exposure_share": 0.0021
+   },
+   {
+    "t_h": 108.0,
+    "daylight_h": 6.0,
+    "targets": 117,
+    "priority_litres": 1874768,
+    "priority_useful_share": 0.1473,
+    "priority_exposure_share": 0.0002,
+    "threat_only_litres": 1870104,
+    "threat_only_useful_share": 0.1477,
+    "threat_only_exposure_share": 0.0002
+   },
+   {
+    "t_h": 114.0,
+    "daylight_h": 1.75,
+    "targets": 186,
+    "priority_litres": 537515,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 582444,
+    "threat_only_useful_share": 0.1383,
+    "threat_only_exposure_share": 0.0002
+   },
+   {
+    "t_h": 126.0,
+    "daylight_h": 5.25,
+    "targets": 162,
+    "priority_litres": 1575485,
+    "priority_useful_share": 0.8788,
+    "priority_exposure_share": 0.0572,
+    "threat_only_litres": 2033904,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 132.0,
+    "daylight_h": 6.0,
+    "targets": 133,
+    "priority_litres": 1800554,
+    "priority_useful_share": 0.8788,
+    "priority_exposure_share": 0.0572,
+    "threat_only_litres": 2333673,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 138.0,
+    "daylight_h": 1.75,
+    "targets": 116,
+    "priority_litres": 505680,
+    "priority_useful_share": 0.2377,
+    "priority_exposure_share": 0.0369,
+    "threat_only_litres": 627827,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 150.0,
+    "daylight_h": 5.25,
+    "targets": 118,
+    "priority_litres": 1498345,
+    "priority_useful_share": 0.368,
+    "priority_exposure_share": 0.0456,
+    "threat_only_litres": 1601130,
+    "threat_only_useful_share": 0.1462,
+    "threat_only_exposure_share": 0.0088
+   },
+   {
+    "t_h": 156.0,
+    "daylight_h": 6.0,
+    "targets": 166,
+    "priority_litres": 1726819,
+    "priority_useful_share": 0.1289,
+    "priority_exposure_share": 0.02,
+    "threat_only_litres": 1906337,
+    "threat_only_useful_share": 0.1404,
+    "threat_only_exposure_share": 0.0085
+   },
+   {
+    "t_h": 162.0,
+    "daylight_h": 1.75,
+    "targets": 133,
+    "priority_litres": 491091,
+    "priority_useful_share": 0.1066,
+    "priority_exposure_share": 0.0064,
+    "threat_only_litres": 516402,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 174.0,
+    "daylight_h": 5.25,
+    "targets": 121,
+    "priority_litres": 1500961,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1782570,
+    "threat_only_useful_share": 0.3123,
+    "threat_only_exposure_share": 0.0028
+   },
+   {
+    "t_h": 180.0,
+    "daylight_h": 6.0,
+    "targets": 121,
+    "priority_litres": 1715383,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2037222,
+    "threat_only_useful_share": 0.3123,
+    "threat_only_exposure_share": 0.0028
+   },
+   {
+    "t_h": 186.0,
+    "daylight_h": 1.75,
+    "targets": 131,
+    "priority_litres": 521860,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 518135,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 198.0,
+    "daylight_h": 5.25,
+    "targets": 161,
+    "priority_litres": 1507730,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1959368,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 204.0,
+    "daylight_h": 6.0,
+    "targets": 155,
+    "priority_litres": 1698068,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2239277,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 210.0,
+    "daylight_h": 1.75,
+    "targets": 125,
+    "priority_litres": 419233,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 555315,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 222.0,
+    "daylight_h": 5.25,
+    "targets": 116,
+    "priority_litres": 1260672,
+    "priority_useful_share": 0.1458,
+    "priority_exposure_share": 0.0613,
+    "threat_only_litres": 1745579,
+    "threat_only_useful_share": 0.324,
+    "threat_only_exposure_share": 0.0046
+   },
+   {
+    "t_h": 228.0,
+    "daylight_h": 6.0,
+    "targets": 94,
+    "priority_litres": 1433755,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2008624,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 234.0,
+    "daylight_h": 1.75,
+    "targets": 57,
+    "priority_litres": 417008,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 606716,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 246.0,
+    "daylight_h": 5.25,
+    "targets": 18,
+    "priority_litres": 1650060,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1952140,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 252.0,
+    "daylight_h": 6.0,
+    "targets": 12,
+    "priority_litres": 1885783,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2140762,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 270.0,
+    "daylight_h": 5.25,
+    "targets": 10,
+    "priority_litres": 1365488,
+    "priority_useful_share": 0.342,
+    "priority_exposure_share": 0.0092,
+    "threat_only_litres": 1529412,
+    "threat_only_useful_share": 0.1452,
+    "threat_only_exposure_share": 0.0039
+   },
+   {
+    "t_h": 276.0,
+    "daylight_h": 6.0,
+    "targets": 10,
+    "priority_litres": 1560558,
+    "priority_useful_share": 0.342,
+    "priority_exposure_share": 0.0092,
+    "threat_only_litres": 1747900,
+    "threat_only_useful_share": 0.1452,
+    "threat_only_exposure_share": 0.0039
+   },
+   {
+    "t_h": 282.0,
+    "daylight_h": 1.75,
+    "targets": 75,
+    "priority_litres": 522684,
+    "priority_useful_share": 0.1416,
+    "priority_exposure_share": 0.0038,
+    "threat_only_litres": 606373,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 294.0,
+    "daylight_h": 5.25,
+    "targets": 77,
+    "priority_litres": 1257546,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1828368,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 300.0,
+    "daylight_h": 6.0,
+    "targets": 67,
+    "priority_litres": 1437196,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2089564,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   }
+  ]
+ },
+ "BodrumMilas": {
+  "water_points": {
+   "sea": 2829,
+   "lake": 682,
+   "scooper_usable": 3137
+  },
+  "decision_steps": 22,
+  "mean_water_dist_m": {
+   "scooper": 5216,
+   "helicopter": 2812
+  },
+  "litres_total": {
+   "priority": 37093354,
+   "threat_only": 45506295
+  },
+  "useful_share_mean": {
+   "priority": 0.1947,
+   "threat_only": 0.0516
+  },
+  "exposure_share_mean": {
+   "priority": 0.0701,
+   "threat_only": 0.0051
+  },
+  "steps_priority_better": 7,
+  "steps_threat_only_better": 3,
+  "per_step": [
+   {
+    "t_h": 24.0,
+    "daylight_h": 3.0,
+    "targets": 362,
+    "priority_litres": 1429946,
+    "priority_useful_share": 0.719,
+    "priority_exposure_share": 0.3059,
+    "threat_only_litres": 1367527,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 30.0,
+    "daylight_h": 6.0,
+    "targets": 392,
+    "priority_litres": 2851726,
+    "priority_useful_share": 0.514,
+    "priority_exposure_share": 0.2425,
+    "threat_only_litres": 2739222,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 36.0,
+    "daylight_h": 4.0,
+    "targets": 463,
+    "priority_litres": 1760594,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2359469,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 48.0,
+    "daylight_h": 3.0,
+    "targets": 391,
+    "priority_litres": 1340871,
+    "priority_useful_share": 0.7828,
+    "priority_exposure_share": 0.3395,
+    "threat_only_litres": 1750119,
+    "threat_only_useful_share": 0.2044,
+    "threat_only_exposure_share": 0.0066
+   },
+   {
+    "t_h": 54.0,
+    "daylight_h": 6.0,
+    "targets": 391,
+    "priority_litres": 2681743,
+    "priority_useful_share": 0.7828,
+    "priority_exposure_share": 0.3395,
+    "threat_only_litres": 3500237,
+    "threat_only_useful_share": 0.2044,
+    "threat_only_exposure_share": 0.0066
+   },
+   {
+    "t_h": 60.0,
+    "daylight_h": 4.0,
+    "targets": 241,
+    "priority_litres": 1114927,
+    "priority_useful_share": 0.1196,
+    "priority_exposure_share": 0.0185,
+    "threat_only_litres": 2350641,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 72.0,
+    "daylight_h": 3.0,
+    "targets": 209,
+    "priority_litres": 1320894,
+    "priority_useful_share": 0.0711,
+    "priority_exposure_share": 0.0198,
+    "threat_only_litres": 1685933,
+    "threat_only_useful_share": 0.1368,
+    "threat_only_exposure_share": 0.0001
+   },
+   {
+    "t_h": 78.0,
+    "daylight_h": 6.0,
+    "targets": 211,
+    "priority_litres": 2641788,
+    "priority_useful_share": 0.0711,
+    "priority_exposure_share": 0.0198,
+    "threat_only_litres": 3352629,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 84.0,
+    "daylight_h": 4.0,
+    "targets": 193,
+    "priority_litres": 1651125,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2099855,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 96.0,
+    "daylight_h": 3.0,
+    "targets": 167,
+    "priority_litres": 775978,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1608101,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 102.0,
+    "daylight_h": 6.0,
+    "targets": 167,
+    "priority_litres": 1551956,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3216202,
+    "threat_only_useful_share": 0.1432,
+    "threat_only_exposure_share": 0.0001
+   },
+   {
+    "t_h": 108.0,
+    "daylight_h": 4.0,
+    "targets": 72,
+    "priority_litres": 2053404,
+    "priority_useful_share": 0.8293,
+    "priority_exposure_share": 0.1059,
+    "threat_only_litres": 1963482,
+    "threat_only_useful_share": 0.1736,
+    "threat_only_exposure_share": 0.003
+   },
+   {
+    "t_h": 120.0,
+    "daylight_h": 3.0,
+    "targets": 147,
+    "priority_litres": 1778896,
+    "priority_useful_share": 0.1994,
+    "priority_exposure_share": 0.0805,
+    "threat_only_litres": 1596818,
+    "threat_only_useful_share": 0.2222,
+    "threat_only_exposure_share": 0.0897
+   },
+   {
+    "t_h": 126.0,
+    "daylight_h": 6.0,
+    "targets": 167,
+    "priority_litres": 3550990,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 3099309,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 132.0,
+    "daylight_h": 4.0,
+    "targets": 166,
+    "priority_litres": 2367327,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2301032,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 144.0,
+    "daylight_h": 3.0,
+    "targets": 150,
+    "priority_litres": 1086610,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1410623,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 150.0,
+    "daylight_h": 6.0,
+    "targets": 150,
+    "priority_litres": 2173219,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2821246,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 156.0,
+    "daylight_h": 4.0,
+    "targets": 1,
+    "priority_litres": 1149888,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1149888,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 168.0,
+    "daylight_h": 3.0,
+    "targets": 31,
+    "priority_litres": 894714,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 931885,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 174.0,
+    "daylight_h": 6.0,
+    "targets": 31,
+    "priority_litres": 1789429,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1863770,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 180.0,
+    "daylight_h": 4.0,
+    "targets": 23,
+    "priority_litres": 0,
+    "priority_useful_share": NaN,
+    "priority_exposure_share": NaN,
+    "threat_only_litres": 1312802,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 192.0,
+    "daylight_h": 3.0,
+    "targets": 42,
+    "priority_litres": 1127329,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1025505,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   }
+  ]
+ },
+ "MilasNorth": {
+  "water_points": {
+   "sea": 415,
+   "lake": 1090,
+   "scooper_usable": 1017
+  },
+  "decision_steps": 16,
+  "mean_water_dist_m": {
+   "scooper": 16935,
+   "helicopter": 7343
+  },
+  "litres_total": {
+   "priority": 16952440,
+   "threat_only": 20016497
+  },
+  "useful_share_mean": {
+   "priority": 0.0,
+   "threat_only": 0.0369
+  },
+  "exposure_share_mean": {
+   "priority": 0.0,
+   "threat_only": 0.0009
+  },
+  "steps_priority_better": 0,
+  "steps_threat_only_better": 3,
+  "per_step": [
+   {
+    "t_h": 12.0,
+    "daylight_h": 2.5,
+    "targets": 154,
+    "priority_litres": 850716,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 772763,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 18.0,
+    "daylight_h": 6.0,
+    "targets": 155,
+    "priority_litres": 2041719,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1911404,
+    "threat_only_useful_share": 0.1729,
+    "threat_only_exposure_share": 0.0051
+   },
+   {
+    "t_h": 24.0,
+    "daylight_h": 4.5,
+    "targets": 45,
+    "priority_litres": 1243771,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1386227,
+    "threat_only_useful_share": 0.182,
+    "threat_only_exposure_share": 0.0048
+   },
+   {
+    "t_h": 36.0,
+    "daylight_h": 2.5,
+    "targets": 163,
+    "priority_litres": 680146,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 836257,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 42.0,
+    "daylight_h": 6.0,
+    "targets": 163,
+    "priority_litres": 1632351,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2007016,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 48.0,
+    "daylight_h": 4.5,
+    "targets": 130,
+    "priority_litres": 1262942,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1433238,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 60.0,
+    "daylight_h": 2.5,
+    "targets": 834,
+    "priority_litres": 676773,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1037014,
+    "threat_only_useful_share": 0.1988,
+    "threat_only_exposure_share": 0.0033
+   },
+   {
+    "t_h": 66.0,
+    "daylight_h": 6.0,
+    "targets": 718,
+    "priority_litres": 1624256,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 2333462,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 72.0,
+    "daylight_h": 4.5,
+    "targets": 339,
+    "priority_litres": 1235575,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1512198,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 84.0,
+    "daylight_h": 2.5,
+    "targets": 176,
+    "priority_litres": 610799,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 778522,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 90.0,
+    "daylight_h": 6.0,
+    "targets": 277,
+    "priority_litres": 1627641,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1631333,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 96.0,
+    "daylight_h": 4.5,
+    "targets": 163,
+    "priority_litres": 1220731,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1241796,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 108.0,
+    "daylight_h": 2.5,
+    "targets": 111,
+    "priority_litres": 428842,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 532008,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 114.0,
+    "daylight_h": 6.0,
+    "targets": 111,
+    "priority_litres": 1033414,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 1276818,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 120.0,
+    "daylight_h": 4.5,
+    "targets": 89,
+    "priority_litres": 782764,
+    "priority_useful_share": 0.0,
+    "priority_exposure_share": 0.0,
+    "threat_only_litres": 832922,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   },
+   {
+    "t_h": 132.0,
+    "daylight_h": 2.5,
+    "targets": 33,
+    "priority_litres": 0,
+    "priority_useful_share": NaN,
+    "priority_exposure_share": NaN,
+    "threat_only_litres": 493519,
+    "threat_only_useful_share": 0.0,
+    "threat_only_exposure_share": 0.0
+   }
+  ]
+ }
+}
