@@ -1,0 +1,10 @@
+# sadece imajın ihtiyacı olanlar gönderilir (ham veri, modeller, sanal ortam hariç)
+*
+!Dockerfile
+!docker/
+!web/
+!src/saat72/__init__.py
+!src/saat72/api/
+web/node_modules/
+web/dist/
+**/__pycache__/

@@ -1,0 +1,10 @@
+# Demo: önce veri paketini indir (python scripts/get_demo_data.py), sonra: docker compose up
+services:
+  panel:
+    build: .
+    image: saat72-panel
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data/panel:/data/panel:ro
+    restart: unless-stopped

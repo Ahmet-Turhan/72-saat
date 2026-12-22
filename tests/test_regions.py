@@ -18,6 +18,12 @@ def test_configured_areas():
         assert x.crs == "EPSG:32637"
         assert x.event.hazard == "earthquake" and len(x.event.shaking) == 2
         assert x.population_source().endswith("lat_30_lon_30_general-v1.5.3.tif")
+
+
+@pytest.mark.skipif(not (regions.ROOT / "data/raw/ems/aoi_inventory.geojson").exists(),
+                    reason="EMS AOI envanteri yerel veri (CI'da yok)")
+def test_configured_boundaries():
+    for x in areas().values():
         assert x.polygon(x.crs).area > 1e6
 
 

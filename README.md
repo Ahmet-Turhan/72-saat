@@ -1,5 +1,85 @@
 # 72 SAAT – Disaster Response Decision Support
 
-Decision support prototype for the first 72 hours after a major earthquake: satellite-based building damage mapping, cell prioritisation, drone reconnaissance planning and ground-team assignment, evaluated in simulation. Reference event: 6 February 2023 Kahramanmaraş earthquakes.
+*[Türkçe](README.tr.md)*
 
-Work in progress.
+A decision-support prototype for the first 72 hours after a major earthquake. It answers the coordinator's question: **where should ground teams and drones go first, in what order, and why?**
+
+Reference event: the 6 February 2023 Kahramanmaraş earthquakes. Three study areas (İslahiye, Antakya, Osmaniye) make up the headline results; Kahramanmaraş is reported separately as a hard case.
+
+![Coordinator view: building damage, cell priority, team positions and the 72-hour timeline](docs/img/panel-coordinator.webp)
+
+## Pipeline
+
+```
+USGS ShakeMap ─┐
+               ├─▶ pre-imagery estimate ─┐
+population ────┘                         │
+                                         ├─▶ 250 m cell priority + uncertainty ─▶ drone plan ─▶ team assignment ─▶ 72 h simulation ─▶ panel
+Maxar pre/post imagery ─▶ building damage ┘        (explainable drivers)         (battery-limited)   (road travel time)
+```
+
+1. **Building damage** – a Siamese ResNet-34 classifies each building footprint (Microsoft Global ML Building Footprints) into the four xBD classes from pre/post-event imagery, with a calibrated confidence. Trained on xBD, validated in Turkey against Copernicus EMS (EMSR648).
+2. **Prioritisation** – each 250 m cell gets a transparent score from damaged building area, population (Meta HRSL) and road access (OpenStreetMap), with per-component contributions. Uncertainty (model confidence, missing imagery, unreliable alignment) is kept separate. Until the first post-event image arrives, priority comes from ShakeMap intensity × population × buildings.
+3. **Drone plan** – OR-Tools prize-collecting routing with a battery (endurance) limit per sortie, battery swaps at launch points. Drones first confirm high-priority cells and scan uncertain ones (task value = priority × uncertainty).
+4. **Ground teams** – assigned by road travel time on the OSM network; drone-confirmed cells come first.
+5. **Simulation** – SimPy, T+0 to T+72 h on the real event timeline, 50 paired runs with random wind and failures, compared with a simple method (grid scan for drones, nearest cell for teams).
+6. **Decision panel** – map layers, priority list with reasons, fleet status, timeline, coordinator and field (tablet) views, Turkish and English.
+
+## Results
+
+**Damage, xBD test split** (36,292 buildings): pixel-level damage F1 0.67 (baseline 0.51), building-level macro F1 0.73 (baseline 0.54).
+
+**Damage, Turkey vs Copernicus EMS** (threshold chosen out of region, headline areas): binary F1 0.30 (baseline 0.16), AUC 0.71. Transfer from xBD to Turkish cities is limited: footprint offsets, oblique post-event images (~40° off-nadir) and block-level EMS labels all reduce agreement. Details: [reports/damage_report.md](reports/damage_report.md), [model card](docs/model_card_damage.md).
+
+**Planning, 50 simulation runs** – time until important cells are first observed (priority × uncertainty weighted, median):
+
+| Area | Simple method | Optimised | Optimised better in |
+|---|---|---|---|
+| İslahiye | 6.7 h | 5.7 h | 96 % of runs |
+| Antakya | 14.7 h | 11.4 h | 100 % |
+| Osmaniye | 9.7 h | 8.0 h | 92 % |
+| Kahramanmaraş (hard case) | 11.2 h | 9.1 h | 100 % |
+
+Ground teams reach priority-weighted cells 2.3–5.3 h earlier. No sortie exceeds its battery limit. Details: [reports/planning_report.md](reports/planning_report.md), [reports/priority_report.md](reports/priority_report.md).
+
+Drone and team parameters are illustrative values based on published specifications; plans are model output, not records of a real operation.
+
+## Run the demo
+
+Requires Docker. No GPU, no account, no API key.
+
+```bash
+git clone https://github.com/Ahmet-Turhan/72-saat.git
+cd 72-saat
+python scripts/demo_data.py get     # downloads the demo data package (~3 MB) and checks its SHA-256
+docker compose up --build
+```
+
+Open <http://127.0.0.1:8000>. Useful links: `?view=field` (team leader / drone operator view), `?lang=en`, `?area=Antakya&t=60`.
+
+The basemap streams from [OpenFreeMap](https://openfreemap.org); without internet the data layers still work over an empty background.
+
+### Development
+
+```bash
+uv sync                                   # Python 3.12 environment
+uv run pytest && uv run ruff check .
+cd web && npm ci && npx vite              # interface on :5173, proxies /api to :8000
+uv run uvicorn saat72.api.app:app --port 8000
+```
+
+Rebuilding the full pipeline needs the raw data (tens of GB) and the scripts in `scripts/`; sources and licences are listed in [data/SOURCES.md](data/SOURCES.md). Areas, events and fleets are configuration (`configs/`), so a new area is a configuration change. Design decisions are recorded in [docs/decisions.md](docs/decisions.md).
+
+## Data and licences
+
+- Code: AGPL-3.0.
+- Trained model weights: CC BY-NC-SA 4.0 (trained on xBD, CC BY-NC-SA 4.0).
+- Demo data package: derived from Maxar Open Data (CC BY-NC 4.0), Microsoft Building Footprints (ODbL), Copernicus EMS (© European Union), USGS ShakeMap (public domain), Meta HRSL (CC BY 4.0) and OpenStreetMap (ODbL); non-commercial use only.
+
+## Limitations
+
+- EMS labels are conservative and mostly block-level; Turkish validation therefore compares at the EMS polygon level.
+- The ShakeMap used is the latest revision, not the version available on the day.
+- Footprint dates are not known exactly; collapsed buildings may be missing from some sources.
+- Planning ignores shifts, equipment and road damage not visible in the data.
+- This is a research prototype, not an operational system.
