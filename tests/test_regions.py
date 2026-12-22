@@ -15,16 +15,16 @@ def test_configured_areas():
     assert list(a) == ["Islahiye", "Antakya", "Osmaniye", "Kahramanmaras"]
     assert [n for n, x in a.items() if x.headline] == ["Islahiye", "Antakya", "Osmaniye"]
     for x in a.values():
-        assert x.crs == "EPSG:32637"
         assert x.event.hazard == "earthquake" and len(x.event.shaking) == 2
-        assert x.population_source().endswith("lat_30_lon_30_general-v1.5.3.tif")
 
 
 @pytest.mark.skipif(not (regions.ROOT / "data/raw/ems/aoi_inventory.geojson").exists(),
                     reason="EMS AOI envanteri yerel veri (CI'da yok)")
 def test_configured_boundaries():
     for x in areas().values():
+        assert x.crs == "EPSG:32637"   # otomatik UTM, sınırın merkezinden
         assert x.polygon(x.crs).area > 1e6
+        assert x.population_source().endswith("lat_30_lon_30_general-v1.5.3.tif")
 
 
 def test_new_area_is_config_only(tmp_path, monkeypatch):
