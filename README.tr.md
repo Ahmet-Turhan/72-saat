@@ -40,6 +40,8 @@ Kara ekipleri öncelik ağırlıklı hücrelere 2,3–5,3 saat daha erken ulaş�
 
 Aynı ızgara, önceliklendirme ve panel 2021'deki dört Muğla yangını için çalışır (Marmaris, Köyceğiz, Bodrum–Milas, Milas kuzeyi). Copernicus EMS bu yangınları haritalamadı; referans EFFIS yanık alan sınırlarıdır (MODIS tabanlı).
 
+![Yangın görünümü: yangının ulaştığı hücreler, uydu sıcak noktaları, hücre önceliği, hava aracı görevleri ve su alma noktaları](docs/img/panel-wildfire.webp)
+
 - **Yanık alanı** – Sentinel-2 dNBR (B8A/B12), eşik diğer yangınlarda seçildi: EFFIS'e göre F1 0,90–0,94.
 - **Yayılım** – NASA FIRMS sıcak noktaları, yangının her hücreye ulaştığı saati verir; her 6 saatte öncelik yalnız o ana kadar görülenle hesaplanır: tehdit (aktif cepheye uzaklık) × maruziyet (insan, bina) × yol erişimi. Tehdit skoru sonraki 24 saatte yanacak hücreleri AUC 0,86–0,97 ile ayırıyor (tüm tespitlere uzaklık: 0,80–0,93).
 - **Hava araçları** – su alan uçaklar ve kovalı helikopterler cepheye yakın hücrelere gönderilir, OSM'den alınan en yakın deniz veya gölden su alır. Yalnız tehdide bakan kurala göre, öncelikli görevlendirme dört yangının ikisinde tehdit altındaki yerleşik hücrelere daha çok, ikisinde daha az su götürdü (yangın davranışı ve atışın etkisi modellenmez).

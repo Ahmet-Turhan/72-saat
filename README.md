@@ -48,6 +48,8 @@ Drone and team parameters are illustrative values based on published specificati
 
 The same grid, priority and panel run for four 2021 Muğla wildfires (Marmaris, Köyceğiz, Bodrum–Milas, Milas north). Copernicus EMS did not map these fires; EFFIS burnt-area perimeters (MODIS-based) are the reference.
 
+![Wildfire view: cells reached by the fire, satellite hotspots, cell priority and aircraft tasks with their water sources](docs/img/panel-wildfire.webp)
+
 - **Burned area** – Sentinel-2 dNBR (B8A/B12) with the threshold chosen on the other fires: F1 0.90–0.94 against EFFIS.
 - **Spread** – NASA FIRMS hotspots give the time the fire reached each cell; every 6 h the priority uses only what was seen so far: threat (distance to the active front) × exposure (people, buildings) × road access. The threat score separates cells that burn in the next 24 h with AUC 0.86–0.97 (distance to all detections: 0.80–0.93).
 - **Aircraft** – scooper aircraft and bucket helicopters are sent to cells near the front, refilling at the nearest sea or lake taken from OSM. Against a threat-only rule, priority-based tasking put more water on threatened, inhabited cells in two of four fires and less in two (fire behaviour and the effect of drops are not modelled).
