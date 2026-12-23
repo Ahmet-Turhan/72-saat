@@ -1,0 +1,79 @@
+{
+ "training": {
+  "train_images": 53,
+  "val_images": 53,
+  "epochs": 1,
+  "crops_per_epoch": 64,
+  "history": [
+   {
+    "epoch": 1,
+    "loss": 1.1044,
+    "best_threshold": 0.6,
+    "f1_best": 0.7309,
+    "f1_at_0.5": 0.715,
+    "iou_best": 0.5759,
+    "seconds": 142
+   }
+  ]
+ },
+ "selected": {
+  "epoch": 1,
+  "threshold": 0.6,
+  "val": {
+   "best_threshold": 0.6,
+   "f1_best": 0.7309,
+   "f1_at_0.5": 0.715,
+   "iou_best": 0.5759
+  }
+ },
+ "mugla": {
+  "Marmaris": {
+   "precision": 0.9183,
+   "recall": 0.6136,
+   "f1": 0.7357,
+   "iou": 0.5819,
+   "tp": 708286,
+   "fp": 63027,
+   "fn": 445959,
+   "f1_outside_edge_band": 0.7803,
+   "predicted_ha": 7713,
+   "dnbr_f1": 0.9428
+  },
+  "Koycegiz": {
+   "precision": 0.9248,
+   "recall": 0.6268,
+   "f1": 0.7472,
+   "iou": 0.5964,
+   "tp": 649548,
+   "fp": 52822,
+   "fn": 386747,
+   "f1_outside_edge_band": 0.7717,
+   "predicted_ha": 7024,
+   "dnbr_f1": 0.9033
+  },
+  "BodrumMilas": {
+   "precision": 0.9589,
+   "recall": 0.7951,
+   "f1": 0.8694,
+   "iou": 0.7689,
+   "tp": 1283786,
+   "fp": 54984,
+   "fn": 330800,
+   "f1_outside_edge_band": 0.9021,
+   "predicted_ha": 13388,
+   "dnbr_f1": 0.9362
+  },
+  "MilasNorth": {
+   "precision": 0.9498,
+   "recall": 0.6839,
+   "f1": 0.7952,
+   "iou": 0.66,
+   "tp": 1044685,
+   "fp": 55229,
+   "fn": 482836,
+   "f1_outside_edge_band": 0.8338,
+   "predicted_ha": 10999,
+   "dnbr_f1": 0.8969
+  }
+ }
+}

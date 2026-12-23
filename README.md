@@ -68,7 +68,7 @@ Requires Docker. No GPU, no account, no API key.
 ```bash
 git clone https://github.com/Ahmet-Turhan/72-saat.git
 cd 72-saat
-python scripts/demo_data.py get     # downloads the demo data package (~3 MB) and checks its SHA-256
+python scripts/demo_data.py get     # downloads the demo data package (~5 MB) and checks its SHA-256
 docker compose up --build
 ```
 

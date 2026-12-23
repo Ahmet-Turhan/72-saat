@@ -60,7 +60,7 @@ Docker yeterli. GPU, hesap veya API anahtarı gerekmez.
 ```bash
 git clone https://github.com/Ahmet-Turhan/72-saat.git
 cd 72-saat
-python scripts/demo_data.py get     # demo veri paketini (~3 MB) indirir, SHA-256 ile doğrular
+python scripts/demo_data.py get     # demo veri paketini (~5 MB) indirir, SHA-256 ile doğrular
 docker compose up --build
 ```
 
