@@ -34,7 +34,7 @@ def window_weights(size: int) -> np.ndarray:
 def predict(model: torch.nn.Module, x: np.ndarray, size: int = 512, stride: int = 384,
             device: str = "cuda") -> np.ndarray:
     """Normalize edilmiş (C,H,W) görüntü → yanık olasılığı (H,W), kayan pencereyle."""
-    c, h, w = x.shape
+    h, w = x.shape[1:]
     ph, pw = max(size - h, 0), max(size - w, 0)
     xp = np.pad(x, ((0, 0), (0, ph), (0, pw)), mode="reflect")
     H, W = xp.shape[1:]
