@@ -28,6 +28,7 @@ population_url = "https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_ge
 [events.tr_2023_02_06]
 hazard = "earthquake"
 name = "Kahramanmaraş earthquakes, 6 February 2023"
+name_tr = "6 Şubat 2023 Kahramanmaraş depremleri"
 origin_utc = "2023-02-06T01:17:34Z"
 # ShakeMap grids (MMI); the cell value is the maximum over the listed events
 shaking = [
@@ -68,24 +69,28 @@ imagery = "Kahramanmaras"
 [events.tr_2021_marmaris]
 hazard = "wildfire"
 name = "Marmaris wildfire, July 2021"
+name_tr = "Marmaris orman yangını, Temmuz 2021"
 origin_utc = "2021-07-29T10:43:00Z"
 end_utc = "2021-08-05T00:33:00Z"
 
 [events.tr_2021_koycegiz]
 hazard = "wildfire"
 name = "Köyceğiz wildfire, July 2021"
+name_tr = "Köyceğiz orman yangını, Temmuz 2021"
 origin_utc = "2021-07-29T20:45:00Z"
 end_utc = "2021-08-12T00:01:00Z"
 
 [events.tr_2021_bodrum_milas]
 hazard = "wildfire"
 name = "Bodrum–Milas wildfire, July 2021"
+name_tr = "Bodrum–Milas orman yangını, Temmuz 2021"
 origin_utc = "2021-07-31T00:26:00Z"
 end_utc = "2021-08-08T00:26:00Z"
 
 [events.tr_2021_milas_north]
 hazard = "wildfire"
 name = "Milas (north) wildfire, August 2021"
+name_tr = "Milas (kuzey) orman yangını, Ağustos 2021"
 origin_utc = "2021-08-02T11:57:00Z"
 end_utc = "2021-08-08T00:26:00Z"
 
@@ -126,6 +131,7 @@ reference = { source = "effis", year = 2021, search_bbox = [27.2, 36.5, 29.5, 37
 [events.scenario_fethiye_1957]
 hazard = "earthquake"
 name = "Scenario: 1957 Fethiye earthquakes (M7.1, M7.3) on today's city"
+name_tr = "Senaryo: 1957 Fethiye depremleri (M7,1, M7,3) bugünkü şehirde"
 origin_utc = "1957-04-25T02:25:41Z"
 shaking = [
   { id = "iscgem886445", magnitude = 7.1, file = "data/raw/shakemap/iscgem886445_raster.zip", layer = "mmi_mean.flt" },
@@ -147,6 +153,7 @@ boundary = { source = "bbox", bbox = [28.92, 36.53, 29.20, 36.77] }
 [events.scenario_oludeniz_fire]
 hazard = "wildfire"
 name = "Scenario: forest fire above Ölüdeniz, south-west wind"
+name_tr = "Senaryo: Ölüdeniz üstünde orman yangını, güneybatı rüzgârı"
 origin_utc = "2025-08-01T10:00:00Z"
 end_utc = "2025-08-04T10:00:00Z"
 

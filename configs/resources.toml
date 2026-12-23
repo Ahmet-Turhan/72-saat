@@ -84,12 +84,12 @@ teams = 5
 drones_from_h = 3.0
 teams_from_h = 4.0
 
-[fleet.Fethiye]                # scenario: the city lies along a narrow coastal strip, so launch points are set by hand
+[fleet.Fethiye]                # scenario; launch points by weighted k-means like the other areas (snapped to the road network)
 drones = 3
 teams = 5
+launch_points = 3
 drones_from_h = 3.0
 teams_from_h = 4.0
-launch_lonlat = [[29.105, 36.635], [29.130, 36.565], [28.945, 36.752]]   # Fethiye centre, Hisarönü, Göcek
 
 # ---- Simulation perturbations ----
 [simulation]

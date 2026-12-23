@@ -182,120 +182,90 @@
  "Fethiye": {
   "cells": 2123,
   "launch_points": 3,
-  "travel_matrix_s": 5.2,
+  "travel_matrix_s": 4.6,
   "damage_layer_h": null,
   "drone_plan_pre": [
    {
     "batch": 0,
     "nodes": 250,
-    "sorties": 31,
-    "solve_s": 90.4
+    "sorties": 39,
+    "solve_s": 47.74
    },
    {
     "batch": 1,
     "nodes": 250,
     "sorties": 38,
-    "solve_s": 30.74
+    "solve_s": 19.33
    },
    {
     "batch": 2,
     "nodes": 250,
-    "sorties": 42,
-    "solve_s": 180.01
+    "sorties": 39,
+    "solve_s": 86.77
    },
    {
     "batch": 3,
     "nodes": 250,
-    "sorties": 46,
-    "solve_s": 28.15
+    "sorties": 40,
+    "solve_s": 9.76
    },
    {
     "batch": 4,
     "nodes": 250,
-    "sorties": 53,
-    "solve_s": 147.62
+    "sorties": 40,
+    "solve_s": 23.53
    },
    {
     "batch": 5,
     "nodes": 250,
-    "sorties": 54,
-    "solve_s": 16.96
+    "sorties": 44,
+    "solve_s": 180.01
    },
    {
     "batch": 6,
     "nodes": 250,
-    "sorties": 46,
-    "solve_s": 8.76
+    "sorties": 48,
+    "solve_s": 180.02
    },
    {
     "batch": 7,
     "nodes": 250,
-    "sorties": 39,
-    "solve_s": 8.03
+    "sorties": 51,
+    "solve_s": 7.36
    },
    {
     "batch": 8,
-    "nodes": 250,
-    "sorties": 42,
-    "solve_s": 9.38
-   },
-   {
-    "batch": 9,
-    "nodes": 187,
-    "sorties": 39,
+    "nodes": 216,
+    "sorties": 40,
     "solve_s": 180.01
    },
    {
+    "batch": 9,
+    "nodes": 36,
+    "sorties": 10,
+    "solve_s": 25.18
+   },
+   {
     "batch": 10,
-    "nodes": 25,
-    "sorties": 8,
-    "solve_s": 9.33
+    "nodes": 14,
+    "sorties": 6,
+    "solve_s": 2.9
    },
    {
     "batch": 11,
-    "nodes": 13,
-    "sorties": 4,
-    "solve_s": 2.03
-   },
-   {
-    "batch": 12,
-    "nodes": 9,
-    "sorties": 2,
-    "solve_s": 0.44
-   },
-   {
-    "batch": 13,
-    "nodes": 7,
-    "sorties": 2,
-    "solve_s": 0.3
-   },
-   {
-    "batch": 14,
-    "nodes": 5,
-    "sorties": 2,
-    "solve_s": 0.21
-   },
-   {
-    "batch": 15,
     "nodes": 3,
-    "sorties": 2,
-    "solve_s": 0.13
-   },
-   {
-    "batch": 16,
-    "nodes": 1,
-    "sorties": 1,
-    "solve_s": 0.07
+    "sorties": 3,
+    "solve_s": 0.22
    }
   ],
   "drone_plan_post": [],
-  "max_batch_solve_s": 180.01,
+  "max_batch_solve_s": 180.02,
   "sorties": {
-   "pre": 451,
+   "pre": 398,
    "post": 0,
-   "baseline": 401
+   "baseline": 369
   },
-  "simulation_s_per_run": 1.24,
-  "total_s": 933.3
+  "simulation_s_per_run": 1.3,
+  "total_s": 995.5
  }
 }

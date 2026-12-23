@@ -81,3 +81,9 @@ def test_wildfire_boundaries():
         per = regions.effis_perimeter(x.reference["year"], x.reference["id"])
         assert x.polygon(4326).contains(per.iloc[0])
 
+
+
+def test_event_names_have_turkish():
+    # panel TR modunda olay adını Türkçe gösterir
+    evs = {a.event.key: a.event for a in areas().values()}.values()
+    assert evs and all(e.name_tr and e.name_tr != e.name for e in evs)

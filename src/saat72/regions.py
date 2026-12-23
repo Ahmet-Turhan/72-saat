@@ -23,6 +23,7 @@ class Event:
     origin_utc: str
     shaking: tuple[dict, ...] = ()
     end_utc: str | None = None
+    name_tr: str | None = None  # panelde Türkçe ad
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,8 @@ def _load(path: str, mtime: float) -> tuple[dict, dict[str, Area]]:
     cfg = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     d = cfg.get("defaults", {})
     events = {k: Event(key=k, hazard=v["hazard"], name=v.get("name", k), origin_utc=v["origin_utc"],
-                       shaking=tuple(v.get("shaking", ())), end_utc=v.get("end_utc"))
+                       shaking=tuple(v.get("shaking", ())), end_utc=v.get("end_utc"),
+                       name_tr=v.get("name_tr"))
               for k, v in cfg["events"].items()}
     areas = {}
     for name, v in cfg["areas"].items():

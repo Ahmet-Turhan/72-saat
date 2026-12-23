@@ -9,7 +9,7 @@ export interface FireValidation {
 }
 
 export interface FireMeta {
-  name: string; role: "headline" | "hard_case" | "scenario"; hazard: "wildfire"; event: string;
+  name: string; role: "headline" | "hard_case" | "scenario"; hazard: "wildfire"; event: string; event_tr?: string | null;
   origin_utc: string; end_utc: string; bbox: [number, number, number, number]; horizon_h: number;
   cells: number; population: number | null; buildings_total: number | null;
   aircraft: Record<string, number>; validation: FireValidation | null;   // senaryoda doğrulama yok

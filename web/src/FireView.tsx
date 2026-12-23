@@ -168,7 +168,7 @@ function FireStatus({ data, time, snap, day, lang }: { data: FireData; time: num
   const active = data.hotspotH.filter((h) => h <= time && time - h <= ACTIVE_H).length;
   return (
     <section className="panel" aria-labelledby="fs-h">
-      <h2 id="fs-h" className="panel__title">{data.meta.event}</h2>
+      <h2 id="fs-h" className="panel__title">{(lang === "tr" && data.meta.event_tr) || data.meta.event}</h2>
       <dl className="facts">
         <dt>{tr(lang, "fireDecision")}</dt><dd className="measured">T+{fmt(lang, data.times[snap], 0)} {tr(lang, "hours")}</dd>
         <dt>{tr(lang, "fireReached")}</dt><dd className="measured">{fmt(lang, reached * 6.25, 0)} ha</dd>

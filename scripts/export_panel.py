@@ -98,7 +98,7 @@ def export_area(name: str, area, res_cfg: dict, summ: dict, timing: dict, runs: 
     fleet = res_cfg["fleet"][name]
     x0, y0, x1, y1 = poly.bounds
     return {
-        "name": name, "role": area.role, "hazard": area.event.hazard, "event": area.event.name,
+        "name": name, "role": area.role, "hazard": area.event.hazard, "event": area.event.name, "event_tr": area.event.name_tr,
         "origin_utc": area.event.origin_utc, "bbox": [q(x0, 5), q(y0, 5), q(x1, 5), q(y1, 5)],
         "damage_layer_h": tl["damage_layer_h"], "damage_layer_utc": summ["damage_layer_available_utc"],
         "horizon_h": tl["horizon_h"], "drones_from_h": tl["drones_from_h"], "teams_from_h": tl["teams_from_h"],
@@ -173,7 +173,7 @@ def export_fire_area(name: str, area, fcfg: dict, reports: dict) -> dict:
     x0, y0, x1, y1 = poly.bounds
     pr, ac, bl = reports["priority"].get(name, {}), reports["aircraft"].get(name, {}), reports["baseline"].get(name, {})
     return {
-        "name": name, "role": area.role, "hazard": area.event.hazard, "event": area.event.name,
+        "name": name, "role": area.role, "hazard": area.event.hazard, "event": area.event.name, "event_tr": area.event.name_tr,
         "origin_utc": area.event.origin_utc, "end_utc": area.event.end_utc,
         "bbox": [q(x0, 5), q(y0, 5), q(x1, 5), q(y1, 5)], "horizon_h": float(times[-1] + fcfg["timeline"]["step_h"]),
         "cells": len(rows), "population": pr.get("population"), "buildings_total": pr.get("buildings"),

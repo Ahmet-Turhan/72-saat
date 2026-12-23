@@ -137,7 +137,7 @@ export default function App() {
               <div className="seg" role="group" aria-label={tr(lang, "plan")}>
                 {(["optimized", "baseline"] as const).map((k) => <button key={k} type="button" className="seg__btn" aria-pressed={plan === k} onClick={() => setPlan(k)}>{tr(lang, k)}</button>)}
               </div>
-              <Legend layer={layer} post={post} showBuildings={showBuildings} lang={lang} />
+              <Legend layer={layer} post={post} showBuildings={showBuildings} lang={lang} scenario={d.meta.role === "scenario"} />
             </div>
           </div>
           <aside className="side">

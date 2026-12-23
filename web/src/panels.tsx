@@ -188,7 +188,7 @@ export function SimChart({ sim, lang }: { sim: Simulation; lang: Lang }) {
 }
 
 // ---------- açıklama (legend) ----------
-export function Legend({ layer, post, showBuildings, lang }: { layer: CellLayer; post: boolean; showBuildings: boolean; lang: Lang }) {
+export function Legend({ layer, post, showBuildings, lang, scenario = false }: { layer: CellLayer; post: boolean; showBuildings: boolean; lang: Lang; scenario?: boolean }) {
   const name: Record<CellLayer, Key> = { priority: "lPriority", uncertainty: "lUncertainty", shaking: "lShaking", drone: "lDroneValue" };
   const dmg: [Key, string][] = [["noDamage", "dmg-0"], ["minor", "dmg-1"], ["major", "dmg-2"], ["destroyed", "dmg-3"], ["noImage", "no-image"]];
   return (
@@ -196,7 +196,7 @@ export function Legend({ layer, post, showBuildings, lang }: { layer: CellLayer;
       <div className="legend__row"><span>{tr(lang, name[layer])}</span><span className="muted small">{tr(lang, "low")}</span><span className="legend__ramp" /><span className="muted small">{tr(lang, "high")}</span></div>
       {showBuildings && (post
         ? <div className="legend__row legend__row--wrap"><span>{tr(lang, "legendDamage")}</span>{dmg.map(([k, cls]) => <span key={k} className="legend__item"><span className={`swatch swatch--${cls}`} />{tr(lang, k)}</span>)}</div>
-        : <p className="muted small">{tr(lang, "preDamageNote")}</p>)}
+        : <p className="muted small">{tr(lang, scenario ? "scenarioDamageNote" : "preDamageNote")}</p>)}
     </div>
   );
 }
