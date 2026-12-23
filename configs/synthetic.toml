@@ -1,0 +1,17 @@
+# Synthetic damage examples (copy-paste of real rubble onto intact buildings).
+# Only EMSR648 AOIs outside the evaluation areas are used (the evaluation AOIs come from regions.toml and are
+# rejected by the script). Tiles: Maxar Open Data quadkeys with both pre- and post-event images.
+
+[intact]                     # buildings with an EMS "No visible damage" point (building-level grading here): real no-damage pairs
+aoi = "AOI01"                # Gaziantep: 99 % of graded blocks show no visible damage
+quadkeys = ["031133102030", "031133102031", "031133102032", "031133102210"]
+
+[rubble]                     # post-event texture inside EMS "Destroyed" polygons
+quadkeys = { AOI05 = ["031131312231", "031131312233", "031131312320", "031131312322"], AOI02 = ["031131332032", "031131332033", "031131332210"] }   # 031131332211 left out: the archive served it at a few KB/s
+
+[synthesis]
+seed = 72
+paste_share = 0.5            # share of intact buildings turned into synthetic "destroyed" examples (the rest stay intact)
+dilate = 0.15                # debris spill around the footprint, as a share of the building side
+feather_px = 2.0             # soft paste edge (crop pixels)
+colour_match = 0.5           # 0 = rubble keeps its own colour, 1 = fully matched to the target scene

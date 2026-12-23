@@ -21,7 +21,7 @@ Referans olay: 6 Şubat 2023 Kahramanmaraş depremleri. Ana sonuçlar üç çal�
 
 **Hasar, xBD test seti** (36.292 bina): piksel düzeyi hasar F1 0,67 (referans yöntem 0,51), bina düzeyi makro F1 0,73 (referans 0,54).
 
-**Hasar, Türkiye – Copernicus EMS karşılaştırması** (eşik bölge dışında seçildi, ana bölgeler): ikili F1 0,30 (referans 0,16), AUC 0,71. xBD'den Türk şehirlerine aktarım sınırlı: ayak izi kayması, eğik çekilmiş deprem sonrası görüntüler (~40°) ve blok düzeyindeki EMS etiketleri uyumu düşürüyor. Ayrıntılar: [reports/damage_report.md](reports/damage_report.md), [model kartı](docs/model_card_damage.md).
+**Hasar, Türkiye – Copernicus EMS karşılaştırması** (eşik bölge dışında seçildi, ana bölgeler): ikili F1 0,30 (referans 0,16), AUC 0,71. xBD'den Türk şehirlerine aktarım sınırlı: ayak izi kayması, eğik çekilmiş deprem sonrası görüntüler (~40°) ve blok düzeyindeki EMS etiketleri uyumu düşürüyor. Başka bir tohumla yeniden eğitim bu sayıları ~0,03 AUC oynatıyor; sentetik yıkıntı örnekleri eklemek sonucu kötüleştirdi (D-024). Ayrıntılar: [reports/damage_report.md](reports/damage_report.md), [model kartı](docs/model_card_damage.md).
 
 **Planlama, 50 simülasyon tekrarı** – önemli hücrelerin ilk gözlenme süresi (öncelik × belirsizlik ağırlıklı, ortanca):
 

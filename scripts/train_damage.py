@@ -27,14 +27,30 @@ from saat72.damage.metrics import summary
 from saat72.damage.model import SiameseDamageNet
 
 DATA = ROOT / "data/processed/xbd"
+SYNTH = ROOT / "data/processed/synthetic"  # build_synthetic.py
 
 
-def load() -> tuple[np.ndarray, pd.DataFrame]:
+def load(extra: list[str] | None = None) -> tuple[np.ndarray, pd.DataFrame]:
+    """xBD kesitleri; extra verilirse Türkiye ek kesitleri (kind ∈ extra) yalnız eğitim kümesine eklenir."""
+    # Bellek: parçalar diskte (mmap) kalır, tek bir dizi önceden ayrılıp doldurulur (birleştirme kopyası yok)
     metas, xs = [], []
     for p in sorted(DATA.glob("*.parquet")):
         metas.append(pd.read_parquet(p))
-        xs.append(np.load(p.with_suffix(".npy")))
-    return np.concatenate(xs), pd.concat(metas, ignore_index=True)
+        xs.append(np.load(p.with_suffix(".npy"), mmap_mode="r"))
+    if extra:
+        m = pd.read_parquet(SYNTH / "turkey.parquet")
+        keep = m.kind.isin(extra).to_numpy()
+        x = np.load(SYNTH / "turkey.npy", mmap_mode="r")[keep]
+        area = (x[:, 6] > 0).sum((1, 2))  # maske pikseli (kesit ölçeğinde; alan ağırlığı yalnız testte kullanılır)
+        xs.append(x)
+        metas.append(pd.DataFrame({"disaster": "turkey-" + m.kind[keep].to_numpy(), "split": "train",
+                                   "cls": m.cls[keep].to_numpy(), "area": area}))
+    out = np.empty((sum(len(x) for x in xs), *xs[0].shape[1:]), dtype=np.uint8)
+    i = 0
+    for x in xs:
+        out[i : i + len(x)] = x
+        i += len(x)
+    return out, pd.concat(metas, ignore_index=True)
 
 
 @torch.no_grad()
@@ -88,13 +104,14 @@ def main() -> None:
     ap.add_argument("--blur-post", type=float, default=0.0, help="sonrası çözünürlük düşürme olasılığı")
     ap.add_argument("--blur-pre", type=float, default=0.0, help="öncesi çözünürlük düşürme olasılığı")
     ap.add_argument("--seed", type=int, default=72)
+    ap.add_argument("--extra", default="", help="Türkiye ek kesitleri: intact ve/veya synthetic (virgülle)")
     args = ap.parse_args()
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     out = ROOT / "models/damage" / args.run
     out.mkdir(parents=True, exist_ok=True)
 
-    Xn, meta = load()
+    Xn, meta = load([k for k in args.extra.split(",") if k])
     X = torch.from_numpy(Xn)  # RAM'de uint8; batch'ler GPU'ya taşınır
     y = torch.from_numpy(meta.cls.to_numpy() - 1)  # 0..3
     split = {s: np.flatnonzero(meta.split.to_numpy() == s) for s in ("train", "val", "test")}

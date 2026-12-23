@@ -75,7 +75,8 @@ def load_footprints(source: str, area: gpd.GeoSeries) -> gpd.GeoDataFrame:
         import requests
         from footprint_coverage import MS_INDEX
 
-        index = pd.read_csv(io.StringIO(requests.get(MS_INDEX, timeout=300).text))
+        cached = RAW / "msbuildings/dataset-links.csv"  # dizin yerelde varsa (kesik bağlantıda) onu kullan
+        index = pd.read_csv(cached) if cached.exists() else pd.read_csv(io.StringIO(requests.get(MS_INDEX, timeout=300).text))
         fp = ms_buildings(b, index)
     else:
         fp = osm_buildings()[["geometry"]]
@@ -83,6 +84,59 @@ def load_footprints(source: str, area: gpd.GeoSeries) -> gpd.GeoDataFrame:
     fp = fp[fp.geometry.centroid.within(area.iloc[0])].reset_index(drop=True)
     fp["building_id"] = np.arange(len(fp))
     return fp
+
+
+def block_crops(fp: gpd.GeoDataFrame, pre_p: list[Path], post_p: list[Path], name: str) -> tuple[list, list]:
+    """Ayak izlerini 200 m bloklarda kesitler: blok kayması (öncesi → sonrası) ölçülür, hizalanır, kesilir."""
+    fp = fp.copy()
+    c = fp.geometry.centroid
+    fp["block"] = list(zip((c.x // BLOCK).astype(int), (c.y // BLOCK).astype(int), strict=True))
+    blocks = sorted(fp.block.unique())
+    print(f"{name}: {len(fp)} bina, {len(blocks)} blok", flush=True)
+
+    def bounds_of(bk):
+        x0, y0 = bk[0] * BLOCK - MARGIN, bk[1] * BLOCK - MARGIN
+        return (x0, y0, x0 + BLOCK + 2 * MARGIN, y0 + BLOCK + 2 * MARGIN)
+
+    # 1. geçiş: blok kaymaları
+    shifts = {}
+    for bk in blocks:
+        pre, post = read_block(pre_p, bounds_of(bk)), read_block(post_p, bounds_of(bk))
+        valid = min((pre.max(-1) > 0).mean(), (post.max(-1) > 0).mean())
+        if valid < 0.9:
+            shifts[bk] = (np.zeros(2), np.nan, np.nan, False)
+            continue
+        shifts[bk] = estimate_shift(pre, post)
+    good = np.array([s[0] for s in shifts.values() if s[3]])
+    med = np.median(good, 0) if len(good) else np.zeros(2)
+    print(f"  güvenilir blok {len(good)}/{len(blocks)}, medyan kayma {np.hypot(*med) * RES:.1f} m", flush=True)
+
+    # 2. geçiş: hizala, kesitle
+    rows, crops = [], []
+    for bk in blocks:
+        b = bounds_of(bk)
+        pre, post = read_block(pre_p, b), read_block(post_p, b)
+        s, _, after, ok = shifts[bk]
+        pre = apply_shift(pre, s if ok else med)
+        tr = from_origin(b[0], b[3], RES, RES)
+        sub = fp[fp.block == bk]
+        ids = rasterize(zip(sub.geometry, sub.building_id + 1, strict=True), out_shape=pre.shape[:2],
+                        transform=tr, fill=0, dtype="int32")
+        objs = find_objects(ids)  # her binanın raster sınırları (tek geçiş)
+        sizes = np.bincount(ids.ravel(), minlength=len(objs) + 1)
+        for bid in sub.building_id:
+            sl = objs[bid] if bid < len(objs) else None
+            if sl is None or sizes[bid + 1] < 8:  # 0.5 m'de 2 m²'den küçük: atla
+                continue
+            bbox = (sl[0].start, sl[1].start, sl[0].stop, sl[1].stop)
+            crop = make_crop_from_labels(pre, post, ids, bid + 1, bbox)
+            vis = (crop[0:3].max(0) > 0).mean(), (crop[3:6].max(0) > 0).mean()
+            crops.append(crop)
+            rows.append({"building_id": int(bid), "shift_m": round(float(np.hypot(*(s if ok else med))) * RES, 2),
+                         "shift_reliable": ok, "ncc_after": None if np.isnan(after) else round(float(after), 3),
+                         "valid_pre": round(float(vis[0]), 3), "valid_post": round(float(vis[1]), 3),
+                         "extent_px": int(max(bbox[2] - bbox[0], bbox[3] - bbox[1]))})  # 0,5 m piksel
+    return crops, rows
 
 
 def main() -> None:
@@ -109,52 +163,7 @@ def main() -> None:
         area = region_area(ar, sel)
         fp = load_footprints(args.footprints, area)
         pre_p, post_p = tile_paths(ar.imagery, "pre"), tile_paths(ar.imagery, "post")
-        c = fp.geometry.centroid
-        fp["block"] = list(zip((c.x // BLOCK).astype(int), (c.y // BLOCK).astype(int), strict=True))
-        blocks = sorted(fp.block.unique())
-        print(f"{region}: {len(fp)} bina, {len(blocks)} blok", flush=True)
-
-        def bounds_of(bk):
-            x0, y0 = bk[0] * BLOCK - MARGIN, bk[1] * BLOCK - MARGIN
-            return (x0, y0, x0 + BLOCK + 2 * MARGIN, y0 + BLOCK + 2 * MARGIN)
-
-        # 1. geçiş: blok kaymaları
-        shifts = {}
-        for bk in blocks:
-            pre, post = read_block(pre_p, bounds_of(bk)), read_block(post_p, bounds_of(bk))
-            valid = min((pre.max(-1) > 0).mean(), (post.max(-1) > 0).mean())
-            if valid < 0.9:
-                shifts[bk] = (np.zeros(2), np.nan, np.nan, False)
-                continue
-            shifts[bk] = estimate_shift(pre, post)
-        good = np.array([s[0] for s in shifts.values() if s[3]])
-        med = np.median(good, 0) if len(good) else np.zeros(2)
-        print(f"  güvenilir blok {len(good)}/{len(blocks)}, medyan kayma {np.hypot(*med) * RES:.1f} m", flush=True)
-
-        # 2. geçiş: hizala, kesitle, sınıflandır
-        rows, crops = [], []
-        for bk in blocks:
-            b = bounds_of(bk)
-            pre, post = read_block(pre_p, b), read_block(post_p, b)
-            s, _, after, ok = shifts[bk]
-            pre = apply_shift(pre, s if ok else med)
-            tr = from_origin(b[0], b[3], RES, RES)
-            sub = fp[fp.block == bk]
-            ids = rasterize(zip(sub.geometry, sub.building_id + 1, strict=True), out_shape=pre.shape[:2],
-                            transform=tr, fill=0, dtype="int32")
-            objs = find_objects(ids)  # her binanın raster sınırları (tek geçiş)
-            sizes = np.bincount(ids.ravel(), minlength=len(objs) + 1)
-            for bid in sub.building_id:
-                sl = objs[bid] if bid < len(objs) else None
-                if sl is None or sizes[bid + 1] < 8:  # 0.5 m'de 2 m²'den küçük: atla
-                    continue
-                bbox = (sl[0].start, sl[1].start, sl[0].stop, sl[1].stop)
-                crop = make_crop_from_labels(pre, post, ids, bid + 1, bbox)
-                vis = (crop[0:3].max(0) > 0).mean(), (crop[3:6].max(0) > 0).mean()
-                crops.append(crop)
-                rows.append({"building_id": int(bid), "shift_m": round(float(np.hypot(*(s if ok else med))) * RES, 2),
-                             "shift_reliable": ok, "ncc_after": None if np.isnan(after) else round(float(after), 3),
-                             "valid_pre": round(float(vis[0]), 3), "valid_post": round(float(vis[1]), 3)})
+        crops, rows = block_crops(fp, pre_p, post_p, region)
         X = torch.from_numpy(np.stack(crops))
         # Örnek görseller için kesitler ve sırasıyla bina kimlikleri
         np.save(out_dir / f"{region}_{args.footprints}_crops.npy", X.numpy())
@@ -179,7 +188,7 @@ def main() -> None:
             Pb = baseline.predict_proba(Fb)
             res["b_pred"] = [CLASSES[k] for k in Pb.argmax(1)]
             res["b_p_damaged"] = (Pb[:, 2] + Pb[:, 3]).round(4)
-        g = fp.merge(res, on="building_id").drop(columns="block").to_crs(4326)
+        g = fp.merge(res, on="building_id").to_crs(4326)
         path = out_dir / f"{region}_{args.footprints}.geojson"
         g.to_file(path, driver="GeoJSON")
         print(f"  {len(g)} bina → {path.relative_to(ROOT)}; dağılım: {g.pred.value_counts().to_dict()}", flush=True)

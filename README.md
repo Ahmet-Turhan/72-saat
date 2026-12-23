@@ -29,7 +29,7 @@ Maxar pre/post imagery ─▶ building damage ┘        (explainable drivers)  
 
 **Damage, xBD test split** (36,292 buildings): pixel-level damage F1 0.67 (baseline 0.51), building-level macro F1 0.73 (baseline 0.54).
 
-**Damage, Turkey vs Copernicus EMS** (threshold chosen out of region, headline areas): binary F1 0.30 (baseline 0.16), AUC 0.71. Transfer from xBD to Turkish cities is limited: footprint offsets, oblique post-event images (~40° off-nadir) and block-level EMS labels all reduce agreement. Details: [reports/damage_report.md](reports/damage_report.md), [model card](docs/model_card_damage.md).
+**Damage, Turkey vs Copernicus EMS** (threshold chosen out of region, headline areas): binary F1 0.30 (baseline 0.16), AUC 0.71. Transfer from xBD to Turkish cities is limited: footprint offsets, oblique post-event images (~40° off-nadir) and block-level EMS labels all reduce agreement. Retraining with another seed moves these numbers by about 0.03 AUC; adding synthetic rubble examples made them worse (D-024). Details: [reports/damage_report.md](reports/damage_report.md), [model card](docs/model_card_damage.md).
 
 **Planning, 50 simulation runs** – time until important cells are first observed (priority × uncertainty weighted, median):
 

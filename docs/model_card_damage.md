@@ -31,6 +31,8 @@ Ranking and first-pass screening of buildings for verification (e.g. drone recon
 - **xBD instances.** Touching buildings of the same class merge into one instance; minor damage remains the weakest class (F1 0.46).
 - **ShakeMap** (used elsewhere in the system) is the current revision, not the real-time version available on the day.
 - **Calibration** was fitted on xBD validation data; probabilities are not calibrated for Turkey.
+- **Seed sensitivity.** An identical retraining with another seed changes Turkish agreement by about 0.03 AUC and 0.05 F1.
+- **Adding Turkish examples did not help.** Real intact Turkish pairs, alone or with synthetic rubble, shifted predictions towards the label of the added data instead of improving agreement (D-024).
 
 ## Attribution
 xBD: Gupta et al. 2019, CC BY-NC-SA 4.0. Imagery: Maxar Open Data Program, CC BY-NC 4.0. Reference labels: © European Union, Copernicus Emergency Management Service (EMSR648). Footprints: Microsoft Global ML Building Footprints, ODbL.
