@@ -80,3 +80,22 @@ def test_aircraft_cycle_and_allocation():
     # değeri sıfır hedefe araç gönderilmez
     choice, _ = allocate(np.array([0.0]), np.array([[1000.0]]), 10000)
     assert choice.tolist() == [-1]
+
+
+def test_burnmodel_sliding_window():
+    # kayan pencere: çıktı girişle aynı boyutta, ağırlıklar pozitif, sabit model → sabit olasılık
+    import torch
+
+    from saat72.fire.burnmodel import predict, window_weights
+
+    w = window_weights(64)
+    assert w.shape == (64, 64) and w.min() > 0 and w.max() == 1.0
+
+    class Const(torch.nn.Module):
+        def forward(self, x):
+            return torch.zeros(x.shape[0], 1, *x.shape[2:])
+
+    x = np.random.default_rng(0).normal(size=(12, 100, 150)).astype(np.float32)
+    p = predict(Const(), x, size=64, stride=48, device="cpu")
+    assert p.shape == (100, 150)
+    assert np.allclose(p, 0.5)

@@ -42,16 +42,16 @@ Aynı ızgara, önceliklendirme ve panel 2021'deki dört Muğla yangını için 
 
 ![Yangın görünümü: yangının ulaştığı hücreler, uydu sıcak noktaları, hücre önceliği, hava aracı görevleri ve su alma noktaları](docs/img/panel-wildfire.webp)
 
-- **Yanık alanı** – Sentinel-2 dNBR (B8A/B12), eşik diğer yangınlarda seçildi: EFFIS'e göre F1 0,90–0,94.
+- **Yanık alanı** – Sentinel-2 dNBR (B8A/B12), eşik diğer yangınlarda seçildi: EFFIS'e göre F1 0,90–0,94. Yalnız Avrupa'daki CEMS Wildfire haritalarıyla eğitilen U-Net (yalnız yangın sonrası görüntü, öncesi gerekmez) aynı piksellerde F1 0,90–0,96'ya ulaşıyor (toplam 0,93, dNBR 0,92; CEMS test kümesinde 0,92). Panel dNBR'yi kullanmaya devam eder: kazanç, MODIS tabanlı referansın kabalığı yanında küçük ve dNBR GPU gerektirmez.
 - **Yayılım** – NASA FIRMS sıcak noktaları, yangının her hücreye ulaştığı saati verir; her 6 saatte öncelik yalnız o ana kadar görülenle hesaplanır: tehdit (aktif cepheye uzaklık) × maruziyet (insan, bina) × yol erişimi. Tehdit skoru sonraki 24 saatte yanacak hücreleri AUC 0,86–0,97 ile ayırıyor (tüm tespitlere uzaklık: 0,80–0,93).
 - **Hava araçları** – su alan uçaklar ve kovalı helikopterler cepheye yakın hücrelere gönderilir, OSM'den alınan en yakın deniz veya gölden su alır. Yalnız tehdide bakan kurala göre, öncelikli görevlendirme dört yangının ikisinde tehdit altındaki yerleşik hücrelere daha çok, ikisinde daha az su götürdü (yangın davranışı ve atışın etkisi modellenmez).
 
-| Yangın | dNBR F1 (EFFIS) | Tehdit AUC (24 sa) | Karşılaştırma AUC |
-|---|---|---|---|
-| Marmaris | 0,94 | 0,93 | 0,91 |
-| Köyceğiz | 0,90 | 0,97 | 0,93 |
-| Bodrum–Milas | 0,94 | 0,95 | 0,88 |
-| Milas kuzeyi | 0,90 | 0,86 | 0,80 |
+| Yangın | dNBR F1 (EFFIS) | U-Net F1 (EFFIS) | Tehdit AUC (24 sa) | Karşılaştırma AUC |
+|---|---|---|---|---|
+| Marmaris | 0,94 | 0,95 | 0,93 | 0,91 |
+| Köyceğiz | 0,90 | 0,92 | 0,97 | 0,93 |
+| Bodrum–Milas | 0,94 | 0,96 | 0,95 | 0,88 |
+| Milas kuzeyi | 0,90 | 0,90 | 0,86 | 0,80 |
 
 Yöntem ve sayılar: [docs/decisions.md](docs/decisions.md) (D-022), `reports/fire_*.json`. Hava aracı parametreleri ve filo örnek değerlerdir.
 
@@ -75,7 +75,7 @@ Geliştirme, veri kaynakları ve lisanslar için İngilizce README'ye ve [data/S
 ## Lisans
 
 - Kod: AGPL-3.0.
-- Eğitilmiş model ağırlıkları: CC BY-NC-SA 4.0.
+- Eğitilmiş model ağırlıkları: CC BY-NC-SA 4.0. Yanık alanı modeli CEMS Wildfire (CC BY 4.0) ile eğitildi.
 - Demo veri paketi: Maxar Open Data (CC BY-NC 4.0) ve diğer açık kaynaklardan türetilmiştir; yalnızca ticari olmayan kullanım. Yangın katmanları EFFIS (JRC, CC BY 4.0), NASA FIRMS ve Copernicus Sentinel-2 2021 verilerini içerir.
 
 ## Sınırlamalar

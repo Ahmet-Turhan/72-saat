@@ -48,8 +48,38 @@ def samples(split: str) -> list[Path]:
     return out
 
 
+CACHE = ROOT / "data/processed/cems_cache"
+
+
+def cache_paths(f: Path) -> tuple[Path, Path]:
+    rel = f.relative_to(DATA).with_suffix("")
+    return CACHE / f"{rel}_x.npy", CACHE / f"{rel}_lab.npy"
+
+
 def read_sample(f: Path, win: Window | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """görüntü (12,H,W), etiket (H,W) ve geçerli piksel maskesi (bulutsuz, boş değil)."""
+    """görüntü (12,H,W), etiket (H,W) ve geçerli piksel maskesi (bulutsuz, boş değil).
+
+    Kaynak GeoTIFF'ler sıkıştırılmış ve şerit düzeninde (rastgele kesit okumak yavaş); ilk okumada
+    sıkıştırmasız .npy önbelleğe (float16 yansıtım, etiket: 0/1, 255 = geçersiz) yazılır, sonra bellek
+    eşlemeli (mmap) okunur.
+    """
+    xp, lp = cache_paths(f)
+    if not xp.exists():
+        x, y, v = read_tif(f)
+        xp.parent.mkdir(parents=True, exist_ok=True)
+        np.save(lp, np.where(v, y, 255).astype(np.uint8))
+        np.save(xp, np.nan_to_num(x).astype(np.float16))
+    xa, la = np.load(xp, mmap_mode="r"), np.load(lp, mmap_mode="r")
+    if win is not None:
+        r0, c0 = int(win.row_off), int(win.col_off)
+        xa = xa[:, r0:r0 + int(win.height), c0:c0 + int(win.width)]
+        la = la[r0:r0 + int(win.height), c0:c0 + int(win.width)]
+    lab = np.asarray(la)
+    return np.asarray(xa, dtype=np.float32), (lab == 1).astype(np.float32), lab != 255
+
+
+def read_tif(f: Path, win: Window | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """GeoTIFF'ten doğrudan okuma (önbellek üretimi için)."""
     with rasterio.open(f) as s:
         x = s.read(window=win).astype(np.float32)
     with rasterio.open(str(f).replace("_S2L2A.tif", "_DEL.tif")) as s:
@@ -79,10 +109,7 @@ class Crops(Dataset):
 
     def __init__(self, files: list[Path], mean: np.ndarray, std: np.ndarray, n: int, seed: int = 0):
         self.files, self.mean, self.std, self.n, self.seed = files, mean, std, n, seed
-        self.shapes = []
-        for f in files:
-            with rasterio.open(f) as s:
-                self.shapes.append((s.height, s.width))
+        self.shapes = [np.load(cache_paths(f)[1], mmap_mode="r").shape for f in files]
 
     def __len__(self) -> int:
         return self.n
@@ -145,6 +172,8 @@ def evaluate(model, files: list[Path], mean, std) -> dict:
 def train(args) -> None:
     tr, va = samples("train"), samples("val")
     print(f"eğitim {len(tr)} görüntü, doğrulama {len(va)}", flush=True)
+    for f in tr + va:   # önbelleği bir kez üret (işçiler yalnız okur)
+        read_sample(f, Window(0, 0, 1, 1))
     mean, std = band_stats(tr)
     dev = "cuda"
     model = build_model().to(dev)

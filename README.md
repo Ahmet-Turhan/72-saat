@@ -50,16 +50,16 @@ The same grid, priority and panel run for four 2021 Muğla wildfires (Marmaris, 
 
 ![Wildfire view: cells reached by the fire, satellite hotspots, cell priority and aircraft tasks with their water sources](docs/img/panel-wildfire.webp)
 
-- **Burned area** – Sentinel-2 dNBR (B8A/B12) with the threshold chosen on the other fires: F1 0.90–0.94 against EFFIS.
+- **Burned area** – Sentinel-2 dNBR (B8A/B12) with the threshold chosen on the other fires: F1 0.90–0.94 against EFFIS. A U-Net trained only on European CEMS Wildfire maps (post-fire image alone, no pre-fire image needed) reaches F1 0.90–0.96 on the same pixels (pooled 0.93 vs 0.92 for dNBR; 0.92 on the CEMS test split). The panel keeps dNBR: the gain is small next to the coarseness of the MODIS-based reference, and dNBR needs no GPU.
 - **Spread** – NASA FIRMS hotspots give the time the fire reached each cell; every 6 h the priority uses only what was seen so far: threat (distance to the active front) × exposure (people, buildings) × road access. The threat score separates cells that burn in the next 24 h with AUC 0.86–0.97 (distance to all detections: 0.80–0.93).
 - **Aircraft** – scooper aircraft and bucket helicopters are sent to cells near the front, refilling at the nearest sea or lake taken from OSM. Against a threat-only rule, priority-based tasking put more water on threatened, inhabited cells in two of four fires and less in two (fire behaviour and the effect of drops are not modelled).
 
-| Fire | dNBR F1 vs EFFIS | Threat AUC (24 h) | Comparison AUC |
-|---|---|---|---|
-| Marmaris | 0.94 | 0.93 | 0.91 |
-| Köyceğiz | 0.90 | 0.97 | 0.93 |
-| Bodrum–Milas | 0.94 | 0.95 | 0.88 |
-| Milas north | 0.90 | 0.86 | 0.80 |
+| Fire | dNBR F1 vs EFFIS | U-Net F1 vs EFFIS | Threat AUC (24 h) | Comparison AUC |
+|---|---|---|---|---|
+| Marmaris | 0.94 | 0.95 | 0.93 | 0.91 |
+| Köyceğiz | 0.90 | 0.92 | 0.97 | 0.93 |
+| Bodrum–Milas | 0.94 | 0.96 | 0.95 | 0.88 |
+| Milas north | 0.90 | 0.90 | 0.86 | 0.80 |
 
 Method and numbers: [docs/decisions.md](docs/decisions.md) (D-022), `reports/fire_*.json`. Aircraft parameters and fleet are illustrative.
 
@@ -92,7 +92,7 @@ Rebuilding the full pipeline needs the raw data (tens of GB) and the scripts in 
 ## Data and licences
 
 - Code: AGPL-3.0.
-- Trained model weights: CC BY-NC-SA 4.0 (trained on xBD, CC BY-NC-SA 4.0).
+- Trained model weights: CC BY-NC-SA 4.0 (trained on xBD, CC BY-NC-SA 4.0). The burned-area model is trained on CEMS Wildfire (CC BY 4.0).
 - Demo data package: derived from Maxar Open Data (CC BY-NC 4.0), Microsoft Building Footprints (ODbL), Copernicus EMS (© European Union), USGS ShakeMap (public domain), Meta HRSL (CC BY 4.0) and OpenStreetMap (ODbL); non-commercial use only. Wildfire layers add EFFIS burnt areas (JRC, CC BY 4.0), NASA FIRMS active fire data (NASA open data, acknowledgement requested) and Copernicus Sentinel-2 data 2021 (free, full and open).
 
 ## Limitations
