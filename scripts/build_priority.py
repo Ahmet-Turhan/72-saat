@@ -52,9 +52,16 @@ def cell_key(x: np.ndarray, y: np.ndarray, cell: float) -> pd.Series:
 
 
 def buildings(area: Area, cfg: dict, crs: str, index: pd.DataFrame) -> gpd.GeoDataFrame:
-    """Hasar tahmini olan binalar + görüntü kapsamı dışında kalan Microsoft binaları (tahminsiz)."""
-    if not area.imagery:  # görüntüsüz (senaryo) bölge için hasar katmanı yok: henüz desteklenmiyor
-        raise NotImplementedError(f"{area.name}: areas without post-event imagery are not supported yet")
+    """Hasar tahmini olan binalar + görüntü kapsamı dışında kalan Microsoft binaları (tahminsiz).
+
+    Görüntüsüz (senaryo) bölgede yalnız Microsoft ayak izleri döner; hasar tahmini yoktur (imaged = False).
+    """
+    if not area.imagery:
+        ms = ms_buildings(tuple(gpd.GeoSeries([area.polygon(crs)], crs=crs).to_crs(4326).total_bounds), index).to_crs(crs)
+        b = ms[ms.centroid.within(area.polygon(crs))].reset_index(drop=True)[["geometry"]]
+        b = b.assign(p_damaged=np.nan, entropy=np.nan, shift_reliable=False, damaged=False, imaged=False)
+        b["fp_area"] = b.area
+        return gpd.GeoDataFrame(b, geometry="geometry", crs=crs)
     pred = gpd.read_file(ROOT / f"data/processed/damage/{area.name}_microsoft.geojson").to_crs(crs)
     poly = area.polygon(crs)
     imaged_area = region_area(area, pd.read_csv(RAW / "maxar/selection.csv", dtype={"quadkey": str})).iloc[0]
@@ -163,7 +170,8 @@ def main() -> None:
         b["cell_id"] = cell_key(c.x.to_numpy(), c.y.to_numpy(), cell).to_numpy()
 
         # Hasar: beklenen hasarlı bina sayısı; görüntüsü olmayan binalara bölge ortalaması (belirsizlik = 1)
-        rate = float(b.loc[b.imaged, "p_damaged"].mean())
+        scenario = not area.imagery  # görüntüsüz senaryo: hasar katmanı hiç gelmez, öncelik = ön tahmin
+        rate = 0.0 if scenario else float(b.loc[b.imaged, "p_damaged"].mean())
         b["p_dmg_used"] = np.where(b.imaged, b.p_damaged.fillna(rate), rate)
         b["dmg_area"] = b.p_dmg_used * b.fp_area  # hasar bileşeni: beklenen hasarlı taban alanı (D-016)
         b["entropy"] = b.entropy.fillna(1.0)
@@ -194,13 +202,18 @@ def main() -> None:
         comp_pre = {"shaking": np.clip((g.mmi_max - sh["mmi_low"]) / (sh["mmi_high"] - sh["mmi_low"]), 0, 1),
                     "population": comp_post["population"], "buildings": normalize(g.footprint_m2, q),
                     "access": comp_post["access"]}
-        g["priority"] = weighted_geomean(comp_post, cfg["weights"]["post"]).round(4)
         g["priority_pre"] = weighted_geomean(comp_pre, cfg["weights"]["pre"]).round(4)
+        if scenario:  # hasar bileşeni yok (NaN); karar boyunca ön tahmin geçerli
+            g["priority"] = g.priority_pre
+            comp_post = comp_post | {"damage": np.full(len(g), np.nan)}
+        else:
+            g["priority"] = weighted_geomean(comp_post, cfg["weights"]["post"]).round(4)
         for k, v in comp_post.items():
             g["c_" + k] = np.round(v, 4)
         for k, v in comp_pre.items():
             g["cpre_" + k] = np.round(v, 4)
-        g = pd.concat([g, explain(comp_post, g.priority.to_numpy())], axis=1)
+        g = pd.concat([g, explain(comp_pre, g.priority_pre.to_numpy()) if scenario
+                       else explain(comp_post, g.priority.to_numpy())], axis=1)
 
         # Belirsizlik (ayrı değer, D-003)
         u = cfg["uncertainty"]
@@ -216,14 +229,18 @@ def main() -> None:
         g = g.drop(columns=["w", "we", "wn", "wa"])
 
         g.to_crs(4326).to_file(out_dir / f"{region}_cells.geojson", driver="GeoJSON")
+        if scenario:  # panel için ayak izleri (hasar tahmini olmadan)
+            b[["cell_id", "fp_area", "geometry"]].to_crs(4326).to_file(out_dir / f"{region}_buildings.geojson",
+                                                                        driver="GeoJSON")
         top = g.sort_values("rank").head(10)[["rank", "cell_id", "priority", "exp_damaged_m2", "exp_damaged", "population", "road_m",
                                               "c_damage", "c_population", "c_access", "top_driver",
                                               "uncertainty", "rank_pre"]]
         top.to_csv(ROOT / f"reports/priority_{region}_top10.csv", index=False)
         k = cfg["sensitivity"]["top_k"]
-        sens_rows += sensitivity(comp_post, cfg["weights"]["post"], cfg["sensitivity"]["factors"], k, region, "post")
+        if not scenario:
+            sens_rows += sensitivity(comp_post, cfg["weights"]["post"], cfg["sensitivity"]["factors"], k, region, "post")
         sens_rows += sensitivity(comp_pre, cfg["weights"]["pre"], cfg["sensitivity"]["factors"], k, region, "pre")
-        post_t = pd.to_datetime(sel[(sel.region == area.imagery) & (sel.phase == "post")].datetime).min()
+        post_t = None if scenario else pd.to_datetime(sel[(sel.region == area.imagery) & (sel.phase == "post")].datetime).min()
         active = g.priority > 0
         summary[region] = {
             "event": area.event.key, "hazard": area.event.hazard, "role": area.role, "crs": crs,
@@ -231,9 +248,11 @@ def main() -> None:
             "buildings_without_imagery": int((~b.imaged).sum()), "damaged_roads_removed": removed,
             "population": round(float(g.population.sum())), "exp_damaged": round(float(g.exp_damaged.sum()), 1),
             "exp_damaged_m2": round(float(g.exp_damaged_m2.sum())),
-            "damage_layer_available_utc": post_t.isoformat(),
-            f"top{k}_overlap_pre_vs_post": top_k_overlap(g.priority.to_numpy(), g.priority_pre.to_numpy(), k),
-            "kendall_tau_pre_vs_post": round(float(kendalltau(g.priority[active], g.priority_pre[active]).statistic), 4),
+            "damage_layer_available_utc": None if scenario else post_t.isoformat(),
+            f"top{k}_overlap_pre_vs_post": None if scenario else top_k_overlap(g.priority.to_numpy(), g.priority_pre.to_numpy(), k),
+            "kendall_tau_pre_vs_post": None if scenario else
+            round(float(kendalltau(g.priority[active], g.priority_pre[active]).statistic), 4),
+            "mmi_range_buildings": [round(float(g.mmi_max[has_b].min()), 2), round(float(g.mmi_max[has_b].max()), 2)],
             "uncertainty_mean": round(float(g.uncertainty[has_b].mean()), 4),
         }
         print(region, json.dumps(summary[region], ensure_ascii=False), flush=True)

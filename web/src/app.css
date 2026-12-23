@@ -64,6 +64,8 @@ body { overflow: hidden; }
 .check input { accent-color: var(--color-accent); inline-size: 16px; block-size: 16px; }
 .side { overflow-y: auto; min-height: 0; padding: var(--space-sm); display: grid; align-content: start; gap: var(--space-sm); background: var(--color-paper); }
 .attribution { padding-inline: var(--space-2xs); }
+.scenario { border-inline-start: 3px solid var(--color-accent); background: var(--color-accent-soft); }
+.scenario .small { margin: 0; color: var(--color-ink-2); }
 
 /* paneller: tek yüzeyden kesilmiş ince çizgili alanlar */
 .panel { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); color: var(--color-ink); padding: var(--space-sm) var(--space-md) var(--space-md); display: grid; gap: var(--space-xs); min-width: 0; }

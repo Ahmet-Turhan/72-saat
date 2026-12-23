@@ -1,0 +1,109 @@
+{
+ "calibration": {
+  "fires": {
+   "Marmaris": {
+    "best": {
+     "lb": 2.0,
+     "wind_to_deg": 202.5,
+     "r_head_m_per_h": 1057.2,
+     "median_abs_error_h": 5.14,
+     "cells": 1669
+    },
+    "isotropic": {
+     "lb": 1.0,
+     "wind_to_deg": 0.0,
+     "r_head_m_per_h": 823.6,
+     "median_abs_error_h": 6.68,
+     "cells": 1669
+    },
+    "observed_cells": 1669,
+    "observed_median_h": 12.3,
+    "ignition_detections": 27
+   },
+   "Koycegiz": {
+    "best": {
+     "lb": 1.0,
+     "wind_to_deg": 0.0,
+     "r_head_m_per_h": 71.7,
+     "median_abs_error_h": 13.0,
+     "cells": 1501
+    },
+    "isotropic": {
+     "lb": 1.0,
+     "wind_to_deg": 0.0,
+     "r_head_m_per_h": 71.7,
+     "median_abs_error_h": 13.0,
+     "cells": 1501
+    },
+    "observed_cells": 1501,
+    "observed_median_h": 123.0,
+    "ignition_detections": 13
+   },
+   "BodrumMilas": {
+    "best": {
+     "lb": 1.5,
+     "wind_to_deg": 247.5,
+     "r_head_m_per_h": 1434.6,
+     "median_abs_error_h": 9.32,
+     "cells": 1955
+    },
+    "isotropic": {
+     "lb": 1.0,
+     "wind_to_deg": 0.0,
+     "r_head_m_per_h": 287.0,
+     "median_abs_error_h": 9.92,
+     "cells": 1955
+    },
+    "observed_cells": 1955,
+    "observed_median_h": 27.2,
+    "ignition_detections": 209
+   },
+   "MilasNorth": {
+    "best": {
+     "lb": 1.5,
+     "wind_to_deg": 202.5,
+     "r_head_m_per_h": 435.1,
+     "median_abs_error_h": 5.73,
+     "cells": 2114
+    },
+    "isotropic": {
+     "lb": 1.0,
+     "wind_to_deg": 0.0,
+     "r_head_m_per_h": 368.4,
+     "median_abs_error_h": 5.94,
+     "cells": 2114
+    },
+    "observed_cells": 2114,
+    "observed_median_h": 47.8,
+    "ignition_detections": 66
+   }
+  },
+  "pooled": {
+   "r_head_m_per_h": 746.2,
+   "lb": 1.5
+  }
+ },
+ "scenarios": {
+  "Oludeniz": {
+   "params": {
+    "r_head_m_per_h": 746.2,
+    "lb": 1.5
+   },
+   "wind_to_deg": 45,
+   "ignition_lonlat": [
+    29.105,
+    36.565
+   ],
+   "burnable_share": 0.702,
+   "burnt_ha_by_h": {
+    "6": 1249,
+    "12": 4754,
+    "24": 11205,
+    "48": 16579,
+    "72": 17981
+   },
+   "cells_reached": 2984,
+   "cells": 4038
+  }
+ }
+}

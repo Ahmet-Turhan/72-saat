@@ -1,4 +1,5 @@
 import pytest
+from shapely.geometry import Point
 
 from saat72 import regions
 from saat72.regions import area, areas, utm_crs
@@ -12,16 +13,23 @@ def test_utm_zone():
 
 def test_configured_areas():
     a = areas("earthquake")
-    assert list(a) == ["Islahiye", "Antakya", "Osmaniye", "Kahramanmaras"]
+    assert list(a) == ["Islahiye", "Antakya", "Osmaniye", "Kahramanmaras", "Fethiye"]
     assert [n for n, x in a.items() if x.headline] == ["Islahiye", "Antakya", "Osmaniye"]
     for x in a.values():
         assert x.event.hazard == "earthquake" and len(x.event.shaking) == 2
+    # senaryo: görüntü ve EMS yok, sarsıntı 1957 ShakeMap Atlas ızgaralarından
+    f = a["Fethiye"]
+    assert f.role == "scenario" and f.imagery is None and f.ems_aoi is None
+    assert f.crs == "EPSG:32635" and f.population_source().endswith("lat_30_lon_20_general-v1.5.2.tif")
+    assert [s["id"] for s in f.event.shaking] == ["iscgem886445", "iscgem886448"]
 
 
 @pytest.mark.skipif(not (regions.ROOT / "data/raw/ems/aoi_inventory.geojson").exists(),
                     reason="EMS AOI envanteri yerel veri (CI'da yok)")
 def test_configured_boundaries():
     for x in areas("earthquake").values():
+        if x.role == "scenario":
+            continue
         assert x.crs == "EPSG:32637"   # otomatik UTM, sınırın merkezinden
         assert x.polygon(x.crs).area > 1e6
         assert x.population_source().endswith("lat_30_lon_30_general-v1.5.3.tif")
@@ -53,9 +61,13 @@ boundary = { source = "bbox", bbox = [29.08, 36.60, 29.15, 36.66] }
 
 def test_wildfire_areas_configured():
     w = areas("wildfire")
-    assert list(w) == ["Marmaris", "Koycegiz", "BodrumMilas", "MilasNorth"]
+    assert list(w) == ["Marmaris", "Koycegiz", "BodrumMilas", "MilasNorth", "Oludeniz"]
     for x in w.values():
-        assert x.reference["source"] == "effis" and x.event.end_utc > x.event.origin_utc
+        assert x.event.end_utc > x.event.origin_utc
+        if x.role == "scenario":  # sentetik yangın: referans yok, tutuşma noktası bölge içinde
+            assert x.reference is None and x.polygon(4326).contains(Point(x.scenario["ignition_lonlat"]))
+        else:
+            assert x.reference["source"] == "effis"
     assert set(areas()) == set(areas("earthquake")) | set(w)
 
 
@@ -64,6 +76,8 @@ def test_wildfire_areas_configured():
 def test_wildfire_boundaries():
     for x in areas("wildfire").values():
         assert x.crs == "EPSG:32635"          # Muğla: UTM 35
+        if x.reference is None:
+            continue
         per = regions.effis_perimeter(x.reference["year"], x.reference["id"])
         assert x.polygon(4326).contains(per.iloc[0])
 

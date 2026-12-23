@@ -17,14 +17,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = ROOT / "data/panel"
 NAME = "saat72-demo-data.zip"
-TAG = "demo-data-v2"
+TAG = "demo-data-v3"
 URL = f"https://github.com/Ahmet-Turhan/72-saat/releases/download/{TAG}/{NAME}"
 MAX_BYTES = 200 * 2**20
 
 NOTICE = """72 saat – demo data package
 
 Derived, precomputed panel data for four areas affected by the 6 February 2023
-Kahramanmaras earthquakes and four 2021 wildfires in Mugla. Contents are derived from:
+Kahramanmaras earthquakes, four 2021 wildfires in Mugla and two drill scenarios in
+Fethiye (marked as scenarios; not real events). Contents are derived from:
 - Maxar Open Data (CC BY-NC 4.0) - building damage estimates from imagery
 - Microsoft Global ML Building Footprints (ODbL) - building outlines
 - Copernicus EMS EMSR648 (c) European Union, Copernicus Emergency Management Service
@@ -34,6 +35,9 @@ Kahramanmaras earthquakes and four 2021 wildfires in Mugla. Contents are derived
 - EFFIS burnt areas, European Commission JRC (CC BY 4.0) - wildfire perimeters
 - NASA FIRMS (LANCE / ESDIS), VIIRS and MODIS active fire data - fire progression
 - Contains modified Copernicus Sentinel data 2021 - burned area
+- USGS ShakeMap Atlas (public domain) - 1957 Fethiye earthquake scenario shaking
+- (c) ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by
+  ESA WorldCover consortium (CC BY 4.0) - burnable land for the wildfire scenario
 
 Because of the NC term of the imagery licence, this package may be used for
 non-commercial purposes only. Simulated drone, team and aircraft plans are model

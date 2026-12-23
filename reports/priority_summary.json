@@ -70,5 +70,27 @@
   "top10_overlap_pre_vs_post": 0.3,
   "kendall_tau_pre_vs_post": 0.8761,
   "uncertainty_mean": 0.9341
+ },
+ "Fethiye": {
+  "event": "scenario_fethiye_1957",
+  "hazard": "earthquake",
+  "role": "scenario",
+  "crs": "EPSG:32635",
+  "cells": 10883,
+  "cells_with_buildings": 2123,
+  "buildings": 53791,
+  "buildings_without_imagery": 53791,
+  "damaged_roads_removed": 0,
+  "population": 86515,
+  "exp_damaged": 0.0,
+  "exp_damaged_m2": 0,
+  "damage_layer_available_utc": null,
+  "top10_overlap_pre_vs_post": null,
+  "kendall_tau_pre_vs_post": null,
+  "mmi_range_buildings": [
+   5.85,
+   6.74
+  ],
+  "uncertainty_mean": 1.0
  }
 }

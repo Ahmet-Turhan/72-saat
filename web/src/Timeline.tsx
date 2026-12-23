@@ -30,7 +30,7 @@ export default function Timeline({ meta, time, setTime, playing, setPlaying, lan
     { h: meta.drones_from_h, label: tr(lang, "dronesStart"), kind: "cool" },
     { h: meta.teams_from_h, label: tr(lang, "teamsStart"), kind: "person" },
     { h: meta.damage_layer_h, label: tr(lang, "damageArrives"), kind: "event" },
-  ];
+  ].filter((m) => Number.isFinite(m.h));
   const post = phaseOn ?? time >= meta.damage_layer_h;
   const tick = meta.horizon_h <= 72 ? 12 : meta.horizon_h <= 168 ? 24 : 48;
   const ticks = Array.from({ length: Math.floor(meta.horizon_h / tick) + 1 }, (_, i) => i * tick);

@@ -61,7 +61,9 @@ export async function fetchArea(meta: AreaMeta): Promise<AreaData> {
     damaged: (b.flag[i] & 1) === 1, misaligned: (b.flag[i] & 2) === 2,
   }));
   const timeline: Timeline = { ...t, launches: t.launches.map((l) => decode(t.origin, l)[0]) };
-  return { meta, cells, buildings, timeline, sim: s };
+  // senaryo: hasar katmanı hiç gelmez (null → sonsuz)
+  const dl = meta.damage_layer_h ?? Infinity;
+  return { meta: { ...meta, damage_layer_h: dl }, cells, buildings, timeline: { ...timeline, damage_layer_h: dl }, sim: s };
 }
 
 // ---------- zaman anındaki durum ----------

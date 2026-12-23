@@ -101,16 +101,31 @@ def metrics(res, w_ver: np.ndarray, w_pri: np.ndarray, horizon: float) -> dict:
     return out
 
 
+def post_phase(nominal, post, dv, xy, floor, cfg, dp, launches, per_launch, drone, scan_s):
+    """Hasar katmanı sonrası İHA planı: en öncelikli hücrelere doğrulama + o ana dek görülmemişlerin taranması."""
+    ver = np.argsort(-post)[:dp["verify_top_n"]]
+    unseen = np.flatnonzero(~np.isfinite(nominal.drone_visit))
+    unseen = unseen[np.argsort(-dv[unseen])]
+    node_cell = np.concatenate([ver, unseen])
+    node_val = np.maximum(np.concatenate([post[ver], dv[unseen]]), floor)
+    node_serv = np.concatenate([np.full(ver.size, task_duration_s("verify", cfg)), np.full(unseen.size, scan_s)])
+    node_task = ["verify"] * ver.size + ["scan"] * unseen.size
+    return plan_batches(np.argsort(-node_val), xy[node_cell], node_val, node_serv, node_task,
+                        node_cell, launches, per_launch, drone, dp, batch0=100)
+
+
 def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[list[dict], dict]:
     t_start = time.perf_counter()
     region, CRS = area.name, area.crs
     vt = vehicle_types(cfg)
     drone, team = vt["recon_drone"], vt["ground_team"]
-    fleet, dp = cfg["fleet"][region], cfg["drone_planner"]
+    fleet = cfg["fleet"][region]
+    dp = cfg["drone_planner"] | fleet.get("drone_planner", {})  # bölgeye özel planlayıcı ayarı (ör. parti boyu)
     origin = pd.Timestamp(area.event.origin_utc)
     horizon = cfg["event"]["horizon_h"] * H
     summ = json.loads((ROOT / "reports/priority_summary.json").read_text(encoding="utf-8"))[region]
-    t_img = (pd.Timestamp(summ["damage_layer_available_utc"]) - origin).total_seconds()
+    scenario = summ["damage_layer_available_utc"] is None  # görüntüsüz senaryo: hasar katmanı ufuk içinde hiç gelmez
+    t_img = horizon + H if scenario else (pd.Timestamp(summ["damage_layer_available_utc"]) - origin).total_seconds()
 
     cells = gpd.read_file(ROOT / f"data/processed/priority/{region}_cells.geojson").to_crs(CRS)
     cells = cells[cells.n_buildings > 0].reset_index(drop=True)
@@ -153,15 +168,11 @@ def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[l
     nominal = simulate(world, Policy(plan_pre, None, "assign", cfg["team_planner"]["drone_verified_bonus"]),
                        rng=None, until=t_img, **args)
     # --- hasar katmanı aşaması: doğrulama (en öncelikli) + gözlenmemiş hücrelerin taranması ---
-    ver = np.argsort(-post)[:dp["verify_top_n"]]
-    unseen = np.flatnonzero(~np.isfinite(nominal.drone_visit))
-    unseen = unseen[np.argsort(-dv[unseen])]
-    node_cell = np.concatenate([ver, unseen])
-    node_val = np.maximum(np.concatenate([post[ver], dv[unseen]]), floor)
-    node_serv = np.concatenate([np.full(ver.size, task_duration_s("verify", cfg)), np.full(unseen.size, scan_s)])
-    node_task = ["verify"] * ver.size + ["scan"] * unseen.size
-    plan_post, times_post = plan_batches(np.argsort(-node_val), xy[node_cell], node_val, node_serv, node_task,
-                                         node_cell, launches, per_launch, drone, dp, batch0=100)
+    if scenario:  # ön tahmin planı tüm ufuk boyunca geçerli
+        plan_post, times_post = [], []
+    else:
+        plan_post, times_post = post_phase(nominal, post, dv, xy, floor, cfg, dp, launches, per_launch, drone, scan_s)
+
     # --- basit yöntem: ızgara tarama ---
     lab = np.argmin(np.linalg.norm(xy[:, None] - launches[None], axis=2), axis=1)
     plan_base = []
@@ -171,7 +182,8 @@ def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[l
         plan_base += pack_sorties(order, xy, pre, serv, tasks, np.arange(n), launches, k,
                                   drone.cruise_speed_mps, drone.usable_s)
     bonus = cfg["team_planner"]["drone_verified_bonus"]
-    policies = {"optimized": Policy(plan_pre, plan_post, "assign", bonus), "baseline": Policy(plan_base, None, "nearest")}
+    policies = {"optimized": Policy(plan_pre, plan_post or None, "assign", bonus),
+                "baseline": Policy(plan_base, None, "nearest")}
 
     # --- nominal tam çalıştırma (plan çıktısı) ---
     out_dir = ROOT / "data/processed/plan"
@@ -192,7 +204,8 @@ def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[l
                 "trips": [{"team": x["team"], "from": int(x["from"]), "cell": int(x["cell"]), "depart": hr(x["depart"]),
                            "arrive": hr(x["arrive"]), "end": hr(x["end"])} for x in r.team_trips]}
     ll = gpd.GeoSeries(gpd.points_from_xy(*launches.T), crs=CRS).to_crs(4326)
-    timeline = {"area": region, "origin_utc": area.event.origin_utc, "damage_layer_h": round(t_img / H, 3),
+    timeline = {"area": region, "origin_utc": area.event.origin_utc,
+                "damage_layer_h": None if scenario else round(t_img / H, 3),
                 "horizon_h": horizon / H, "drones_from_h": fleet["drones_from_h"], "teams_from_h": fleet["teams_from_h"],
                 "cells": cells.cell_id.tolist(), "launches": [[round(p.x, 6), round(p.y, 6)] for p in ll],
                 "n_cells": n, "optimized": tl(nom), "baseline": tl(nom_b)}
@@ -219,7 +232,7 @@ def run_region(area: Area, cfg: dict, pcfg_priority: dict, reps: int) -> tuple[l
     t_sim = time.perf_counter() - t0
     timing = {
         "cells": n, "launch_points": len(launches), "travel_matrix_s": round(t_travel, 1),
-        "damage_layer_h": round(t_img / H, 2),
+        "damage_layer_h": None if scenario else round(t_img / H, 2),
         "drone_plan_pre": times_pre, "drone_plan_post": times_post,
         "max_batch_solve_s": max(t["solve_s"] for t in times_pre + times_post),
         "sorties": {"pre": len(plan_pre), "post": len(plan_post), "baseline": len(plan_base)},

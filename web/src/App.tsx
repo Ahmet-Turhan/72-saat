@@ -94,7 +94,7 @@ export default function App() {
         <nav className="seg" aria-label={tr(lang, "area")}>
           {areas.state === "ok" && areas.value.map((a) => (
             <button key={a.name} type="button" className="seg__btn" aria-pressed={a.name === areaName} onClick={() => setAreaName(a.name)}>
-              {a.name}{a.hazard === "wildfire" ? <span className="seg__note"> {tr(lang, "wildfire")}</span>
+              {a.name}{a.hazard === "wildfire" ? <span className="seg__note"> {tr(lang, a.role === "scenario" ? "wildfireScenario" : "wildfire")}</span>
                 : a.role !== "headline" && <span className="seg__note"> {tr(lang, a.role as Key)}</span>}
             </button>
           ))}
@@ -141,6 +141,12 @@ export default function App() {
             </div>
           </div>
           <aside className="side">
+            {d.meta.role === "scenario" && (
+              <section className="panel scenario" aria-labelledby="sn-h">
+                <h2 id="sn-h" className="panel__title">{tr(lang, "scenarioTitle")}</h2>
+                <p className="small">{tr(lang, "scenarioNote")}</p>
+              </section>
+            )}
             {view === "coord" ? (
               <>
                 {selected != null && <CellDetail c={d.cells[selected]} ix={ix} time={time} post={post} lang={lang} onClose={() => setSelected(null)} />}
@@ -153,7 +159,8 @@ export default function App() {
             )}
             <p className="muted small attribution">{tr(lang, "attribution")}</p>
           </aside>
-          <Timeline meta={d.meta} time={time} setTime={setTime} playing={playing} setPlaying={setPlaying} lang={lang} />
+          <Timeline meta={d.meta} time={time} setTime={setTime} playing={playing} setPlaying={setPlaying} lang={lang}
+            phase={d.meta.role === "scenario" ? tr(lang, "phaseScenario") : undefined} />
         </main>
       )}
     </div>

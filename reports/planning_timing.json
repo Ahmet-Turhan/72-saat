@@ -178,5 +178,124 @@
   },
   "simulation_s_per_run": 0.22,
   "total_s": 79.5
+ },
+ "Fethiye": {
+  "cells": 2123,
+  "launch_points": 3,
+  "travel_matrix_s": 5.2,
+  "damage_layer_h": null,
+  "drone_plan_pre": [
+   {
+    "batch": 0,
+    "nodes": 250,
+    "sorties": 31,
+    "solve_s": 90.4
+   },
+   {
+    "batch": 1,
+    "nodes": 250,
+    "sorties": 38,
+    "solve_s": 30.74
+   },
+   {
+    "batch": 2,
+    "nodes": 250,
+    "sorties": 42,
+    "solve_s": 180.01
+   },
+   {
+    "batch": 3,
+    "nodes": 250,
+    "sorties": 46,
+    "solve_s": 28.15
+   },
+   {
+    "batch": 4,
+    "nodes": 250,
+    "sorties": 53,
+    "solve_s": 147.62
+   },
+   {
+    "batch": 5,
+    "nodes": 250,
+    "sorties": 54,
+    "solve_s": 16.96
+   },
+   {
+    "batch": 6,
+    "nodes": 250,
+    "sorties": 46,
+    "solve_s": 8.76
+   },
+   {
+    "batch": 7,
+    "nodes": 250,
+    "sorties": 39,
+    "solve_s": 8.03
+   },
+   {
+    "batch": 8,
+    "nodes": 250,
+    "sorties": 42,
+    "solve_s": 9.38
+   },
+   {
+    "batch": 9,
+    "nodes": 187,
+    "sorties": 39,
+    "solve_s": 180.01
+   },
+   {
+    "batch": 10,
+    "nodes": 25,
+    "sorties": 8,
+    "solve_s": 9.33
+   },
+   {
+    "batch": 11,
+    "nodes": 13,
+    "sorties": 4,
+    "solve_s": 2.03
+   },
+   {
+    "batch": 12,
+    "nodes": 9,
+    "sorties": 2,
+    "solve_s": 0.44
+   },
+   {
+    "batch": 13,
+    "nodes": 7,
+    "sorties": 2,
+    "solve_s": 0.3
+   },
+   {
+    "batch": 14,
+    "nodes": 5,
+    "sorties": 2,
+    "solve_s": 0.21
+   },
+   {
+    "batch": 15,
+    "nodes": 3,
+    "sorties": 2,
+    "solve_s": 0.13
+   },
+   {
+    "batch": 16,
+    "nodes": 1,
+    "sorties": 1,
+    "solve_s": 0.07
+   }
+  ],
+  "drone_plan_post": [],
+  "max_batch_solve_s": 180.01,
+  "sorties": {
+   "pre": 451,
+   "post": 0,
+   "baseline": 401
+  },
+  "simulation_s_per_run": 1.24,
+  "total_s": 933.3
  }
 }

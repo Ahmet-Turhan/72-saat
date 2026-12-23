@@ -12,8 +12,11 @@ export interface FireMeta {
   name: string; role: "headline" | "hard_case" | "scenario"; hazard: "wildfire"; event: string;
   origin_utc: string; end_utc: string; bbox: [number, number, number, number]; horizon_h: number;
   cells: number; population: number | null; buildings_total: number | null;
-  aircraft: Record<string, number>; validation: FireValidation;
+  aircraft: Record<string, number>; validation: FireValidation | null;   // senaryoda doğrulama yok
+  scenario: FireScenario | null;
 }
+
+export interface FireScenario { ignition_lonlat: LngLat; wind_to_deg: number; r_head_m_per_h?: number; lb?: number }
 
 export interface FireCell {
   idx: number; id: string; ring: LngLat[]; c: LngLat;

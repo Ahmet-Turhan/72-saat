@@ -65,3 +65,15 @@ saturation_lph = 20000            # bir hücreye saatte bu kadar suyun ötesinde
 [aerial_fleet]                    # kurgusal filo (tüm yangın bölgeleri için aynı)
 scooper = 2
 helicopter = 4
+
+# ---- Senaryo yangını (scripts/fire_scenario.py, src/saat72/fire/spread.py) ----
+[scenario]
+res_m = 50                 # yayılma ızgarası çözünürlüğü
+# ESA WorldCover 2021 sınıfı → yanabilirlik çarpanı (0 = yanmaz). Varsayım: tarım alanı (anız) yarı hızda yanar.
+worldcover_url = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N{lat:02d}E{lon:03d}_Map.tif"
+fuel = { 10 = 1.0, 20 = 1.0, 30 = 1.0, 40 = 0.5, 90 = 0.5 }
+# ayar (2021 Muğla): elips oranı ve rüzgâr yönü ızgarada aranır, baş hızı varış saatlerine en iyi uyan değer
+calib_lb = [1.0, 1.5, 2.0, 3.0]
+calib_dir_step_deg = 22.5
+calib_ignition_h = 6       # ilk tespitten sonraki bu kadar saatin tespitleri tutuşma noktasını verir
+calib_min_effis = 0.5      # gözlem: EFFIS sınırı içindeki (payı ≥ 0,5) ve FIRMS varışı olan hücreler

@@ -36,6 +36,7 @@ class Area:
     imagery: str | None = None
     population_url: str = ""
     reference: dict | None = field(default=None, hash=False)
+    scenario: dict | None = field(default=None, hash=False)  # senaryo parametreleri (ör. tutuşma noktası, rüzgâr)
 
     @property
     def headline(self) -> bool:
@@ -77,7 +78,7 @@ def _load(path: str, mtime: float) -> tuple[dict, dict[str, Area]]:
                            boundary=v["boundary"], crs_setting=v.get("crs", d.get("crs", "auto")),
                            ems_aoi=v.get("ems_aoi"), imagery=v.get("imagery"),
                            population_url=v.get("population_url", d.get("population_url", "")),
-                           reference=v.get("reference"))
+                           reference=v.get("reference"), scenario=v.get("scenario"))
     return events, areas
 
 

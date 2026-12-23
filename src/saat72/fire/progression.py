@@ -12,7 +12,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-FOOTPRINT_M = {"VIIRS": 190.0, "MODIS": 500.0}
+FOOTPRINT_M = {"VIIRS": 190.0, "MODIS": 500.0, "SCENARIO": 100.0}
 
 
 def load_hotspots(paths: list[Path], poly_4326, start: pd.Timestamp, end: pd.Timestamp,
@@ -31,6 +31,15 @@ def load_hotspots(paths: list[Path], poly_4326, start: pd.Timestamp, end: pd.Tim
     d = pd.concat(frames, ignore_index=True)
     g = gpd.GeoDataFrame(d, geometry=gpd.points_from_xy(d.longitude, d.latitude), crs=4326)
     return g[g.within(poly_4326)].reset_index(drop=True)
+
+
+def scenario_hotspots(path: Path, start: pd.Timestamp, end: pd.Timestamp) -> gpd.GeoDataFrame:
+    """Senaryo yangınının gözlemleri (scripts/fire_scenario.py): FIRMS tablosuyla aynı sütunlar (t, sensor)."""
+    d = pd.read_csv(path)
+    d["t"] = pd.to_datetime(d["t"], utc=True)
+    d["sensor"] = "SCENARIO"
+    d = d[(d.t >= start) & (d.t <= end)]
+    return gpd.GeoDataFrame(d, geometry=gpd.points_from_xy(d.longitude, d.latitude), crs=4326).reset_index(drop=True)
 
 
 def arrival_hours(grid: gpd.GeoDataFrame, hot: gpd.GeoDataFrame, t0: pd.Timestamp) -> pd.DataFrame:

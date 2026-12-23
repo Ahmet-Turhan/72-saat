@@ -34,7 +34,7 @@ from fire_progression import FIRMS
 from footprint_coverage import MS_INDEX, ms_buildings
 
 from saat72.fire.priority import auc, snapshot, threat
-from saat72.fire.progression import load_hotspots
+from saat72.fire.progression import load_hotspots, scenario_hotspots
 from saat72.grid import make_grid
 from saat72.priority.scoring import access_score
 from saat72.regions import areas
@@ -96,7 +96,9 @@ def main() -> None:
         # Sıcak noktalar (projeksiyonlu), t0'dan itibaren saat
         t0 = pd.Timestamp(area.event.origin_utc)
         t_end = pd.Timestamp(area.event.end_utc)
-        hot = load_hotspots(FIRMS, area.polygon(4326), t0 - pd.Timedelta(hours=12), t_end).to_crs(crs)
+        scenario = area.role == "scenario"  # senaryo: gözlemler sentetik yayılmadan, doğrulama yapılmaz
+        hot = (scenario_hotspots(OUT / f"{name}_hotspots.csv", t0, t_end) if scenario
+               else load_hotspots(FIRMS, area.polygon(4326), t0 - pd.Timedelta(hours=12), t_end)).to_crs(crs)
         hot_xy = np.c_[hot.geometry.x, hot.geometry.y]
         hot_h = ((hot["t"] - t0).dt.total_seconds() / 3600).to_numpy()
 
@@ -112,7 +114,7 @@ def main() -> None:
             # doğrulama: t'de yanmamış hücreler; etiket = (t, t+hz] içinde yangının ulaşması
             alive = ~s.burnt.to_numpy()
             label = np.isfinite(first) & (first > t) & (first <= t + hz)
-            if label[alive].sum() < 5 or not (hot_h <= t).any():
+            if scenario or label[alive].sum() < 5 or not (hot_h <= t).any():
                 continue
             d_all, _ = threat(cells[["x", "y"]].to_numpy(), hot_xy[hot_h <= t], 1.0)
             val.append({

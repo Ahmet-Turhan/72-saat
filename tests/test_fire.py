@@ -99,3 +99,21 @@ def test_burnmodel_sliding_window():
     p = predict(Const(), x, size=64, stride=48, device="cpu")
     assert p.shape == (100, 150)
     assert np.allclose(p, 0.5)
+
+
+def test_spread_ellipse_and_fuel():
+    # eliptik varış süresi: rüzgâr yönünde baş hızı, tersinde (1−e)/(1+e), yanlarda (1−e) oranında
+    from saat72.fire.spread import arrival_time, eccentricity
+
+    f = np.ones((121, 121), np.float32)
+    t = arrival_time(f, 50.0, [(60, 60)], r_head=1000.0, lb=2.0, wind_to_deg=90.0)   # doğuya esen rüzgâr
+    e = eccentricity(2.0)
+    assert np.isclose(t[60, 100], 2.0, rtol=1e-6)                       # 2 km doğu, 1 km/sa
+    assert np.isclose(t[60, 20], 2.0 * (1 + e) / (1 - e), rtol=1e-6)   # batı (rüzgâra karşı)
+    assert np.isclose(t[20, 60], 2.0 / (1 - e), rtol=1e-6)             # kuzey (yan)
+    # yanmaz şerit yangını durdurur; yarı yakıt hızı yarıya indirir
+    f[:, 80] = 0
+    t2 = arrival_time(f, 50.0, [(60, 60)], 1000.0, 1.0, 0.0)
+    assert np.isinf(t2[60, 100]) and np.isinf(t2[0, 120])
+    g = np.full((41, 41), 0.5, np.float32)
+    assert np.isclose(arrival_time(g, 50.0, [(20, 20)], 1000.0, 1.0, 0.0)[20, 40], 2.0, rtol=1e-6)

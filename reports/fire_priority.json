@@ -1272,5 +1272,17 @@
     "pop_recall_threat_only": 0.0
    }
   ]
+ },
+ "Oludeniz": {
+  "cells": 4038,
+  "buildings": 24742,
+  "population": 42269,
+  "hotspots": 2984,
+  "snapshots": 13,
+  "validated_snapshots": 0,
+  "horizon_h": 24,
+  "top_k": 20,
+  "mean": {},
+  "per_snapshot": []
  }
 }

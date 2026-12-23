@@ -55,6 +55,15 @@ Aynı ızgara, önceliklendirme ve panel 2021'deki dört Muğla yangını için 
 
 Yöntem ve sayılar: [docs/decisions.md](docs/decisions.md) (D-022), `reports/fire_*.json`. Hava aracı parametreleri ve filo örnek değerlerdir.
 
+## Senaryo modu (Fethiye)
+
+Uydu görüntüsü ve referans verisi olmayan bir bölge için tatbikat senaryoları. Panelde "senaryo" olarak işaretlidir, doğrulama iddiası yoktur.
+
+- **Deprem, Fethiye** – 1957 Fethiye depremleri (M7,1, M7,3) bugünkü şehirde: USGS ShakeMap Atlas sarsıntısı × nüfus × bina × yol erişimi 72 saat boyunca, İHA'lar keşifte, ekip ataması ve simülasyon gerçek bölgelerdeki gibi. Bina stoku bilinmediği için kırılganlık eğrisiyle hasar tahmini yapılmaz.
+- **Orman yangını, Ölüdeniz** – Ölüdeniz üstünde güneybatı rüzgârlı sentetik bir yangın. Yanabilir arazide (ESA WorldCover) rüzgâr yönünde elips biçiminde yayılır; hızı (baş hızı 0,75 km/sa) ve şekli 2021 Muğla yangınlarının gözlenen yayılımından ayarlandı; aynı öncelik ve hava aracı görevlendirmesi bunun üzerinde çalışır. Eğim, nem, gece yavaşlaması ve söndürme yok: tatbikat için üst sınır.
+
+Yöntem ve ayar sayıları: [docs/decisions.md](docs/decisions.md) (D-023).
+
 ## Demoyu çalıştırma
 
 Docker yeterli. GPU, hesap veya API anahtarı gerekmez.
@@ -62,7 +71,7 @@ Docker yeterli. GPU, hesap veya API anahtarı gerekmez.
 ```bash
 git clone https://github.com/Ahmet-Turhan/72-saat.git
 cd 72-saat
-python scripts/demo_data.py get     # demo veri paketini (~5 MB) indirir, SHA-256 ile doğrular
+python scripts/demo_data.py get     # demo veri paketini (~7 MB) indirir, SHA-256 ile doğrular
 docker compose up --build
 ```
 
@@ -76,7 +85,7 @@ Geliştirme, veri kaynakları ve lisanslar için İngilizce README'ye ve [data/S
 
 - Kod: AGPL-3.0.
 - Eğitilmiş model ağırlıkları: CC BY-NC-SA 4.0. Yanık alanı modeli CEMS Wildfire (CC BY 4.0) ile eğitildi.
-- Demo veri paketi: Maxar Open Data (CC BY-NC 4.0) ve diğer açık kaynaklardan türetilmiştir; yalnızca ticari olmayan kullanım. Yangın katmanları EFFIS (JRC, CC BY 4.0), NASA FIRMS ve Copernicus Sentinel-2 2021 verilerini içerir.
+- Demo veri paketi: Maxar Open Data (CC BY-NC 4.0) ve diğer açık kaynaklardan türetilmiştir; yalnızca ticari olmayan kullanım. Yangın katmanları EFFIS (JRC, CC BY 4.0), NASA FIRMS ve Copernicus Sentinel-2 2021 verilerini içerir. Senaryo katmanları USGS ShakeMap Atlas (kamu malı) ve ESA WorldCover 2021 (© ESA WorldCover project, CC BY 4.0) kullanır.
 
 ## Sınırlamalar
 

@@ -14,6 +14,8 @@
 #   imagery    optional: key of the pre/post image selection (data/raw/maxar/<imagery>/), enables the damage layer
 #   reference  optional (wildfire): burnt-area reference perimeter, { source = "effis", year, search_bbox, id }
 #              search_bbox = [lon0, lat0, lon1, lat1] is the window requested from the EFFIS service
+#   scenario   optional (wildfire scenario): { ignition_lonlat = [lon, lat], wind_to_deg = direction the wind blows
+#              towards, clockwise from north }; the fire spreads by scripts/fire_scenario.py
 #
 # Wildfire events: origin_utc is the EFFIS fire start (FIREDATE), end_utc the last perimeter update (FINALDATE).
 
@@ -115,3 +117,43 @@ role = "headline"
 boundary = { source = "effis", year = 2021, id = 51935, buffer_m = 3000 }
 reference = { source = "effis", year = 2021, search_bbox = [27.2, 36.5, 29.5, 37.8], id = 51935 }
 
+
+# --- Fethiye scenario / drill mode (no post-event imagery, no validation claim) ---
+# The 25 April 1957 Fethiye earthquake sequence on today's buildings, population and roads. Shaking comes from the
+# USGS ShakeMap Atlas (model estimate from the ISC-GEM catalogue location and magnitude, not observed intensities).
+# origin_utc is the 1957 main shock time; only the elapsed time is used by the plans.
+
+[events.scenario_fethiye_1957]
+hazard = "earthquake"
+name = "Scenario: 1957 Fethiye earthquakes (M7.1, M7.3) on today's city"
+origin_utc = "1957-04-25T02:25:41Z"
+shaking = [
+  { id = "iscgem886445", magnitude = 7.1, file = "data/raw/shakemap/iscgem886445_raster.zip", layer = "mmi_mean.flt" },
+  { id = "iscgem886448", magnitude = 7.3, file = "data/raw/shakemap/iscgem886448_raster.zip", layer = "mmi_mean.flt" },
+]
+
+[areas.Fethiye]
+population_url = "https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/v1.5/cog_globallat_{lat}_lon_{lon}_general-v1.5.2.tif"
+event = "scenario_fethiye_1957"
+role = "scenario"
+# Fethiye centre, Çalış, Göcek, Kayaköy, Ölüdeniz, Hisarönü–Ovacık
+boundary = { source = "bbox", bbox = [28.92, 36.53, 29.20, 36.77] }
+
+# --- Wildfire scenario (synthetic fire, no validation claim) ---
+# A fire starting on the forested slopes between Kayaköy and Hisarönü, pushed by an afternoon south-west sea breeze
+# towards Hisarönü–Ovacık and Fethiye. The date is illustrative: only the time of day (daylight for aircraft) matters.
+# Spread rate and ellipse shape are calibrated on the four 2021 Muğla fires (scripts/fire_scenario.py).
+
+[events.scenario_oludeniz_fire]
+hazard = "wildfire"
+name = "Scenario: forest fire above Ölüdeniz, south-west wind"
+origin_utc = "2025-08-01T10:00:00Z"
+end_utc = "2025-08-04T10:00:00Z"
+
+[areas.Oludeniz]
+population_url = "https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/v1.5/cog_globallat_{lat}_lon_{lon}_general-v1.5.2.tif"
+event = "scenario_oludeniz_fire"
+role = "scenario"
+# Kayaköy, Ölüdeniz, Hisarönü–Ovacık, southern Fethiye
+boundary = { source = "bbox", bbox = [29.03, 36.50, 29.20, 36.645] }
+scenario = { ignition_lonlat = [29.105, 36.565], wind_to_deg = 45 }

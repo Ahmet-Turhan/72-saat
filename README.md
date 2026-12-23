@@ -63,6 +63,15 @@ The same grid, priority and panel run for four 2021 Muğla wildfires (Marmaris, 
 
 Method and numbers: [docs/decisions.md](docs/decisions.md) (D-022), `reports/fire_*.json`. Aircraft parameters and fleet are illustrative.
 
+## Scenario mode (Fethiye)
+
+Drill scenarios for an area without post-event imagery or reference data. They are labelled as scenarios in the panel and make no validation claim.
+
+- **Earthquake, Fethiye** – the 1957 Fethiye earthquakes (M7.1, M7.3) on today's city: USGS ShakeMap Atlas shaking × population × buildings × road access for the whole 72 h, drones on reconnaissance, team assignment and simulation as for the real areas. No damage is estimated from fragility curves: the building stock is not known.
+- **Wildfire, Ölüdeniz** – a synthetic fire above Ölüdeniz with a south-west wind. It spreads over burnable land (ESA WorldCover) as a wind-driven ellipse whose rate (0.75 km/h head rate) and shape were calibrated on the observed spread of the four 2021 Muğla fires; the same priority and aircraft tasking then run on it. No slope, moisture, night slowdown or suppression: an upper bound for drill use.
+
+Method and calibration numbers: [docs/decisions.md](docs/decisions.md) (D-023).
+
 ## Run the demo
 
 Requires Docker. No GPU, no account, no API key.
@@ -70,7 +79,7 @@ Requires Docker. No GPU, no account, no API key.
 ```bash
 git clone https://github.com/Ahmet-Turhan/72-saat.git
 cd 72-saat
-python scripts/demo_data.py get     # downloads the demo data package (~5 MB) and checks its SHA-256
+python scripts/demo_data.py get     # downloads the demo data package (~7 MB) and checks its SHA-256
 docker compose up --build
 ```
 
@@ -93,7 +102,7 @@ Rebuilding the full pipeline needs the raw data (tens of GB) and the scripts in 
 
 - Code: AGPL-3.0.
 - Trained model weights: CC BY-NC-SA 4.0 (trained on xBD, CC BY-NC-SA 4.0). The burned-area model is trained on CEMS Wildfire (CC BY 4.0).
-- Demo data package: derived from Maxar Open Data (CC BY-NC 4.0), Microsoft Building Footprints (ODbL), Copernicus EMS (© European Union), USGS ShakeMap (public domain), Meta HRSL (CC BY 4.0) and OpenStreetMap (ODbL); non-commercial use only. Wildfire layers add EFFIS burnt areas (JRC, CC BY 4.0), NASA FIRMS active fire data (NASA open data, acknowledgement requested) and Copernicus Sentinel-2 data 2021 (free, full and open).
+- Demo data package: derived from Maxar Open Data (CC BY-NC 4.0), Microsoft Building Footprints (ODbL), Copernicus EMS (© European Union), USGS ShakeMap (public domain), Meta HRSL (CC BY 4.0) and OpenStreetMap (ODbL); non-commercial use only. Wildfire layers add EFFIS burnt areas (JRC, CC BY 4.0), NASA FIRMS active fire data (NASA open data, acknowledgement requested) and Copernicus Sentinel-2 data 2021 (free, full and open). Scenario layers add the USGS ShakeMap Atlas (public domain) and ESA WorldCover 2021 (© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0).
 
 ## Limitations
 

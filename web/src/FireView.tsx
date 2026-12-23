@@ -43,16 +43,17 @@ export default function FireWork({ data, lang, time, setTime }: Props) {
               <button key={k} type="button" className="seg__btn" aria-pressed={method === k} onClick={() => setMethod(k)}>{tr(lang, k === "priority" ? "airPriority" : "airThreat")}</button>
             ))}
           </div>
-          <FireLegend layer={layer} lang={lang} />
+          <FireLegend layer={layer} lang={lang} scenario={!!data.meta.scenario} />
         </div>
       </div>
       <aside className="side">
+        {data.meta.scenario && <FireScenarioPanel data={data} lang={lang} />}
         <FireStatus data={data} time={time} snap={s} day={day} lang={lang} />
         {selected != null && <FireCellDetail data={data} c={data.cells[selected]} snap={s} time={time} lang={lang} onClose={() => setSelected(null)} />}
         <FirePriorityList data={data} snap={s} time={time} lang={lang} selected={selected} onSelect={setSelected} />
         <AircraftTable data={data} sorties={sorties} day={day} lang={lang} onSelect={setSelected} />
-        <FireValidationPanel data={data} lang={lang} />
-        <p className="muted small attribution">{tr(lang, "fireAttribution")}</p>
+        {data.meta.validation && <FireValidationPanel data={data} lang={lang} />}
+        <p className="muted small attribution">{tr(lang, data.meta.scenario ? "fireScenarioAttribution" : "fireAttribution")}</p>
       </aside>
       <Timeline meta={meta} time={time} setTime={setTime} playing={playing} setPlaying={setPlaying} lang={lang}
         marks={marks} phase={tr(lang, day ? "firePhaseDay" : "firePhaseNight")} phaseOn={day} />
@@ -278,8 +279,31 @@ function dist(a: LngLat, b: LngLat): number {
   return Math.hypot((a[0] - b[0]) * k, a[1] - b[1]) * 111.32;
 }
 
+// senaryo: doğrulama yerine varsayımlar (tutuşma, rüzgâr, Muğla 2021'den ayarlanan yayılma hızı)
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+
+function FireScenarioPanel({ data, lang }: { data: FireData; lang: Lang }) {
+  const s = data.meta.scenario;
+  if (!s) return null;
+  const dir = COMPASS[Math.round((((s.wind_to_deg % 360) + 360) % 360) / 45) % 8];
+  return (
+    <section className="panel scenario" aria-labelledby="fsc-h">
+      <h2 id="fsc-h" className="panel__title">{tr(lang, "scenarioTitle")}</h2>
+      <p className="small">{tr(lang, "fireScenarioNote")}</p>
+      <table className="table table--compact">
+        <tbody>
+          <tr><td>{tr(lang, "scWind")}</td><td className="num measured">{tr(lang, `dir${dir}` as Key)}</td></tr>
+          <tr><td>{tr(lang, "scRate")}</td><td className="num measured">{s.r_head_m_per_h != null ? `${fmt(lang, s.r_head_m_per_h / 1000, 2)} km/${tr(lang, "hShort")}` : "–"}</td></tr>
+          <tr><td>{tr(lang, "scLb")}</td><td className="num measured">{fmt(lang, s.lb ?? null, 1)}</td></tr>
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function FireValidationPanel({ data, lang }: { data: FireData; lang: Lang }) {
   const v = data.meta.validation;
+  if (!v) return null;
   const pct = (x: number | null | undefined) => (x == null ? "–" : `${Math.round(100 * x)}%`);
   return (
     <section className="panel" aria-labelledby="fv-h">
@@ -300,15 +324,15 @@ function FireValidationPanel({ data, lang }: { data: FireData; lang: Lang }) {
   );
 }
 
-function FireLegend({ layer, lang }: { layer: FireLayer; lang: Lang }) {
+function FireLegend({ layer, lang, scenario }: { layer: FireLayer; lang: Lang; scenario: boolean }) {
   return (
     <div className="legend" aria-label="legend">
       <div className="legend__row"><span>{tr(lang, layer === "priority" ? "lPriority" : "lThreat")}</span><span className="muted small">{tr(lang, "low")}</span><span className="legend__ramp" /><span className="muted small">{tr(lang, "high")}</span></div>
       <div className="legend__row legend__row--wrap">
         <span className="legend__item"><span className="swatch swatch--burnt" />{tr(lang, "burnt")}</span>
-        <span className="legend__item"><span className="swatch swatch--fire" />{tr(lang, "hotspots")}</span>
+        <span className="legend__item"><span className="swatch swatch--fire" />{tr(lang, scenario ? "scFront" : "hotspots")}</span>
         <span className="legend__item"><span className="swatch swatch--water" />{tr(lang, "waterPts")}</span>
-        <span className="legend__item"><span className="swatch swatch--perimeter" />{tr(lang, "effisLine")}</span>
+        {!scenario && <span className="legend__item"><span className="swatch swatch--perimeter" />{tr(lang, "effisLine")}</span>}
       </div>
     </div>
   );

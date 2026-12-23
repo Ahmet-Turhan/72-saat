@@ -62,8 +62,13 @@ def export_area(name: str, area, res_cfg: dict, summ: dict, timing: dict, runs: 
     (d / "cells.json").write_text(json.dumps({"origin": origin.tolist(), "cells": rows}, separators=(",", ":")),
                                   encoding="utf-8")
 
-    # binalar: sadeleştirilmiş ayak izi + sınıf olasılıkları
-    b = gpd.read_file(ROOT / f"data/processed/damage/{name}_microsoft.geojson")
+    # binalar: sadeleştirilmiş ayak izi + sınıf olasılıkları (senaryoda yalnız ayak izi, tahmin yok)
+    if area.imagery:
+        b = gpd.read_file(ROOT / f"data/processed/damage/{name}_microsoft.geojson")
+    else:
+        b = gpd.read_file(ROOT / f"data/processed/priority/{name}_buildings.geojson")
+        b = b.assign(p_no=np.nan, p_minor=np.nan, p_major=np.nan, p_destroyed=np.nan, valid_pre=0.0, valid_post=0.0,
+                     p_damaged=np.nan, confidence=np.nan, damaged=False, shift_reliable=True)
     b["geometry"] = b.to_crs(area.crs).geometry.simplify(0.4).to_crs(4326)
     pcls = b[["p_no", "p_minor", "p_major", "p_destroyed"]].to_numpy()
     imaged = ((b.valid_pre >= 0.9) & (b.valid_post >= 0.9)).to_numpy()
@@ -140,9 +145,11 @@ def export_fire_area(name: str, area, fcfg: dict, reports: dict) -> dict:
     sys.path.insert(0, str(ROOT / "scripts"))
     from fire_progression import FIRMS
 
-    from saat72.fire.progression import load_hotspots
+    from saat72.fire.progression import load_hotspots, scenario_hotspots
     t0 = pd.Timestamp(area.event.origin_utc)
-    hot = load_hotspots(FIRMS, poly, t0 - pd.Timedelta(hours=12), pd.Timestamp(area.event.end_utc))
+    scenario = area.role == "scenario"
+    hot = (scenario_hotspots(FIRE / f"{name}_hotspots.csv", t0, pd.Timestamp(area.event.end_utc)) if scenario
+           else load_hotspots(FIRMS, poly, t0 - pd.Timedelta(hours=12), pd.Timestamp(area.event.end_utc)))
     hot_h = ((hot.t - t0).dt.total_seconds() / 3600).round(2)
     water = gpd.read_file(FIRE / f"{name}_water.geojson")
     plans = pd.read_csv(FIRE / f"{name}_aircraft.csv")
@@ -151,8 +158,11 @@ def export_fire_area(name: str, area, fcfg: dict, reports: dict) -> dict:
         air[m] = [[float(r.t), r.aircraft, r.type, int(idx[r.cell_id]), int(r.lph), int(r.water_idx)]
                   for r in g.itertuples()]
     r = area.reference
-    eff = gpd.read_file(ROOT / f"data/raw/effis/effis_ba_{r['year']}.geojson")
-    eff = eff[eff["id"].astype(int) == int(r["id"])].explode(index_parts=False)
+    if r:
+        eff = gpd.read_file(ROOT / f"data/raw/effis/effis_ba_{r['year']}.geojson")
+        eff = eff[eff["id"].astype(int) == int(r["id"])].explode(index_parts=False)
+    else:  # senaryo: referans sınır yok
+        eff = gpd.GeoDataFrame(geometry=[], crs=4326)
     out = {"origin": origin.tolist(), "step_h": fcfg["timeline"]["step_h"], "times": times, "cells": rows,
            "priority": pri, "threat": thr, "uncertainty": unc,
            "hotspots": enc(np.c_[hot.geometry.x, hot.geometry.y], origin), "hotspot_h": hot_h.tolist(),
@@ -168,11 +178,13 @@ def export_fire_area(name: str, area, fcfg: dict, reports: dict) -> dict:
         "bbox": [q(x0, 5), q(y0, 5), q(x1, 5), q(y1, 5)], "horizon_h": float(times[-1] + fcfg["timeline"]["step_h"]),
         "cells": len(rows), "population": pr.get("population"), "buildings_total": pr.get("buildings"),
         "aircraft": dict(fcfg["aerial_fleet"]),
+        "scenario": ({"ignition_lonlat": area.scenario["ignition_lonlat"], "wind_to_deg": area.scenario["wind_to_deg"]}
+                     | reports.get("scenario", {}).get(name, {}).get("params", {})) if scenario else None,
         "validation": {"auc_threat": pr.get("mean", {}).get("auc_threat_front"),
                        "auc_baseline": pr.get("mean", {}).get("auc_dist_all_detections"),
                        "useful_share": ac.get("useful_share_mean"), "exposure_share": ac.get("exposure_share_mean"),
                        "dnbr_f1": (bl.get("out_of_region") or {}).get("f1"),
-                       "reference_ha": bl.get("reference_ha")},
+                       "reference_ha": bl.get("reference_ha")} if not scenario else None,
     }
 
 
@@ -191,7 +203,9 @@ def main() -> None:
     fcfg = tomllib.loads((ROOT / "configs/fire.toml").read_text(encoding="utf-8"))
     rep = {k: (json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}) for k, f in
            {"priority": ROOT / "reports/fire_priority.json", "aircraft": ROOT / "reports/fire_aircraft.json",
-            "baseline": ROOT / "reports/fire_baseline.json"}.items()}
+            "baseline": ROOT / "reports/fire_baseline.json",
+            "scenario_all": ROOT / "reports/fire_scenario.json"}.items()}
+    rep["scenario"] = rep.pop("scenario_all").get("scenarios", {})
     rep["baseline"] = rep["baseline"].get("areas", {})
     for name, area in areas("wildfire").items():
         if not (FIRE / f"{name}_aircraft.csv").exists():
