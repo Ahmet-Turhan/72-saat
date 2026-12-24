@@ -220,3 +220,16 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Fire boundary:** drawn by hand, 3–200 points, refused if it crosses itself. Distances are then measured from the boundary, and rings and wind sector start from its outer hull. The area is a rough figure from the drawing.
 - **Closed roads:** a click near a road stores a point on it and its name from the base map, if known. Only the point is marked. No route is calculated and no other road is claimed to be open. When the online base map is not loaded the screen says so instead of claiming that there is no road.
 - **Labels in separate map sources:** a slow font download no longer delays the wind sector, closed roads and facility markers.
+
+## D-032 Pilot: offline base map
+- **Why:** roads, water, terrain shading and fonts came from public servers. A disaster is when the connection is most likely to fail, and a missing road layer looked like "no road here".
+- **What:** `scripts/build_basemap.py` writes one SQLite file, `data/panel/altlik.db`, with vector tiles (zoom 6–13: roads, rivers, water, bay names) and elevation tiles (zoom 6–12). The API serves them under `/api/map`. Fonts and land cover are static files of the site. Only the satellite picture and the wind forecast still need a connection.
+- **Own tiles instead of downloaded ones:** the public tile service limits offline downloads to 3,000 tiles each, started by a user. Zoom 14 alone would be about 10,000 tiles. The country extract of OpenStreetMap was already on disk and GDAL, already a dependency, writes vector tiles. GDAL writes one layer per file here; the tiles are protocol buffers, so layers are joined by appending bytes.
+- **SQLite instead of PMTiles:** the server already uses SQLite from the standard library, so neither the browser nor the server needs a new package. A folder with thousands of small files would be slower to copy.
+- **Sea:** built from the coastline (land lies left of the line in OpenStreetMap); closed coastlines are islands. Islands missing from the country extract (Kos, Symi, Rhodes) are added from ESA WorldCover.
+- **Elevation in 0.5 m steps:** it is used for shading only, and the files shrink to about a third.
+- **Distribution:** the file is part of the demo data package. Without it the screen reports that the road map is not loaded.
+
+## D-033 Pilot: no summer population figure
+- **Looked for:** open data on the summer population of districts or settlements. None was found. Published accommodation statistics are per province, and second homes are not covered. A mayor's statement from 2020 (about 1 million residents, about 4 million people in summer, whole province) is not a measurement and says nothing about a single settlement.
+- **Decision:** the screen and the printout keep the resident estimate, say that the summer number can be several times higher and tell the user to ask the village head. A range per settlement would look like knowledge we do not have. It can be added if the municipality shares monthly water use or a similar series.

@@ -105,7 +105,7 @@ export function proposeTasks(i: Incident, near: Near[]): Task[] {
     why: `Yangına en yakın yerleşim ${a.name} (${distText(a)}). Muhtarlığa verilmiş tanker varsa sevkinden muhtar sorumlu.`,
     alt: b ? `${b.name} muhtarını ara, tankerini desteğe hazırlat` : "En yakın itfaiye grubundan su desteği iste" }, {
     id: "tahliye", who: "Ulaşım", title: `Kaymakamlığa bilgi ver, ${a.name} için otobüs hazır beklet`,
-    why: `${a.name} çevresinde yerleşik nüfus: ${people(a.pop)}. Yazın daha fazla olabilir. Tahliye kararı kaymakamlığındır.`,
+    why: `${a.name} çevresinde yerleşik nüfus: ${people(a.pop)}. Yazın birkaç katı olabilir, muhtara sorun. Tahliye kararı kaymakamlığındır.`,
     alt: "Yalnız yaşlı, engelli ve araçsız kişiler için küçük araç hazırla" });
   t.push({
     id: "toplanma", who: "Zabıta", title: "Toplanma yerini belirle ve aç",
@@ -129,7 +129,7 @@ export const missing = (i: MapInfo): string[] => [
   `İtfaiye istasyonu: ${i.facilities.fire_station.length} kayıt, Fethiye'de hiç yok. Belediyeden istenecek.`,
   "Toplanma yerleri: güvenilir liste yok.",
   `Mahalle sınırı: ${i.boundaries.length} mahallede var, diğerleri yalnız adıyla görünür.`,
-  "Yaz nüfusu: henüz yok, gösterilen sayılar yerleşik nüfus tahmini.",
+  "Yaz nüfusu: mahalle düzeyinde açık veri yok. Gösterilen sayılar yerleşik nüfus tahminidir; yazın birkaç katı olabilir, muhtara sorun.",
   "Rüzgâr ölçümü: yok. Gösterilen rüzgâr hava tahmini ya da elle girilen değerdir.",
   "Kapalı yollar: yalnız elle işaretlenenler görünür.",
 ];

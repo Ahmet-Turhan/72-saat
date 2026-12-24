@@ -21,7 +21,6 @@ import pandas as pd
 import pyogrio
 import rasterio
 from PIL import Image
-from rasterio.features import geometry_mask
 from rasterio.transform import from_bounds
 from rasterio.warp import Resampling, reproject
 from rasterio.windows import from_bounds as window_from_bounds
@@ -38,7 +37,7 @@ WC = "/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/ma
 HRSL = "/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/v1.5/cog_globallat_30_lon_20_general-v1.5.2.tif"
 # WorldCover sınıfı → karodaki sınıf numarası (web/src/pilot/style.ts LAND sırası)
 CLASSES = {10: 1, 20: 2, 30: 3, 40: 4, 50: 5, 60: 6, 80: 7, 90: 3, 95: 1}
-ZOOMS = range(8, 13)               # z12 ≈ 30 m; daha yakında karo büyütülür
+ZOOMS = range(6, 13)               # z12 ≈ 30 m; daha yakında karo büyütülür
 BUFFER_M = 5000                    # il sınırının hemen dışındaki yerleşimler de gösterilir
 PLACES = ["city", "town", "village", "suburb", "quarter", "neighbourhood", "hamlet"]
 WHERE = "boundary = 'administrative' OR natural = 'water' OR landuse = 'reservoir' OR amenity IS NOT NULL"
@@ -145,13 +144,12 @@ def build_info() -> None:
 
 
 def _tile(job: tuple) -> int:
-    z, x, y, src, tr, outline = job
+    z, x, y, src, tr = job
     n, half = 2 ** z, 20037508.342789244
     s = 2 * half / n
     b = (-half + x * s, half - (y + 1) * s, -half + (x + 1) * s, half - y * s)
     out, t = np.zeros((256, 256), np.uint8), from_bounds(*b, 256, 256)
     reproject(np.load(src, mmap_mode="r"), out, src_transform=tr, src_crs=4326, dst_transform=t, dst_crs=3857, resampling=Resampling.mode)
-    out[geometry_mask([outline], (256, 256), t)] = 0            # il dışı boş: altlık harita görünür
     if not out.any():
         return 0
     f = OUT / f"arazi/{z}/{x}/{y}.png"
@@ -175,12 +173,10 @@ def build_tiles() -> None:
         lc, tr = lut[src.read(1, window=win)], src.window_transform(win)
     src = CACHE / "landcover_20m.npy"
     np.save(src, lc)
-    m = _layer("multipolygons")
-    prov = m[(m.admin_level == "4") & (m.name == "Muğla")].to_crs(3857).geometry.iloc[0].simplify(30)
     jobs = []
     for z in ZOOMS:
         (x0, y0), (x1, y1) = _tile_xy(z, BBOX[0], BBOX[3]), _tile_xy(z, BBOX[2], BBOX[1])
-        jobs += [(z, x, y, src, tr, prov) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+        jobs += [(z, x, y, src, tr) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
     with ProcessPoolExecutor(8) as ex:
         sizes = [s for s in ex.map(_tile, jobs, chunksize=8) if s]
     print("karo", len(sizes), "toplam", round(sum(sizes) / 1e6, 1), "MB")

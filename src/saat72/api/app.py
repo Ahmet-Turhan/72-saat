@@ -16,7 +16,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from saat72.api import incidents, report, report_fire, weather
+from saat72.api import basemap, incidents, report, report_fire, weather
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = Path(os.environ.get("SAAT72_PANEL_DATA", ROOT / "data/panel"))
@@ -25,6 +25,7 @@ LAYERS = {"cells", "buildings", "timeline", "simulation", "fire"}
 
 app = FastAPI(title="72 saat – decision support API", version="0.1.0")
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.include_router(basemap.router)
 app.include_router(incidents.router)
 app.include_router(weather.router)
 

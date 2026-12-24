@@ -31,7 +31,9 @@ Fethiye (marked as scenarios; not real events). Contents are derived from:
 - Copernicus EMS EMSR648 (c) European Union, Copernicus Emergency Management Service
 - USGS ShakeMap (public domain) - shaking intensity
 - Meta High Resolution Settlement Layer (CC BY 4.0) - population
-- OpenStreetMap contributors (ODbL) - roads, water sources
+- OpenStreetMap contributors (ODbL) - roads, water sources, offline base map of Mugla (altlik.db)
+- Mapzen/AWS Terrain Tiles - terrain heights in altlik.db; sources and credits:
+  https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 - EFFIS burnt areas, European Commission JRC (CC BY 4.0) - wildfire perimeters
 - NASA FIRMS (LANCE / ESDIS), VIIRS and MODIS active fire data - fire progression
 - Contains modified Copernicus Sentinel data 2021 - burned area
@@ -46,7 +48,7 @@ output, not records of a real operation.
 
 
 def pack() -> None:
-    files = sorted(p for p in PANEL.rglob("*.json"))
+    files = sorted([*PANEL.rglob("*.json"), *PANEL.glob("altlik.db")])
     if not files:
         sys.exit("data/panel boş: önce scripts/export_panel.py çalıştır")
     out = ROOT / "dist" / NAME

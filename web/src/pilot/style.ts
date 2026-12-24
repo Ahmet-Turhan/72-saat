@@ -42,6 +42,7 @@ type Fire = NonNullable<MapState["fire"]>;
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: "FeatureCollection", features });
 const poly = (rings: LonLat[][], properties: object = {}): GeoJSON.Feature => ({ type: "Feature", properties, geometry: { type: "MultiPolygon", coordinates: rings.map((r) => [r]) } });
 const pt = (x: number, y: number, properties: object): GeoJSON.Feature => ({ type: "Feature", properties, geometry: { type: "Point", coordinates: [x, y] } });
+const DATA_BOX: [number, number, number, number] = [27.15, 36.25, 29.85, 37.65];  // üretilen haritanın kapsamı (scripts/build_pilot_map.py)
 export const RINGS_KM = [1, 3, 5];
 /** Hesap değil, geometri: mesafe halkaları ve rüzgârın yönü belliyse ittiği yön (±45°). */
 function windShapes({ shape, wind }: Fire): GeoJSON.FeatureCollection {
@@ -68,23 +69,19 @@ export function buildStyle(s: MapState): StyleSpecification {
   const layers: LayerSpecification[] = [{ id: "bg", type: "background", paint: { "background-color": c.bg } }];
   const add = (...l: LayerSpecification[]) => layers.push(...l);
   if (s.sat) add({ id: "sat", type: "raster", source: "sat" });
-  else {
-    add({ id: "omt-wood", type: "fill", source: "omt", "source-layer": "landcover", filter: ["==", ["get", "class"], "wood"], paint: { "fill-color": c.land[0] } },
-      { id: "omt-farm", type: "fill", source: "omt", "source-layer": "landcover", filter: ["==", ["get", "class"], "farmland"], paint: { "fill-color": c.land[3] } });
-    if (s.showLand) add({ id: "land", type: "raster", source: "land", paint: { "raster-opacity": 1, "raster-fade-duration": 0 } });
-  }
+  else if (s.showLand) add({ id: "land", type: "raster", source: "land", paint: { "raster-opacity": 1, "raster-fade-duration": 0 } });
   if (s.shade) add({ id: "shade", type: "hillshade", source: "dem", paint: { "hillshade-exaggeration": s.sat ? 0.25 : 0.45, "hillshade-shadow-color": c.shadow, "hillshade-highlight-color": c.light, "hillshade-accent-color": c.shadow } });
   // uyduda saydam durur: işaretlenen yerin su olup olmadığı bu katmandan sorulur
-  add({ id: "water", type: "fill", source: "omt", "source-layer": "water", paint: { "fill-color": c.water, "fill-opacity": light ? 1 : 0 } });
-  if (light) add({ id: "river", type: "line", source: "omt", "source-layer": "waterway", minzoom: 10, paint: { "line-color": c.water, "line-width": 1.2 } });
-  const road = (cls: string[]) => ["all", ["in", ["get", "class"], ["literal", cls]], ["!=", ["get", "brunnel"], "tunnel"]] as never;
+  add({ id: "water", type: "fill", source: "base", "source-layer": "water", paint: { "fill-color": c.water, "fill-opacity": light ? 1 : 0 } });
+  if (light) for (const [k, minzoom] of [["river", 9], ["stream", 12]] as const) add({ id: k, type: "line", source: "base", "source-layer": k, minzoom, paint: { "line-color": c.water, "line-width": k === "river" ? 1.6 : 1 } });
   const w = (a: number, b: number) => ["interpolate", ["linear"], ["zoom"], 9, a, 15, b] as never;
+  const road = (id: string, k: string, minzoom: number, color: string, width: never, extra: object = {}): LayerSpecification =>
+    ({ id, type: "line", source: "base", "source-layer": k, minzoom, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": width, ...extra } });
   add(
-    { id: "track", type: "line", source: "omt", "source-layer": "transportation", minzoom: 11.5, filter: road(["track"]), paint: { "line-color": s.sat ? "#f2d9b5" : c.track, "line-width": w(0.6, 1.6), "line-dasharray": [3, 2] } },
-    { id: "minor-c", type: "line", source: "omt", "source-layer": "transportation", minzoom: 12, filter: road(["minor", "service", "tertiary"]), paint: { "line-color": c.casing, "line-width": w(1, 4.6) } },
-    { id: "minor", type: "line", source: "omt", "source-layer": "transportation", minzoom: 10.5, filter: road(["minor", "service", "tertiary"]), paint: { "line-color": c.road, "line-width": w(0.6, 3.2) } },
-    { id: "main-c", type: "line", source: "omt", "source-layer": "transportation", filter: road(["motorway", "trunk", "primary", "secondary"]), layout: { "line-cap": "round" }, paint: { "line-color": c.casing, "line-width": w(2.4, 9) } },
-    { id: "main", type: "line", source: "omt", "source-layer": "transportation", filter: road(["motorway", "trunk", "primary", "secondary"]), layout: { "line-cap": "round" }, paint: { "line-color": c.main, "line-width": w(1.4, 6.5) } },
+    road("track", "track", 11.5, s.sat ? "#f2d9b5" : c.track, w(0.6, 1.6), { "line-dasharray": [3, 2] }),
+    road("street-c", "street", 12.5, c.casing, w(1, 4)), road("minor-c", "minor", 11.5, c.casing, w(1.2, 5)),
+    road("street", "street", 11.5, c.road, w(0.5, 2.8)), road("minor", "minor", 9.5, c.road, w(0.7, 3.6)),
+    road("main-c", "main", 0, c.casing, w(2.4, 9)), road("main", "main", 0, c.main, w(1.4, 6.5)),
     { id: "district", type: "line", source: "districts", paint: { "line-color": s.sat ? "#ffffff" : c.bound, "line-width": 1.6, "line-dasharray": [4, 2] } },
     { id: "province", type: "line", source: "province", paint: { "line-color": s.sat ? "#ffffff" : c.ink, "line-width": 2.4 } },
     { id: "hood", type: "line", source: "hoods", minzoom: 11, paint: { "line-color": s.sat ? "#ffffff" : c.bound, "line-width": 1, "line-opacity": 0.6, "line-dasharray": [2, 2] } },
@@ -103,10 +100,10 @@ export function buildStyle(s: MapState): StyleSpecification {
     paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 1.8 },
   });
   add(
-    { id: "sea", type: "symbol", source: "omt", "source-layer": "water_name", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Italic"], "text-size": 12 }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 1.2 } },
-    { id: "town-far", type: "symbol", source: "omt", "source-layer": "place", filter: ["in", ["get", "class"], ["literal", ["city", "town"]]] as never, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 16 }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2 } },
+    { id: "sea", type: "symbol", source: "base", "source-layer": "bay", minzoom: 10, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Italic"], "text-size": 12 }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 1.2 } },
+    label("town-far", ["city", "town"], 0, 16, true),
     label("l-suburb", ["suburb", "hamlet"], 12.6, 12, false), label("l-hood", ["neighbourhood"], 11.8, 13, false), label("l-village", ["village"], 10, 14, true));
-  add({ id: "road-name", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 11, filter: ["has", "ref"], layout: { "symbol-placement": "line", "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 11, "symbol-spacing": 350 }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2 } });
+  add({ id: "road-name", type: "symbol", source: "base", "source-layer": "main", minzoom: 10, filter: ["has", "ref"], layout: { "symbol-placement": "line", "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 11, "symbol-spacing": 350 }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2 } });
   if (s.fire?.drawn) add({ id: "area", type: "fill", source: "area", paint: { "fill-color": c.fire[1], "fill-opacity": 0.35 } }, { id: "area-line", type: "line", source: "area", paint: { "line-color": c.fire[1], "line-width": 3 } });
   if (s.draft.length) add({ id: "draft-line", type: "line", source: "draft", paint: { "line-color": c.fire[1], "line-width": 3, "line-dasharray": [2, 1.5] } },
     { id: "draft-pt", type: "circle", source: "draft", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 6, "circle-color": "#ffffff", "circle-stroke-color": c.fire[1], "circle-stroke-width": 3 } });
@@ -118,15 +115,15 @@ export function buildStyle(s: MapState): StyleSpecification {
     { id: "ign", type: "circle", source: "ign", paint: { "circle-radius": 7, "circle-color": c.fire[1], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
 
   const sources: StyleSpecification["sources"] = {
-    omt: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
-    dem: { type: "raster-dem", tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"], encoding: "terrarium", tileSize: 256, maxzoom: 14, attribution: "Yükseklik: Mapzen/AWS Terrain Tiles" },
+    base: { type: "vector", tiles: [`${location.origin}/api/map/vector/{z}/{x}/{y}`], minzoom: 6, maxzoom: 13, bounds: DATA_BOX, attribution: "© OpenStreetMap katkıcıları (ODbL)" },
+    dem: { type: "raster-dem", tiles: [`${location.origin}/api/map/dem/{z}/{x}/{y}`], encoding: "terrarium", tileSize: 256, minzoom: 6, maxzoom: 12, bounds: DATA_BOX, attribution: "Yükseklik: Mapzen/AWS Terrain Tiles" },
     province: { type: "geojson", data: fc([poly(s.info.province)]) },
     districts: { type: "geojson", data: fc(s.info.districts.map((d) => poly(d.rings))) },
     places: { type: "geojson", data: fc(s.info.places.map(([name, kind, x, y]) => pt(x, y, { name, kind }))) },
     hoods: { type: "geojson", data: fc(s.info.boundaries.map((b) => poly(b.rings, { name: b.name }))), attribution: "Arazi örtüsü: © ESA WorldCover 2021 (Copernicus Sentinel)" },
   };
   if (s.sat) sources.sat = { type: "raster", tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"], tileSize: 256, maxzoom: 15, attribution: "Uydu: Sentinel-2 cloudless 2024, EOX (CC BY-NC-SA 4.0)" };
-  if (s.showLand && !s.sat) sources.land = { type: "raster", tiles: [`arazi://${s.theme}/{z}/{x}/{y}`], tileSize: 256, minzoom: 8, maxzoom: 12 };
+  if (s.showLand && !s.sat) sources.land = { type: "raster", tiles: [`arazi://${s.theme}/{z}/{x}/{y}`], tileSize: 256, minzoom: 6, maxzoom: 12, bounds: DATA_BOX };
   if (s.others.length) sources.others = { type: "geojson", data: fc(s.others.map(([x, y]) => pt(x, y, {}))) };
   if (s.fire?.drawn) sources.area = { type: "geojson", data: fc([poly([[...s.fire.shape, s.fire.shape[0]]])]) };
   if (s.draft.length) sources.draft = { type: "geojson", data: fc([...(s.draft.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: s.draft.length > 2 ? [...s.draft, s.draft[0]] : s.draft } } as GeoJSON.Feature] : []), ...s.draft.map(([x, y]) => pt(x, y, {}))]) };
@@ -134,7 +131,7 @@ export function buildStyle(s: MapState): StyleSpecification {
   if (wind) sources.wind = { type: "geojson", data: windShapes(wind) };
   for (const f of FACILITIES) if (s.facilities.has(f.key)) sources[`p-${f.key}`] = { type: "geojson", data: fc(s.info.facilities[f.key].map(([n, x, y]) => pt(x, y, { name: n ?? f.label }))) };
   if (s.fire && !s.fire.drawn) sources.ign = { type: "geojson", data: fc([pt(s.fire.point[0], s.fire.point[1], {})]) };
-  // yazılar ayrı kaynakta: yazı tipi internetten geç gelirse rüzgâr yönü, kapalı yol ve tesis işaretleri beklemez
+  // yazılar ayrı kaynakta: yazı tipi geç gelirse rüzgâr yönü, kapalı yol ve tesis işaretleri beklemez
   for (const k of Object.keys(sources)) if (k === "wind" || k === "closed" || k.startsWith("p-")) sources[`${k}-text`] = sources[k];
-  return { version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", sources, layers };
+  return { version: 8, glyphs: `${location.origin}/pilot/yazi/{fontstack}/{range}.pbf`, sources, layers };
 }

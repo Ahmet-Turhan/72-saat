@@ -86,7 +86,7 @@ docker compose up --build
 
 Open <http://127.0.0.1:8000/dogrulama> for the panel described here; the start page is the prototype of a municipal wildfire desk for Muğla (drills only, not for operational use; records are kept in `data/pilot/`). Useful links: `?view=field` (team leader / drone operator view), `?lang=en`, `?area=Antakya&t=60`.
 
-The basemap streams from [OpenFreeMap](https://openfreemap.org); without internet the data layers still work over an empty background.
+The panel's basemap streams from [OpenFreeMap](https://openfreemap.org); without internet its data layers still work over an empty background. The Muğla start page brings its own offline map (`altlik.db` in the demo package); only its satellite picture and wind forecast need a connection.
 
 ### Development
 

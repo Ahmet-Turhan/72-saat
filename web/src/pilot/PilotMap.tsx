@@ -15,15 +15,10 @@ export interface Pick { at: LonLat; zoom: number; loaded: boolean; water: boolea
 const lines = (g: GeoJSON.Geometry): LonLat[][] => (g.type === "LineString" ? [g.coordinates as LonLat[]] : g.type === "MultiLineString" ? (g.coordinates as LonLat[][]) : []);
 function readPick(m: MlMap, at: LonLat, { x, y }: { x: number; y: number }): Pick {
   const seen = (box: [[number, number], [number, number]], ids: string[]) => m.queryRenderedFeatures(box, { layers: ids.filter((l) => m.getLayer(l)) });
-  const best = (gs: GeoJSON.Geometry[], p: LonLat) => gs.flatMap(lines).map((l) => nearestOnLine(l, p)).sort((a, b) => a.km - b.km)[0];
-  const hit = best(seen([[x - 14, y - 14], [x + 14, y + 14]], ["main", "minor", "track"]).map((f) => f.geometry), at);
-  let name: string | null = null;
-  if (hit) {  // yol adı ayrı katmanda: aynı yerden geçen (30 m) adlı çizgi aranır
-    const named = m.querySourceFeatures("omt", { sourceLayer: "transportation_name" })
-      .map((f) => ({ f, km: best([f.geometry], hit.at)?.km ?? Infinity })).filter((n) => n.km < 0.03).sort((a, b) => a.km - b.km)[0]?.f.properties;
-    name = [named?.ref, named?.name].filter(Boolean).join(" ") || null;
-  }
-  return { at, zoom: m.getZoom(), loaded: m.isSourceLoaded("omt") && m.querySourceFeatures("omt", { sourceLayer: "transportation" }).length > 0, water: seen([[x, y], [x, y]], ["water"]).length > 0, road: hit ? { at: hit.at, name } : null };
+  const hit = seen([[x - 14, y - 14], [x + 14, y + 14]], ["main", "minor", "street", "track"])
+    .flatMap((f) => lines(f.geometry).map((l) => ({ p: f.properties, ...nearestOnLine(l, at) }))).sort((a, b) => a.km - b.km)[0];
+  const loaded = m.isSourceLoaded("base") && ["water", "main", "minor", "street"].some((l) => m.querySourceFeatures("base", { sourceLayer: l }).length > 0);
+  return { at, zoom: m.getZoom(), loaded, water: seen([[x, y], [x, y]], ["water"]).length > 0, road: hit ? { at: hit.at, name: [hit.p.ref, hit.p.name].filter(Boolean).join(" ") || null } : null };
 }
 
 interface Props extends MapState { onPick: (p: Pick) => void; onReady: (m: MlMap | null) => void }

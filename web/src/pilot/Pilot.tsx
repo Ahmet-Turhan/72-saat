@@ -431,6 +431,6 @@ function Sheet({ info, incident, near, air, shot, sat }: { info: MapInfo; incide
     <table><thead><tr><th>İş</th><th>Kim</th><th>Yapıldı (saat)</th></tr></thead><tbody>{plan?.items!.filter((t) => t.state === "ok").map((t) => <tr key={t.id}><td>{t.title}</td><td>{t.who}</td><td /></tr>)}</tbody></table>
     <h2>{PLACES_H}</h2>
     <p>{near.slice(0, 8).map((p) => `${p.name} (${distText(p)}, ${people(p.pop)})`).join("; ")}</p>
-    <p className="psheet__foot">Onay: {plan ? dayClock(plan.at) : "yok"}, {plan?.role ?? ""}, kimlik doğrulanmadı. Tahliye kararı kaymakamlığın, söndürme yönetimi orman idaresinindir. Harita: © OpenStreetMap, OpenMapTiles, ESA WorldCover 2021, Mapzen/AWS. Rüzgâr tahmini: Open-Meteo{sat ? ", Sentinel-2 cloudless 2024 EOX (CC BY-NC-SA 4.0)" : ""}.</p>
+    <p className="psheet__foot">Kişi sayıları yerleşik nüfus tahminidir, yazın birkaç katı olabilir. Onay: {plan ? dayClock(plan.at) : "yok"}, {plan?.role ?? ""}, kimlik doğrulanmadı. Tahliye kararı kaymakamlığın, söndürme yönetimi orman idaresinindir. Harita: © OpenStreetMap (ODbL), ESA WorldCover 2021, Mapzen/AWS. Rüzgâr tahmini: Open-Meteo{sat ? ", Sentinel-2 cloudless 2024 EOX (CC BY-NC-SA 4.0)" : ""}.</p>
   </article>;
 }
