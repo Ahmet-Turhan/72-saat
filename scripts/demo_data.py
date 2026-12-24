@@ -32,6 +32,11 @@ Fethiye (marked as scenarios; not real events). Contents are derived from:
 - USGS ShakeMap (public domain) - shaking intensity
 - Meta High Resolution Settlement Layer (CC BY 4.0) - population
 - OpenStreetMap contributors (ODbL) - roads, water sources, offline base map of Mugla (altlik.db)
+- Overture Maps Foundation, places, release 2026-12-16.0 - business and place names in altlik.db:
+  CDLA-Permissive-2.0 (https://cdla.dev/permissive-2-0/), some records Apache-2.0
+  (https://www.apache.org/licenses/LICENSE-2.0); sources: https://docs.overturemaps.org/attribution/
+- Microsoft GlobalMLBuildingFootprints (ODbL) - buildings around Fethiye in altlik.db
+- (c) ESA WorldCover project 2021 (CC BY 4.0) - detailed land cover around Fethiye in altlik.db
 - Mapzen/AWS Terrain Tiles - terrain heights in altlik.db; sources and credits:
   https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 - EFFIS burnt areas, European Commission JRC (CC BY 4.0) - wildfire perimeters

@@ -156,7 +156,7 @@ def facilities(p: gpd.GeoDataFrame, m: gpd.GeoDataFrame, area) -> dict:
         g = g[g.within(area)].to_crs(4326)
         res[k] = [[None if pd.isna(n) else n, round(q.x, 5), round(q.y, 5)] for n, q in zip(g["name"], g.geometry, strict=True)]
     fs = pd.read_csv(STATIONS)
-    res["fire_station"] = [[r.name, r.lon, r.lat] + ([] if r.position.startswith("osm") else [1]) for r in fs.itertuples(index=False)]   # 1: yeri yaklaşık
+    res["fire_station"] = [[r.name, r.lon, r.lat] + ([] if r.position.startswith(("osm", "overture")) else [1]) for r in fs.itertuples(index=False)]   # 1: yeri yaklaşık
     return res
 
 

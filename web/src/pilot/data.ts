@@ -28,11 +28,24 @@ export interface Incident {
 /** Günlüğe eklenen kayıt. */
 export type Entry = { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" };
 
-async function call<T>(url: string, body?: object): Promise<T> {
-  const r = await fetch(url, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function call<T>(url: string, body?: object, method = body ? "POST" : "GET"): Promise<T> {
+  const r = await fetch(url, body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
 }
+export interface Hit { name: string; kind: string; area: string | null; lon: number; lat: number }
+export interface SavedPlace { id: number; name: string; lon: number; lat: number; zoom: number }
+/** Yer araması kendi sunucumuzdaki dizinde yapılır, yazılan metin dışarı gitmez. Haritanın ortasına yakın olan öne geçer. */
+export async function search(q: string, near: LonLat | null, signal: AbortSignal): Promise<{ note: "number" | "similar" | null; results: Hit[] }> {
+  const r = await fetch(`/api/search?${new URLSearchParams({ q: q.slice(0, 120), ...(near && { lon: near[0].toFixed(4), lat: near[1].toFixed(4) }) })}`, { signal });
+  if (!r.ok) throw new Error(`search: ${r.status}`);
+  return r.json();
+}
+export const placesApi = {
+  list: () => call<SavedPlace[]>("/api/places"),
+  add: (p: Omit<SavedPlace, "id">) => call<SavedPlace[]>("/api/places", p),
+  remove: (id: number) => call<SavedPlace[]>(`/api/places/${id}`, undefined, "DELETE"),
+};
 export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
@@ -120,6 +133,8 @@ export const missing = (i: MapInfo): string[] => [
   `Hidrant: Muğla genelinde ${i.facilities.hydrant.length} kayıt. Asıl liste Büyükşehir İtfaiyesi'nde.`,
   `İtfaiye: ${i.facilities.fire_station.length} istasyon var, ${i.facilities.fire_station.filter((f) => f[3]).length} tanesinin yeri yaklaşık (adresi açık veride yok).`,
   "Toplanma yerleri: güvenilir liste yok.",
+  "Kapı numaraları: açık adres listesi yok. Çoğu ev numarayla bulunamaz, sokağı bulunur.",
+  "İşletme adları: açık kaynaklardan derlendi, resmî liste değil. Bir kısmının yeri hatalı olabilir.",
   `Mahalle sınırı: ${i.boundaries.length} mahallede var, diğerleri yalnız adıyla görünür.`,
   "İkinci konut, günübirlikçi ve kayıtsız kiralık ev: açık veri yok, kişi sayılarına dahil değil.",
   "Rüzgâr ölçümü: yok. Gösterilen rüzgâr hava tahmini ya da elle girilen değerdir.",

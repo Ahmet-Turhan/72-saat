@@ -2,37 +2,37 @@ name,district,lon,lat,position
 Bodrum İtfaiye Grup Amirliği,Bodrum,27.43349,37.03882,osm
 Ortakent İtfaiye İstasyonu,Bodrum,27.34898,37.05021,settlement
 Turgutreis İtfaiye İstasyonu,Bodrum,27.26655,37.01004,osm
-Yalıkavak İtfaiye İstasyonu,Bodrum,27.29306,37.10562,settlement
-Mumcular İtfaiye İstasyonu,Bodrum,27.66514,37.10379,settlement
+Yalıkavak İtfaiye İstasyonu,Bodrum,27.31123,37.1014,overture
+Mumcular İtfaiye İstasyonu,Bodrum,27.66619,37.10568,overture
 Göltürkbükü İtfaiye İstasyonu,Bodrum,27.38492,37.12221,settlement
-Dalaman İtfaiye Grup Amirliği,Dalaman,28.80027,36.76721,settlement
-Çöğmen İtfaiye İstasyonu,Dalaman,29.03305,36.85331,settlement
-Datça İtfaiye Grup Amirliği,Datça,27.68739,36.72634,settlement
-Fethiye İtfaiye Grup Amirliği,Fethiye,29.13452,36.62949,street
+Dalaman İtfaiye Grup Amirliği,Dalaman,28.82267,36.77333,overture
+Çöğmen İtfaiye İstasyonu,Dalaman,29.03315,36.85327,overture
+Datça İtfaiye Grup Amirliği,Datça,27.664,36.7539,settlement
+Fethiye İtfaiye Grup Amirliği,Fethiye,29.13561,36.62967,overture
 Göcek İtfaiye İstasyonu,Fethiye,28.95451,36.76013,osm
 Ölüdeniz İtfaiye İstasyonu,Fethiye,29.14025,36.57089,settlement
 Yeşilüzümlü İtfaiye İstasyonu,Fethiye,29.23408,36.73349,settlement
 Kavaklıdere İtfaiye Grup Amirliği,Kavaklıdere,28.36493,37.44563,settlement
-Köyceğiz İtfaiye Grup Amirliği,Köyceğiz,28.68894,36.9585,settlement
+Köyceğiz İtfaiye Grup Amirliği,Köyceğiz,28.68608,36.97511,overture
 Beyobası İtfaiye İstasyonu,Köyceğiz,28.77281,36.90938,settlement
-Marmaris İtfaiye Grup Amirliği,Marmaris,28.27427,36.85225,settlement
+Marmaris İtfaiye Grup Amirliği,Marmaris,28.26544,36.85542,overture
 İçmeler İtfaiye İstasyonu,Marmaris,28.2289,36.80644,osm
 Turunç İtfaiye İstasyonu,Marmaris,28.24673,36.77288,settlement
 Bozburun İtfaiye İstasyonu,Marmaris,28.04428,36.69278,settlement
 Menteşe İtfaiye Grup Amirliği,Menteşe,28.37615,37.21669,osm
 Yerkesik İtfaiye İstasyonu,Menteşe,28.28444,37.13759,settlement
 Bayır İtfaiye İstasyonu,Menteşe,28.21669,37.26869,settlement
-Günlüce İtfaiye İstasyonu,Menteşe,28.57143,37.36659,settlement
+Günlüce İtfaiye İstasyonu,Menteşe,28.57105,37.36849,overture
 Milas İtfaiye Grup Amirliği,Milas,27.77689,37.32319,osm
 Ören İtfaiye İstasyonu,Milas,27.95633,37.04202,osm
-Selimiye İtfaiye İstasyonu,Milas,27.6574,37.39982,settlement
-Güllük İtfaiye İstasyonu,Milas,27.59862,37.23731,settlement
+Selimiye İtfaiye İstasyonu,Milas,27.65679,37.39977,overture
+Güllük İtfaiye İstasyonu,Milas,27.60324,37.24016,overture
 Ortaca İtfaiye Grup Amirliği,Ortaca,28.75091,36.84624,osm
 Dalyan İtfaiye İstasyonu,Ortaca,28.64239,36.83502,settlement
-Seydikemer İtfaiye Grup Amirliği,Seydikemer,29.36218,36.64816,settlement
-Eşen İtfaiye İstasyonu,Seydikemer,29.281,36.45587,settlement
+Seydikemer İtfaiye Grup Amirliği,Seydikemer,29.36207,36.64769,overture
+Eşen İtfaiye İstasyonu,Seydikemer,29.28206,36.45485,overture
 Seki İtfaiye İstasyonu,Seydikemer,29.65189,36.80415,settlement
-Ula İtfaiye Grup Amirliği,Ula,28.41637,37.10292,settlement
-Yatağan İtfaiye Grup Amirliği,Yatağan,28.13951,37.34167,settlement
+Ula İtfaiye Grup Amirliği,Ula,28.41727,37.10201,overture
+Yatağan İtfaiye Grup Amirliği,Yatağan,28.13901,37.34585,overture
 Akyaka İtfaiyesi,Ula,28.32539,37.05443,osm_only
 Armutalan İtfaiyesi,Marmaris,28.24505,36.86159,osm_only

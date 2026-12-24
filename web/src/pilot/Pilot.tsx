@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import "./pilot.css";
 import {
   FACILITIES, NEAR_KM, api, clock, dayClock, describe, differs, distText, hasDir, isOld, loadInfo, missing, nearby, nearest, nextShift, num, people, shapeOf, split, windText, windTo,
-  type FacilityKey, type Forecast, type Incident, type LogEntry, type LonLat, type MapInfo, type Near, type PlanItem, type Road, type Wind, type WindIn,
+  type FacilityKey, type Forecast, type Hit, type Incident, type LogEntry, type LonLat, type MapInfo, type Near, type PlanItem, type Road, type Wind, type WindIn,
 } from "./data";
 import { TaskBoard, UnitBoard, type Draft, type Item } from "./Board";
+import { Saved, Search, zoomFor } from "./Finder";
 import { Compass, Dir, WindFields } from "./Compass";
 import { ringAt, crosses, hectares, insertPoint, inside } from "./geo";
 import PilotMap, { MUGLA, type Pick } from "./PilotMap";
@@ -62,6 +63,8 @@ export default function Pilot() {
   const [tab, setTab] = useState<Tab>("durum");
   const [draftUnit, setDraftUnit] = useState<Draft | null>(null);
   const [air, setAir] = useState<Air>(null);
+  const [found, setFound] = useState<Hit | null>(null);
+  const pin = useMemo(() => found && { name: found.name, at: [found.lon, found.lat] as LonLat }, [found]);
 
   useEffect(() => { Promise.all([loadInfo(), api.list()]).then(([i, l]) => { setInfo(i); setIncidents(l); }).catch(() => setError("load")); }, []);
   useEffect(() => {
@@ -83,9 +86,10 @@ export default function Pilot() {
   }, [incident, draft, phase]);
   const others = useMemo(() => incidents.filter((i) => !i.closed && i.id !== incident?.id).map((i): LonLat => [i.lon, i.lat]), [incidents, incident]);
 
+  const toIncident = () => { if (map && incident) map.fitBounds(fireBounds({ shape: shapeOf(incident), wind: incident.wind }, front.map((n) => n.at)), { padding: { top: 56, right: 48, bottom: 72, left: 24 }, duration: 700 }); };
   useEffect(() => {
     if (!map || !incident) return;
-    map.fitBounds(fireBounds({ shape: shapeOf(incident), wind: incident.wind }, front.map((n) => n.at)), { padding: { top: 56, right: 48, bottom: 72, left: 24 }, duration: 700 });
+    setFound(null); toIncident();
     // kaynak satırı başlangıçta açık görünür; olay sırasında (i) düğmesine toplanır
     const a = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
     a?.classList.remove("maplibregl-compact-show"); a?.removeAttribute("open");
@@ -165,6 +169,7 @@ export default function Pilot() {
   const print = () => {
     if (!map) return;
     const back = theme;
+    setFound(null);
     let done = false;
     map.fitBounds(fireBounds({ shape: shapeOf(incident!), wind: incident!.wind }, front.map((n) => n.at)), { padding: 30, duration: 0 });
     const go = () => {
@@ -195,10 +200,12 @@ export default function Pilot() {
       </header>
       <div className="pa">
         <div className={phase === "placing" || tool ? "pmapwrap pmapwrap--placing" : "pmapwrap"}>
-          <PilotMap theme={theme} info={info} sat={sat} showLand={showLand} shade={shade} facilities={facilities} fire={fire} others={others} ahead={front} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
+          <PilotMap theme={theme} info={info} sat={sat} showLand={showLand} shade={shade} facilities={facilities} fire={fire} others={others} ahead={front} pin={pin} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
           <div className="prose"><Compass to={incident && hasDir(incident.wind) ? incident.wind.from_deg + 180 : null} size={84} /></div>
           <div className="pleft">
-            {!incident && <Search info={info} onGo={(p) => map?.easeTo({ center: p, zoom: 13, duration: 700 })} />}
+            {!tool && phase !== "confirm" && <><Search onClear={() => setFound(null)} center={() => { const p = map?.getCenter(); return p ? [p.lng, p.lat] : null; }} onGo={(h) => { setFound(h); map?.flyTo({ center: [h.lon, h.lat], zoom: zoomFor(h), duration: 900 }); }} />
+              <Saved suggest={found} view={() => map && { at: [map.getCenter().lng, map.getCenter().lat], zoom: Math.round(map.getZoom() * 10) / 10 }} back={incident ? toIncident : null}
+                onHome={() => { setFound(null); map?.fitBounds(MUGLA, { duration: 700 }); }} onGo={(p) => { setFound(null); map?.flyTo({ center: [p.lon, p.lat], zoom: p.zoom, duration: 900 }); }} /></>}
             <Layers info={info} sat={sat} setSat={setSat} showLand={showLand} setLand={setLand} shade={shade} setShade={setShade} facilities={facilities} setFacilities={setFacilities} theme={theme} />
           </div>
           {phase === "placing" && <div className="pplace" role="status">
@@ -248,22 +255,6 @@ function List({ info, incidents, placing, onStart, onOpen }: { info: MapInfo; in
     {past.length > 0 && <details><summary>Kapanan olaylar ({past.length})</summary><ul className="pinc">{past.map(row)}</ul></details>}
     <details><summary>Eksik veriler ({missing(info).length})</summary><ul>{missing(info).map((m) => <li key={m}>{m}</li>)}</ul></details>
   </section>;
-}
-
-function Search({ info, onGo }: { info: MapInfo; onGo: (p: LonLat) => void }) {
-  const [text, setText] = useState("");
-  const norm = (s: string) => s.toLocaleLowerCase("tr");
-  const hits = useMemo(() => {
-    const t = norm(text.trim());
-    if (t.length < 2) return [];
-    return info.places.filter(([n]) => norm(n).includes(t)).sort((a, b) => Number(norm(b[0]).startsWith(t)) - Number(norm(a[0]).startsWith(t)) || a[0].localeCompare(b[0], "tr")).slice(0, 7);
-  }, [text, info]);
-  const go = (p: (typeof hits)[number]) => { onGo([p[2], p[3]]); setText(""); };
-  return <form className="psearch" role="search" onSubmit={(e) => { e.preventDefault(); if (hits[0]) go(hits[0]); }}>
-    <input type="search" aria-label="Mahalle veya köy ara" placeholder="Mahalle veya köy ara" value={text} onChange={(e) => setText(e.target.value)} />
-    {text.trim().length >= 2 && <ul>{hits.map((p) => <li key={`${p[2]},${p[3]}`}><button type="button" onClick={() => go(p)}>{p[0]} <small>{p[4] ?? "il dışı"}</small></button></li>)}
-      {!hits.length && <li className="psearch__none">Bu adla yer bulunamadı</li>}</ul>}
-  </form>;
 }
 
 const windOf = (deg: string, kmh: string): WindIn => (deg === "" ? null : { from_deg: Number(deg), kmh: Number(kmh) });
