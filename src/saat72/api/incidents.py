@@ -26,6 +26,8 @@ from pydantic import (
     model_validator,
 )
 
+from saat72.api import weather
+
 DB = Path(os.environ.get("SAAT72_DB", Path(__file__).resolve().parents[3] / "data/pilot/kayitlar.db"))
 BBOX = (27.0, 36.2, 30.0, 37.7)                    # Muğla ve çevresi
 SCHEMA = """
@@ -49,7 +51,7 @@ class _In(BaseModel):
 
 
 class Wind(_In):
-    """Rüzgâr: geldiği yön (derece) ve hız. Kaynağı her zaman yazılır."""
+    """Elle girilen rüzgâr: geldiği yön (derece) ve hız. Tahmin değerini istemci değil sunucu yazar."""
     from_deg: Annotated[float, Field(ge=0, lt=360)]
     kmh: Annotated[float, Field(ge=0, le=200)]
     source: Literal["manual"] = "manual"
@@ -61,7 +63,7 @@ class NewIncident(_In):
     lon: Annotated[float, Field(ge=BBOX[0], le=BBOX[2])]
     lat: Annotated[float, Field(ge=BBOX[1], le=BBOX[3])]
     started_at: AwareDatetime
-    wind: Wind | None = None                       # bilinmiyorsa boş kalır, uydurulmaz
+    wind: Wind | Literal["forecast"] | None = None   # bilinmiyorsa boş kalır, uydurulmaz
     role: Role = "Nöbetçi görevli"
 
     @field_validator("started_at")
@@ -80,17 +82,43 @@ class PlanItem(_In):
     edited: bool = False
 
 
+Point = tuple[Annotated[float, Field(ge=BBOX[0], le=BBOX[2])], Annotated[float, Field(ge=BBOX[1], le=BBOX[3])]]
+
+
+class Road(_In):
+    """Kapatılan ya da yeniden açılan yol noktası. Aynı `id` ile gelen son kayıt geçerlidir."""
+    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
+    at: Point
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None   # haritada adı yoksa boş
+    closed: bool
+
+
+def _crosses(ring: list[Point]) -> bool:
+    """Sınır kendini kesiyor mu? Komşu olmayan kenar çiftleri denenir (en çok 200 köşe)."""
+    side = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    n = len(ring)
+    e = [(ring[i], ring[(i + 1) % n]) for i in range(n)]
+    return any(side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+               for i, (a, b) in enumerate(e) for j, (c, d) in enumerate(e) if j > i + 1 and (i, j) != (0, n - 1))
+
+
 class NewEntry(_In):
-    """Günlüğe eklenebilen kayıtlar: rüzgâr değişikliği, plan onayı, kapatma."""
-    kind: Literal["wind", "plan", "close"]
+    """Günlüğe eklenebilen kayıtlar: rüzgâr, yangın sınırı, yol kapatma/açma, plan onayı, kapatma."""
+    kind: Literal["wind", "perimeter", "road", "plan", "close"]
     role: Role = "Nöbetçi görevli"
-    wind: Wind | None = None
+    wind: Wind | Literal["forecast"] | None = None
+    ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None
+    road: Road | None = None
     items: Annotated[list[PlanItem], Field(max_length=30)] | None = None
 
     @model_validator(mode="after")
     def _payload(self) -> NewEntry:
         if self.kind == "plan" and not any(i.state == "ok" for i in self.items or []):
             raise ValueError("a plan needs at least one approved task")
+        if self.kind == "road" and self.road is None:
+            raise ValueError("road is missing")
+        if self.kind == "perimeter" and self.ring and _crosses(self.ring):
+            raise ValueError("perimeter crosses itself")
         return self
 
 
@@ -121,7 +149,20 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
     log = [{"at": r["at"], "role": r["role"], "identity_verified": bool(r["identity_verified"]), "kind": r["kind"],
             **json.loads(r["data"])} for r in con.execute("SELECT * FROM log WHERE incident_id = ? ORDER BY id", (iid,))]
     last = lambda *kinds: next((e for e in reversed(log) if e["kind"] in kinds), None)
-    return {**dict(row), "wind": last("open", "wind")["wind"], "plan": last("plan"), "closed": last("close") is not None, "log": log}
+    roads = {e["road"]["id"]: e["road"] for e in log if e["kind"] == "road"}
+    return {**dict(row), "wind": last("open", "wind")["wind"], "ring": (last("perimeter") or {}).get("ring"),
+            "roads": [r for r in roads.values() if r["closed"]], "plan": last("plan"), "closed": last("close") is not None, "log": log}
+
+
+def _wind_of(w: Wind | str | None, lon: float, lat: float) -> dict | None:
+    """Tahmin istendiyse değeri sunucu alır: günlükte "tahmin" yazan değer gerçekten kaynaktan gelmiştir."""
+    if w != "forecast":
+        return w.model_dump() if w else None
+    try:
+        f = weather.forecast(lon, lat)
+    except weather.WeatherError as e:
+        raise HTTPException(503, "weather forecast unavailable") from e
+    return {**f["now"], "source": "forecast", "provider": f["provider"]}
 
 
 @router.get("")
@@ -138,21 +179,27 @@ def get_incident(iid: int) -> dict:
 
 @router.post("", status_code=201)
 def open_incident(body: NewIncident) -> dict:
+    wind = _wind_of(body.wind, body.lon, body.lat)
     with _db() as con:
         iid = con.execute("INSERT INTO incident(hazard, mode, lon, lat, started_at, created_at) VALUES (?,?,?,?,?,?)",
                           (body.hazard, body.mode, body.lon, body.lat, body.started_at.astimezone(UTC).isoformat(timespec="seconds"),
                            _now())).lastrowid
-        _add(con, iid, body.role, "open", {"wind": body.wind.model_dump() if body.wind else None})
+        _add(con, iid, body.role, "open", {"wind": wind})
         return _read(con, iid)
 
 
 @router.post("/{iid}/log", status_code=201)
 def add_entry(iid: int, body: NewEntry) -> dict:
+    wind = None
+    if body.kind == "wind":                        # ağ isteği veritabanı kilidi alınmadan yapılır
+        i = get_incident(iid)
+        wind = _wind_of(body.wind, i["lon"], i["lat"])
     with _db() as con:
         con.execute("BEGIN IMMEDIATE")             # aynı anda iki masadan yazılırsa kapanmış olaya kayıt düşmesin
         if _read(con, iid)["closed"]:
             raise HTTPException(409, "incident is closed")
-        data = {"wind": {"wind": body.wind.model_dump() if body.wind else None}, "close": {},
+        data = {"wind": {"wind": wind}, "close": {}, "perimeter": {"ring": body.ring},
+                "road": {"road": body.road.model_dump() if body.road else None},
                 "plan": {"items": [i.model_dump() for i in body.items or []]}}[body.kind]
         _add(con, iid, body.role, body.kind, data)
         return _read(con, iid)

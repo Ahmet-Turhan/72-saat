@@ -55,7 +55,7 @@ html, body, #root { height: 100%; }
 .pland { list-style: none; margin: 0; padding: 0 0 6px 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 0.85rem; }
 .pland i, .pkey i { display: inline-block; inline-size: 14px; block-size: 14px; margin-inline-end: 6px; border: 1px solid rgb(0 0 0 / .35); vertical-align: -2px; }
 .pmissing ul, .pidle ul, .ptech ul { margin: 4px 0 0; padding-inline-start: 18px; font-size: 0.9rem; }
-.pplace { position: absolute; z-index: 6; inset: auto 10px 40px; margin-inline: auto; width: fit-content; max-width: 560px; display: flex; gap: 16px; align-items: center; padding: 12px 16px; background: var(--p-card); border: 2px solid var(--p-ink); border-radius: 6px; }
+.pplace .pbtn { white-space: nowrap; } .pplace { position: absolute; z-index: 6; inset: auto 10px 40px; margin-inline: auto; width: fit-content; max-width: 560px; display: flex; gap: 16px; align-items: center; padding: 12px 16px; background: var(--p-card); border: 2px solid var(--p-ink); border-radius: 6px; }
 .psteps { position: absolute; z-index: 5; left: 10px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: calc(100% - 64px); padding: 8px 12px; background: var(--p-card); border: 1px solid var(--p-line2); border-radius: 6px; }
 .psteps__t { font-weight: 500; } .psteps__n { font-size: 0.85rem; color: var(--p-ink2); }
 
@@ -66,6 +66,7 @@ html, body, #root { height: 100%; }
 .pinc { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 8px; } .pidle details { width: 100%; } .pidle .pinc { padding-inline-start: 0; font-size: 1rem; }
 .pinc button { width: 100%; display: grid; gap: 2px; padding: 10px 14px; text-align: start; border: 1px solid var(--p-line2); border-radius: 6px; background: var(--p-card); color: var(--p-ink); cursor: pointer; } .pinc button:hover { background: var(--p-soft); } .pinc strong { font-weight: 500; } .pinc span { font-size: 0.9rem; color: var(--p-ink2); }
 .pback { justify-self: start; } .perr { color: var(--p-alert); font-weight: 500; } .pwind { padding: 12px 14px; background: var(--p-card); border: 1px solid var(--p-line2); border-radius: 6px; } .pfacts .plink { display: block; }
+.pwarn { display: grid; gap: 2px; justify-items: start; } .pmarks { display: grid; gap: 8px; } .pmarks ul { list-style: none; margin: 0; padding: 0; } .pmarks li { display: flex; justify-content: space-between; gap: 12px; align-items: center; border-top: 1px solid var(--p-line); } .pmarks strong { font-weight: 500; } .pmarks .pbtn { flex: 1; } .pdialog form { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .papprove { position: sticky; bottom: -18px; z-index: 3; margin: 0 -18px -18px; padding: 12px 18px 14px; display: grid; gap: 8px; background: var(--p-card); border-top: 1px solid var(--p-line2); } .papprove__row { display: flex; flex-wrap: wrap; gap: 10px; } .papprove .pbtn { flex: 1; }
 .plog ol { list-style: none; margin: 4px 0 0; padding: 0; } .plog li { display: grid; grid-template-columns: 52px 1fr; padding: 6px 0; border-top: 1px solid var(--p-line); font-size: 0.925rem; } .plog small { grid-column: 2; color: var(--p-ink2); }
 .psum { display: grid; gap: 10px; } .psum__lead { font-size: 1.1rem; } .psum__lead strong { font-weight: 500; }
@@ -93,6 +94,7 @@ html, body, #root { height: 100%; }
   .pproto { order: 5; } .pilot .ptop { padding: 8px 12px; }
   .pa { grid-template-columns: 1fr; grid-template-rows: 52dvh auto; } .pside { border: 0; overflow: visible; padding: 14px; }
   .pa:has(.pmapwrap--placing) { grid-template-rows: 74dvh auto; } .pmapwrap--placing .players { display: none; } .pplace { inset: auto 10px 12px; padding: 8px 12px; } .pmapwrap--placing .maplibregl-ctrl-bottom-right { bottom: 84px; }
+  html { scroll-padding-bottom: 150px; } .pplace { flex-wrap: wrap; gap: 8px; } .pplace .pbtn { flex: 1; }
   .papprove { bottom: 0; margin: 0 -14px -14px; padding: 10px 14px; }
 }
 
