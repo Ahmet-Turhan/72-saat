@@ -1,6 +1,6 @@
 # Building Damage Detection – Evaluation Report
 
-Model: per-building Siamese classifier (ResNet-34), released as the average of five trainings with different seeds (`models/damage/ens5`, decision D-025, §2.5); see `docs/model_card_damage.md`.
+Model: per-building Siamese classifier (ResNet-34), released as the calibrated average of five trainings with different seeds (`models/damage/ens5c`, decisions D-025 and D-026, §2.5); see `docs/model_card_damage.md`.
 Reference method (baseline): 20 hand-crafted change features + gradient boosting (`models/damage/baseline`).
 All numbers are reproducible with the scripts named in each section.
 
@@ -12,7 +12,7 @@ All numbers are reproducible with the scripts named in each section.
 | Pixel-level damage F1, harmonic mean (xView2 metric, ground-truth localisation) | **0.701** | 0.508 |
 | Building-level macro F1 | **0.750** | 0.542 |
 | Per-class F1 (pixel): no / minor / major / destroyed | 0.94 / 0.51 / 0.67 / 0.84 | 0.85 / 0.35 / 0.45 / 0.63 |
-| Expected calibration error (members temperature-scaled, then averaged) | 0.052 | – |
+| Expected calibration error (members temperature-scaled, averaged, one ensemble temperature) | 0.029 | – |
 
 Building-level confusion matrix (rows: truth, columns: prediction; no / minor / major / destroyed):
 
@@ -47,13 +47,13 @@ The xBD decision rule under-calls damage in Islahiye and over-calls it in Osmani
 
 | Area | Threshold | Model P / R / F1 | Baseline F1 (same procedure) |
 |---|---|---|---|
-| Islahiye | 0.494 | 0.85 / 0.38 / **0.52** | 0.49 |
-| Antakya | 0.470 | 0.34 / 0.39 / **0.37** | 0.15 |
-| Osmaniye | 0.432 | 0.12 / 0.39 / **0.18** | 0.14 |
-| **Headline** | – | 0.25 / 0.39 / **0.30** | 0.16 |
-| Kahramanmaraş | 0.492 | 0.32 / 0.76 / **0.45** | 0.34 |
+| Islahiye | 0.491 | 0.85 / 0.38 / **0.52** | 0.49 |
+| Antakya | 0.442 | 0.32 / 0.43 / **0.37** | 0.15 |
+| Osmaniye | 0.422 | 0.12 / 0.39 / **0.18** | 0.14 |
+| **Headline** | – | 0.24 / 0.40 / **0.30** | 0.16 |
+| Kahramanmaraş | 0.489 | 0.33 / 0.76 / **0.46** | 0.34 |
 
-The operational threshold fitted on all three headline areas is **0.492** (`models/damage/ens5/decision_threshold.json`); the output layer carries it as the `damaged` column.
+The operational threshold fitted on all three headline areas is **0.489** (`models/damage/ens5c/decision_threshold.json`); the output layer carries it as the `damaged` column.
 
 ### 2.3 Error analysis (`reports/figures/examples_*.png`)
 - **Footprint–image offset.** Many false alarms are footprints that fall partly on cast shadows or neighbouring structures. Pre-event images are from late December (low sun, long shadows), and footprints are offset by several metres from both images. In xBD the masks are exact.
@@ -75,11 +75,23 @@ The selected configuration was trained five times, changing only the random seed
 | Seed 75 | 0.678 | 0.239 | 0.734 | 0.037 |
 | Seed 76 | 0.696 | 0.311 | 0.737 | 0.032 |
 | Mean of the five (min – max) | 0.699 (0.672 – 0.740) | 0.293 (0.239 – 0.345) | 0.733 | 0.031 |
-| **Ensemble (mean of probabilities)** | **0.714** | **0.302** | **0.750** | 0.052 |
+| Ensemble (mean of probabilities) | 0.714 | 0.302 | 0.750 | 0.052 |
+| **Ensemble, calibrated (released)** | **0.714** | **0.302** | **0.750** | **0.029** |
 
 Differences of 0.03–0.05 between single models are therefore not evidence. The rule fixed before the last three trainings finished (ensemble at least as good as the previous model and the five-seed mean on both Turkish metrics, xBD no more than 0.01 lower) is met, so the ensemble is released. The Turkish gain is small; its value is that the released numbers no longer depend on one random draw. Picking the best seed (73) would have selected on the evaluation data.
 
-Costs: averaging makes probabilities less confident (xBD ECE 0.052 vs 0.032; no recalibration of the average was done), which raises the uncertainty layer (mean cell uncertainty, e.g. Antakya 0.72 vs 0.68) and the expected number of damaged buildings per cell. Cell ranking against EMS is unchanged within ±0.01 Spearman (`reports/priority_report.md`). The spread between members is stored per building as `disagreement` but not yet used in the uncertainty layer.
+Averaging makes the probabilities less confident (xBD test ECE 0.052). One temperature on the log of the averaged probabilities, fitted on the xBD validation split (T = 0.909, validation ECE 0.028 → 0.016), brings test ECE to 0.029 without changing any predicted class; Turkish AUC and F1 stay at 0.714 and 0.302 (D-026, rule met). Cell ranking against EMS is unchanged within ±0.01 Spearman compared with the earlier single model (`reports/priority_report.md`).
+
+### 2.7 Which signal marks model errors (decision D-026)
+On the EMS polygons of the three headline areas, a polygon is a model error when the operational decision (area-weighted p(major)+p(destroyed) against 0.489) differs from EMS (738 of 5,762). AUC for separating errors from correct decisions:
+
+| Signal (area-weighted per polygon) | Islahiye | Antakya | Osmaniye | Pooled |
+|---|---|---|---|---|
+| Normalised entropy of the prediction | 0.643 | 0.767 | 0.738 | **0.745** |
+| Disagreement between the five members | 0.628 | 0.680 | 0.644 | 0.670 |
+| Combined, 1 − (1 − entropy)(1 − disagreement / 0.5) | 0.652 | 0.763 | 0.739 | 0.744 |
+
+Entropy already marks where the model is likely to be wrong, which supports using it for the uncertainty layer and the drone task value. Member disagreement adds nothing beyond it (rule: pooled AUC at least 0.01 higher; not met), so the uncertainty layer keeps entropy and `disagreement` stays in the building layer as information only.
 
 ### 2.6 Synthetic damage examples (`scripts/build_synthetic.py`, decision D-024)
 Copy-paste synthesis outside the evaluation areas: 7,433 Gaziantep buildings graded "No visible damage" by EMS (real pre/post Maxar pairs, post ≈ 42° off-nadir); for half of them rubble cut from EMS "Destroyed" polygons in Malatya and Adıyaman (127 patches) was pasted over the footprint in the post image and the label set to destroyed (`reports/figures/synthetic_examples.png`). Three arms, two seeds each, otherwise identical training; decision rule fixed before training.

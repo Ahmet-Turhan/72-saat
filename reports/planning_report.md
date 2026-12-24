@@ -18,10 +18,10 @@ Mean time to first observation (drone or team), and share of the weight observed
 
 | Area | Grid scan + nearest cell | Optimised | Difference (5–95 %) | Optimised better in |
 |---|---|---|---|---|
-| Islahiye | 6.7 h · 35 % / 99 % | 5.8 h · 60 % / 99 % | −1.0 h (−1.6 … −0.4) | 96 % of runs |
-| Antakya | 14.8 h · 16 % / 41 % | 11.5 h · 25 % / 59 % | −3.3 h (−4.8 … −1.7) | 100 % |
-| Osmaniye | 9.6 h · 24 % / 75 % | 7.9 h · 38 % / 86 % | −1.7 h (−3.4 … −0.1) | 94 % |
-| Kahramanmaraş | 11.3 h · 15 % / 57 % | 9.1 h · 29 % / 75 % | −2.2 h (−3.2 … −0.9) | 100 % |
+| Islahiye | 6.7 h · 35 % / 99 % | 5.7 h · 60 % / 100 % | −1.0 h (−1.5 … −0.8) | 98 % of runs |
+| Antakya | 14.7 h · 16 % / 41 % | 11.5 h · 25 % / 58 % | −3.2 h (−4.7 … −1.6) | 100 % |
+| Osmaniye | 9.7 h · 25 % / 75 % | 8.0 h · 38 % / 84 % | −1.6 h (−3.5 … +0.0) | 94 % |
+| Kahramanmaraş | 11.3 h · 16 % / 57 % | 9.2 h · 29 % / 74 % | −2.1 h (−3.1 … −1.0) | 98 % |
 
 ## Ground teams weighted by priority
 
@@ -29,18 +29,18 @@ Mean time to team arrival (unvisited cells count as 72 h), and share of priority
 
 | Area | Nearest cell | Optimised | Difference (5–95 %) |
 |---|---|---|---|
-| Islahiye | 53.8 h · 50 % | 48.7 h · 63 % | −5.1 h (−6.4 … −3.9) |
-| Antakya | 67.4 h · 13 % | 65.2 h · 19 % | −2.2 h (−2.4 … −2.1) |
-| Osmaniye | 67.2 h · 13 % | 64.2 h · 21 % | −3.0 h (−3.3 … −2.5) |
-| Kahramanmaraş | 67.5 h · 13 % | 64.8 h · 20 % | −2.7 h (−3.0 … −2.4) |
+| Islahiye | 53.0 h · 52 % | 47.9 h · 66 % | −5.1 h (−6.5 … −3.7) |
+| Antakya | 67.2 h · 13 % | 65.0 h · 19 % | −2.2 h (−2.6 … −1.9) |
+| Osmaniye | 67.0 h · 14 % | 64.0 h · 21 % | −2.9 h (−3.3 … −2.5) |
+| Kahramanmaraş | 67.5 h · 13 % | 64.7 h · 21 % | −2.7 h (−3.1 … −2.4) |
 
 With 3–6 teams and 1–8 h of search per cell, teams reach only a fraction of the area in 72 h; the team metric is dominated by unreached cells. The value-per-time rule also favours cells with shorter search time.
 
 ## Constraints and run time
 - Battery: 0 sorties exceeded the perturbed endurance in 400 simulated runs; planned sorties stay within 75 % of the published endurance (unit tests check both).
 - Each cell is assigned to at most one team and appears at most once in a drone plan (unit tests).
-- Failures: 0.5–3.6 drone failures per run (2 % per sortie); their cells are re-queued.
-- Planning time: local search stops after 300 solutions, so the same input gives the same plan (two runs of the same areas gave identical results). One call (≤ 250 cells) took 2–72 s on a laptop (latest run); the full pre-imagery plan of Antakya (6 calls) ≈ 1.7 min, the post-damage replan of every area is a single call of ≤ 4 s. The 180 s time limit is a safety cap that was not reached in these four areas. Road travel matrices: 0.1–4.7 s. One 72 h simulation: 0.3–0.7 s.
+- Failures: 0.6–3.7 drone failures per run (2 % per sortie); their cells are re-queued.
+- Planning time: local search stops after 300 solutions, so the same input gives the same plan (two runs of the same areas gave identical results). One call (≤ 250 cells) took 0.6–22 s on a laptop on mains power (up to 72 s in earlier runs on battery or under load); the full pre-imagery plan of Antakya (6 calls) ≈ 28 s, the post-damage replan of every area is a single call of ≈ 1 s. The 180 s time limit is a safety cap that was not reached in these four areas. Road travel matrices: up to 2.3 s. One 72 h simulation: 0.1–0.2 s.
 
 ## Limitations
 - Drone parameters partly assumed (D-017); no airspace, night, weather limits beyond the perturbations, or landing site checks.

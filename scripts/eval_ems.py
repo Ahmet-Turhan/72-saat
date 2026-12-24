@@ -83,6 +83,10 @@ def aggregate(aoi: str, pred: gpd.GeoDataFrame) -> tuple[pd.DataFrame, int]:
              "max_cls": int(g.cls.max()), "max_score": float(g.p_dmg.max()), "max_score_any": float(g.p_any.max()),
              "area_cls": _area_majority(w, g.cls), "area_score": float((w * g.p_dmg).sum()),
              "area_score_any": float((w * g.p_any).sum())}
+        if "disagreement" in g:  # belirsizlik sinyalleri (D-026 testi)
+            u = 1 - (1 - g.entropy) * (1 - g.disagreement / 0.5)
+            r |= {"area_entropy": float((w * g.entropy).sum()), "area_disagreement": float((w * g.disagreement).sum()),
+                  "area_unc_combined": float((w * u).sum())}
         if has_base:
             r |= {"b_max_cls": int(g.b_cls.max()), "b_max_score": float(g.b_p_damaged.max()),
                   "b_area_cls": _area_majority(w, g.b_cls), "b_area_score": float((w * g.b_p_damaged).sum())}

@@ -2,14 +2,14 @@
  "Islahiye": {
   "cells": 197,
   "launch_points": 1,
-  "travel_matrix_s": 0.1,
+  "travel_matrix_s": 0.0,
   "damage_layer_h": 31.16,
   "drone_plan_pre": [
    {
     "batch": 0,
     "nodes": 197,
     "sorties": 21,
-    "solve_s": 34.72
+    "solve_s": 10.51
    }
   ],
   "drone_plan_post": [
@@ -17,59 +17,59 @@
     "batch": 100,
     "nodes": 30,
     "sorties": 4,
-    "solve_s": 3.15
+    "solve_s": 0.84
    }
   ],
-  "max_batch_solve_s": 34.72,
+  "max_batch_solve_s": 10.51,
   "sorties": {
    "pre": 21,
    "post": 4,
    "baseline": 22
   },
-  "simulation_s_per_run": 0.28,
-  "total_s": 137.2
+  "simulation_s_per_run": 0.11,
+  "total_s": 58.4
  },
  "Antakya": {
   "cells": 1269,
   "launch_points": 2,
-  "travel_matrix_s": 4.7,
+  "travel_matrix_s": 2.3,
   "damage_layer_h": 55.75,
   "drone_plan_pre": [
    {
     "batch": 0,
     "nodes": 250,
     "sorties": 31,
-    "solve_s": 5.22
+    "solve_s": 1.38
    },
    {
     "batch": 1,
     "nodes": 250,
     "sorties": 33,
-    "solve_s": 4.88
+    "solve_s": 1.31
    },
    {
     "batch": 2,
     "nodes": 250,
     "sorties": 32,
-    "solve_s": 51.25
+    "solve_s": 14.02
    },
    {
     "batch": 3,
     "nodes": 250,
     "sorties": 32,
-    "solve_s": 32.5
+    "solve_s": 8.68
    },
    {
     "batch": 4,
     "nodes": 250,
     "sorties": 33,
-    "solve_s": 6.21
+    "solve_s": 1.58
    },
    {
     "batch": 5,
     "nodes": 19,
     "sorties": 4,
-    "solve_s": 2.26
+    "solve_s": 0.6
    }
   ],
   "drone_plan_post": [
@@ -77,41 +77,41 @@
     "batch": 100,
     "nodes": 30,
     "sorties": 6,
-    "solve_s": 3.96
+    "solve_s": 0.95
    }
   ],
-  "max_batch_solve_s": 51.25,
+  "max_batch_solve_s": 14.02,
   "sorties": {
    "pre": 165,
    "post": 6,
    "baseline": 153
   },
-  "simulation_s_per_run": 0.66,
-  "total_s": 226.9
+  "simulation_s_per_run": 0.24,
+  "total_s": 84.5
  },
  "Osmaniye": {
   "cells": 552,
   "launch_points": 2,
-  "travel_matrix_s": 0.9,
+  "travel_matrix_s": 0.4,
   "damage_layer_h": 55.75,
   "drone_plan_pre": [
    {
     "batch": 0,
     "nodes": 250,
     "sorties": 27,
-    "solve_s": 71.84
+    "solve_s": 21.83
    },
    {
     "batch": 1,
     "nodes": 250,
     "sorties": 28,
-    "solve_s": 54.29
+    "solve_s": 15.82
    },
    {
     "batch": 2,
     "nodes": 52,
     "sorties": 7,
-    "solve_s": 9.25
+    "solve_s": 2.57
    }
   ],
   "drone_plan_post": [
@@ -119,47 +119,47 @@
     "batch": 100,
     "nodes": 30,
     "sorties": 4,
-    "solve_s": 3.62
+    "solve_s": 1.05
    }
   ],
-  "max_batch_solve_s": 71.84,
+  "max_batch_solve_s": 21.83,
   "sorties": {
    "pre": 62,
    "post": 4,
    "baseline": 59
   },
-  "simulation_s_per_run": 0.32,
-  "total_s": 245.3
+  "simulation_s_per_run": 0.14,
+  "total_s": 85.6
  },
  "Kahramanmaras": {
   "cells": 915,
   "launch_points": 2,
-  "travel_matrix_s": 3.7,
+  "travel_matrix_s": 1.8,
   "damage_layer_h": 55.74,
   "drone_plan_pre": [
    {
     "batch": 0,
     "nodes": 250,
     "sorties": 29,
-    "solve_s": 6.38
+    "solve_s": 1.76
    },
    {
     "batch": 1,
     "nodes": 250,
     "sorties": 29,
-    "solve_s": 33.02
+    "solve_s": 9.18
    },
    {
     "batch": 2,
     "nodes": 250,
     "sorties": 31,
-    "solve_s": 5.58
+    "solve_s": 1.62
    },
    {
     "batch": 3,
     "nodes": 165,
     "sorties": 21,
-    "solve_s": 26.54
+    "solve_s": 7.39
    }
   ],
   "drone_plan_post": [
@@ -167,17 +167,17 @@
     "batch": 100,
     "nodes": 30,
     "sorties": 5,
-    "solve_s": 3.43
+    "solve_s": 0.6
    }
   ],
-  "max_batch_solve_s": 33.02,
+  "max_batch_solve_s": 9.18,
   "sorties": {
    "pre": 110,
    "post": 5,
    "baseline": 104
   },
-  "simulation_s_per_run": 0.6,
-  "total_s": 240.0
+  "simulation_s_per_run": 0.21,
+  "total_s": 73.9
  },
  "Fethiye": {
   "cells": 2123,

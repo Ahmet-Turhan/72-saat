@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = ROOT / "data/panel"
 NAME = "saat72-demo-data.zip"
-TAG = "demo-data-v4"
+TAG = "demo-data-v5"
 URL = f"https://github.com/Ahmet-Turhan/72-saat/releases/download/{TAG}/{NAME}"
 MAX_BYTES = 200 * 2**20
 
