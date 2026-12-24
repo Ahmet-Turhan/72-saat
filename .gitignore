@@ -9,6 +9,7 @@ data/raw/
 data/samples/
 data/processed/*
 data/panel/
+data/pilot/
 !data/processed/.gitkeep
 *.tif
 *.tiff

@@ -203,3 +203,11 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Information type** (estimate, entered by hand, example) has its own symbol and underline, not only a colour. Drill mode has a striped frame, a real event a solid red bar.
 - **Missing data is listed, not filled in:** hydrants, fire stations, assembly points, summer population, neighbourhood boundaries.
 - **Map:** OpenFreeMap vector tiles with an own light and dark style, ESA WorldCover land cover as a class image coloured in the browser, terrain shading, optional Sentinel-2 mosaic. The earlier panel is unchanged and moves to `/dogrulama`; old `?area=` links still work.
+
+## D-030 Pilot: one layout, all of Muğla, stored records
+- **Layout:** map with a side column (layout A of D-029); the approve button stays visible at the bottom of the column. Layout B left less than half of the screen to the map and is removed.
+- **No example fire any more:** wind sector and distance rings need no spread calculation, so an incident can be opened anywhere in the province. Wind is entered by hand and may be unknown; then no direction is shown and the first task is to find it out. Points outside the province or on water are refused, and a click made from far out only zooms in.
+- **Map data:** 13 districts, 1,014 settlements, 55 neighbourhood boundaries. WorldCover is served as class tiles (zoom 8–12, 515 files, 2.6 MB) and coloured in the browser. The build no longer runs a spread model; `scripts/spread_trial.py` keeps the test of D-028.
+- **Population per settlement:** each HRSL pixel goes to the nearest settlement within 2.5 km; a town name gets no share where its neighbourhoods are mapped. These are not official neighbourhood figures.
+- **Records: SQLite from the Python standard library.** One desk and few writes do not need a database server, and a single file is easy to back up. PostgreSQL would be the step for several desks. The log is append-only (update and delete are blocked by triggers), so earlier wind values and plans stay readable. Entries hold time and duty, never a person's name, and are marked as identity not verified.
+- **Drills only:** the API accepts no real incident until login and permissions exist. The server is bound to the local address.

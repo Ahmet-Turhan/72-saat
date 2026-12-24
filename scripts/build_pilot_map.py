@@ -1,18 +1,18 @@
-"""Fethiye pilot ekranı için harita verisi ve ÖRNEK yangın: web/public/pilot/ altına yazar.
+"""Muğla pilot ekranının harita verisi.
 
-- arazi.png: ESA WorldCover 2021 (orman, makilik, tarım, yerleşim ...) – Web Mercator, ~20 m
-- harita.json: yerleşim yerleri (OSM; sınırı olanlar ayrıca çokgen), hastane/okul/itfaiye/su noktaları, eksik veri listesi
-- ornek.json: Kayaköy yakınında örnek yangın (varsayılan rüzgâr); gerçek zamanlı hesap değildir
+- web/public/pilot/harita.json: il ve ilçe sınırı, yerleşimler (yaklaşık nüfusuyla), mahalle sınırları, tesisler
+- web/public/pilot/arazi/{z}/{x}/{y}.png: ESA WorldCover 2021 sınıf karoları (piksel = sınıf no; renk ekranda verilir)
 
-Nüfus: Meta HRSL (250 m hücreler), en yakın yerleşim adına toplanır; mahalle resmî nüfusu değildir.
-Kullanım: python -I scripts/build_pilot_map.py
+Nüfus: Meta HRSL (30 m) pikselleri en yakın yerleşim adına toplanır; mahallenin resmî nüfusu değildir, turisti içermez.
+Kullanım: python -I scripts/build_pilot_map.py [--only harita|arazi]
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import geopandas as gpd
@@ -21,190 +21,181 @@ import pandas as pd
 import pyogrio
 import rasterio
 from PIL import Image
-from rasterio.features import shapes
+from rasterio.features import geometry_mask
 from rasterio.transform import from_bounds
-from rasterio.warp import Resampling, reproject, transform_bounds
+from rasterio.warp import Resampling, reproject
+from rasterio.windows import from_bounds as window_from_bounds
 from scipy.spatial import cKDTree
-from shapely.geometry import shape
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-from saat72.fire.spread import arrival_time_hourly
-
-BBOX = (28.90, 36.45, 29.30, 36.75)
+BBOX = (27.15, 36.25, 29.85, 37.65)
 CRS = "EPSG:32635"
 OUT = ROOT / "web/public/pilot"
 PBF = ROOT / "data/raw/osm/turkey-261219.osm.pbf"
 CACHE = ROOT / "data/processed/pilot"
 OSM_DATE, WC_DATE = "2026-12-19", "2021"
 WC = "/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E027_Map.tif"
-DEM = "/vsicurl/https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif"
-# WorldCover sınıfı → ekrandaki sınıf numarası (arazi.png palet dizini)
+HRSL = "/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/v1.5/cog_globallat_30_lon_20_general-v1.5.2.tif"
+# WorldCover sınıfı → karodaki sınıf numarası (web/src/pilot/style.ts LAND sırası)
 CLASSES = {10: 1, 20: 2, 30: 3, 40: 4, 50: 5, 60: 6, 80: 7, 90: 3, 95: 1}
-FUEL = {10: 1.0, 20: 1.0, 30: 1.0, 40: 0.5, 90: 0.5}
-
-# Örnek yangın: hepsi varsayım
-IGNITION = (29.0765, 36.5735)
-WIND_TO, WIND_KMH, HOURS = 112.0, 20.0, 24
-R_FLAT, WIND_COEF = 120.0, 0.3
-BAND = (0.6, 1.6)                 # hızlı ve yavaş durum: örnek bandın çarpanları
-STEPS = [1, 3, 6, 12, 24]
-NEARBY_M = 7000
+ZOOMS = range(8, 13)               # z12 ≈ 30 m; daha yakında karo büyütülür
+BUFFER_M = 5000                    # il sınırının hemen dışındaki yerleşimler de gösterilir
+PLACES = ["city", "town", "village", "suburb", "quarter", "neighbourhood", "hamlet"]
+WHERE = "boundary = 'administrative' OR natural = 'water' OR landuse = 'reservoir' OR amenity IS NOT NULL"
 
 
 def _layer(layer: str) -> gpd.GeoDataFrame:
-    # ülke dosyasını taramak dakikalar sürer: bölge parçası bir kez kesilir
-    f = CACHE / f"osm_{layer}.gpkg"
+    f = CACHE / f"mugla_{layer}.gpkg"             # ülke dosyasını taramak ~3 dk: parça bir kez kesilir
     if not f.exists():
         CACHE.mkdir(parents=True, exist_ok=True)
-        pyogrio.read_dataframe(PBF, layer=layer, bbox=(28.85, 36.42, 29.40, 36.88)).to_file(f)
-    return pyogrio.read_dataframe(f, bbox=BBOX)
+        pyogrio.read_dataframe(PBF, layer=layer, bbox=BBOX, where=WHERE if layer == "multipolygons" else None).to_file(f)
+    return pyogrio.read_dataframe(f)
 
 
-def read_osm() -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
-    with ThreadPoolExecutor(2) as ex:
-        p, m = ex.map(_layer, ("points", "multipolygons"))
-    return p, m
+def population_points() -> tuple[np.ndarray, np.ndarray]:
+    """Nüfuslu HRSL pikselleri: UTM koordinat ve kişi sayısı."""
+    with rasterio.open(HRSL) as src:
+        win = window_from_bounds(*BBOX, src.transform).round_offsets().round_lengths()
+        a, tr = src.read(1, window=win), src.window_transform(win)
+    r, c = np.nonzero(np.nan_to_num(a) > 0)
+    x, y = rasterio.transform.xy(tr, r, c)
+    pts = gpd.GeoSeries(gpd.points_from_xy(x, y), crs=4326).to_crs(CRS)
+    return np.c_[pts.x, pts.y], a[r, c]
 
 
-def landcover() -> np.ndarray:
-    b = transform_bounds(4326, 3857, *BBOX)
-    res = 25.0                                    # Mercator metre; bu enlemde ~20 m yer mesafesi
-    w, h = round((b[2] - b[0]) / res), round((b[3] - b[1]) / res)
-    out = np.zeros((h, w), np.uint8)
-    with rasterio.open(WC) as src:
-        reproject(rasterio.band(src, 1), out, dst_transform=from_bounds(*b, w, h), dst_crs=3857, resampling=Resampling.mode)
-    lut = np.zeros(256, np.uint8)
-    for k, v in CLASSES.items():
-        lut[k] = v
-    return lut[out]
+def assign_population(xy: np.ndarray, kinds: np.ndarray, pts: np.ndarray, pop: np.ndarray, max_m: float = 2500) -> np.ndarray:
+    """Pikselleri en yakın yerleşime toplar. Mahalleleri haritada olan şehir ve ilçe merkezi adı ayrıca pay almaz."""
+    big, small = np.isin(kinds, ["city", "town"]), np.isin(kinds, ["suburb", "quarter", "neighbourhood"])
+    use = ~big
+    if big.any() and small.any():
+        use |= big & (cKDTree(xy[small]).query(xy)[0] > 2000)
+    else:
+        use |= big
+    idx = np.flatnonzero(use)
+    d, near = cKDTree(xy[idx]).query(pts)
+    ok = d <= max_m
+    return np.bincount(idx[near[ok]], weights=pop[ok], minlength=len(xy))
 
 
-def places(p: gpd.GeoDataFrame, m: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    a = p[p.place.isin(["town", "village", "suburb", "neighbourhood", "hamlet"]) & p.name.notna()][["name", "place", "geometry"]].copy()
-    a["name"] = a.name.str.replace(r"\s+(Mah\.|Mahallesi)$", "", regex=True)
-    a = a.drop_duplicates("name").reset_index(drop=True)
-    poly = m[(m.admin_level == "8")].copy()
-    poly["name"] = poly.name.str.replace(r"\s+Mahallesi$", "", regex=True)
-    a["has_boundary"] = a.name.isin(poly.name)
-    return a
+def drop_near_duplicates(a: gpd.GeoDataFrame, within_m: float = 3000) -> gpd.GeoDataFrame:
+    """Aynı ad 3 km içinde iki kez geçerse biri kalır; uzaktaki adaş yerleşimler korunur."""
+    a = a.assign(rank=a.place.map({k: i for i, k in enumerate(PLACES)})).sort_values("rank", kind="stable").reset_index(drop=True)
+    xy, keep, seen = np.c_[a.geometry.x, a.geometry.y], [], {}
+    for i, n in enumerate(a["name"]):
+        if all(np.hypot(*(xy[i] - xy[j])) > within_m for j in seen.get(n, [])):
+            keep.append(i)
+            seen.setdefault(n, []).append(i)
+    return a.iloc[keep].drop(columns="rank").reset_index(drop=True)
 
 
-def facilities(p: gpd.GeoDataFrame, m: gpd.GeoDataFrame) -> dict:
-    tags = p.other_tags.fillna("")
-    out = {}
+def rings(g, tol: float) -> list:
+    g = gpd.GeoSeries([g], crs=CRS).simplify(tol).to_crs(4326).iloc[0]
+    return [[[round(x, 5), round(y, 5)] for x, y in q.exterior.coords] for q in getattr(g, "geoms", [g])]
+
+
+def facilities(p: gpd.GeoDataFrame, m: gpd.GeoDataFrame, area) -> dict:
+    tags, out = p.other_tags.fillna(""), {}
     for key, kinds in (("hospital", ["hospital", "clinic"]), ("school", ["school"]), ("fire_station", ["fire_station"])):
         a = p[tags.str.contains("|".join(f'"amenity"=>"{k}"' for k in kinds))][["name", "geometry"]]
         b = m[m.amenity.isin(kinds)][["name", "geometry"]].copy()
-        b["geometry"] = b.geometry.representative_point()
+        b["geometry"] = b.representative_point()
         out[key] = pd.concat([a, b])
     out["hydrant"] = p[tags.str.contains('"emergency"=>"fire_hydrant"')][["name", "geometry"]]
     out["water_tank"] = p[tags.str.contains("water_tank|storage_tank|water_tower")][["name", "geometry"]]
-    pond = m[(m.natural == "water") | (m.landuse == "reservoir")][["name", "geometry"]].copy()
-    pond = pond[pond.to_crs(CRS).area >= 2000]     # küçük süs havuzları hariç
-    pond["geometry"] = pond.geometry.representative_point()
+    pond = m[((m.natural == "water") | (m.landuse == "reservoir")) & (m.area >= 2000)][["name", "geometry"]].copy()
+    pond["geometry"] = pond.representative_point()     # 2000 m² altı süs havuzu sayılır
     out["pond"] = pond
-    return {k: [[None if pd.isna(n) else n, round(g.x, 5), round(g.y, 5)] for n, g in zip(v["name"], v.geometry, strict=True)
-                if BBOX[0] <= g.x <= BBOX[2] and BBOX[1] <= g.y <= BBOX[3]] for k, v in out.items()}
+    res = {}
+    for k, v in out.items():
+        g = gpd.GeoDataFrame(v, crs=CRS)
+        g = g[g.within(area)].to_crs(4326)
+        res[k] = [[None if pd.isna(n) else n, round(q.x, 5), round(q.y, 5)] for n, q in zip(g["name"], g.geometry, strict=True)]
+    return res
 
 
-def utm_grid(res: float = 50.0) -> tuple[np.ndarray, np.ndarray, rasterio.Affine]:
-    b = transform_bounds(4326, CRS, *BBOX)
-    w, h = round((b[2] - b[0]) / res), round((b[3] - b[1]) / res)
-    tr = from_bounds(b[0], b[1], b[0] + w * res, b[1] + h * res, w, h)
-    lut = np.zeros(256, np.float32)
-    for k, v in FUEL.items():
+def build_info() -> None:
+    with ThreadPoolExecutor(3) as ex:
+        fp, fm, fn = ex.submit(_layer, "points"), ex.submit(_layer, "multipolygons"), ex.submit(population_points)
+        p, m, (pts, pop) = fp.result().to_crs(CRS), fm.result().to_crs(CRS), fn.result()
+    m["geometry"] = m.make_valid()
+    prov = m[(m.admin_level == "4") & (m.name == "Muğla")].geometry.iloc[0]
+    near = prov.buffer(BUFFER_M)
+    dist = m[(m.admin_level == "6") & m.representative_point().within(prov) & (m.name != "Kara Ada")][["name", "geometry"]]
+    hood = m[(m.admin_level == "8") & m.representative_point().within(prov)][["name", "geometry"]].copy()
+
+    pl = p[p.place.isin(PLACES) & p.name.notna() & p.within(near)][["name", "place", "geometry"]].copy()
+    pl["name"] = pl.name.str.replace(r"\s+(Mah\.|Mahallesi)$", "", regex=True)
+    pl = drop_near_duplicates(pl)
+    pl["district"] = gpd.sjoin(pl[["geometry"]], dist, how="left", predicate="within").groupby(level=0)["name"].first()
+    pl["pop"] = assign_population(np.c_[pl.geometry.x, pl.geometry.y], pl.place.to_numpy(), pts, pop)
+    ll = pl.to_crs(4326).geometry
+    places = [[n, k, round(g.x, 5), round(g.y, 5), None if pd.isna(d) else d, round(q) if q >= 20 else None]
+              for n, k, g, d, q in zip(pl["name"], pl.place, ll, pl.district, pl["pop"], strict=True)]
+    data = {"osm_date": OSM_DATE, "landcover_date": WC_DATE, "province": rings(prov, 60),
+            "districts": [{"name": n, "rings": rings(g, 60)} for n, g in zip(dist["name"], dist.geometry, strict=True)],
+            "boundaries": [{"name": n, "rings": rings(g, 15)} for n, g in zip(hood["name"], hood.geometry, strict=True)],
+            "facilities": facilities(p, m, prov), "places": places}
+    f = OUT / "harita.json"
+    f.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    inside = gpd.GeoSeries(gpd.points_from_xy(*pts.T), crs=CRS).within(prov).to_numpy()
+    print("ilçe", sorted(dist["name"]), "| yer", len(places), "| nüfussuz", sum(q[5] is None for q in places), "| mahalle sınırı", len(hood))
+    print({k: len(v) for k, v in data["facilities"].items()}, f.stat().st_size // 1024, "KB")
+    print("HRSL il toplamı", round(pop[inside].sum()), "| yerleşimlere atanan", sum(q[5] or 0 for q in places))
+    print([q for q in places if q[0] in ("Kayaköy", "Ölüdeniz", "Ovacık", "Fethiye", "Marmaris", "Bodrum")])
+
+
+def _tile(job: tuple) -> int:
+    z, x, y, src, tr, outline = job
+    n, half = 2 ** z, 20037508.342789244
+    s = 2 * half / n
+    b = (-half + x * s, half - (y + 1) * s, -half + (x + 1) * s, half - y * s)
+    out, t = np.zeros((256, 256), np.uint8), from_bounds(*b, 256, 256)
+    reproject(np.load(src, mmap_mode="r"), out, src_transform=tr, src_crs=4326, dst_transform=t, dst_crs=3857, resampling=Resampling.mode)
+    out[geometry_mask([outline], (256, 256), t)] = 0            # il dışı boş: altlık harita görünür
+    if not out.any():
+        return 0
+    f = OUT / f"arazi/{z}/{x}/{y}.png"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    im = Image.fromarray(out, "P")
+    im.putpalette([v for i in range(8) for v in (i, i, i)])     # 3 bitlik palet: kırmızı kanal = sınıf no
+    im.save(f, optimize=True, bits=4)
+    return f.stat().st_size
+
+
+def _tile_xy(z: int, lon: float, lat: float) -> tuple[int, int]:
+    return int((lon + 180) / 360 * 2 ** z), int((1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2 * 2 ** z)
+
+
+def build_tiles() -> None:
+    lut = np.zeros(256, np.uint8)
+    for k, v in CLASSES.items():
         lut[k] = v
-    fuel, dem = np.zeros((h, w), np.float32), np.zeros((h, w), np.float32)
-    with rasterio.open(WC) as src:
-        win = src.window(*BBOX).round_offsets().round_lengths()
-        reproject(lut[src.read(1, window=win)], fuel, src_transform=src.window_transform(win), src_crs=src.crs,
-                  dst_transform=tr, dst_crs=CRS, resampling=Resampling.average)
-    for lon in (28, 29):
-        n = f"Copernicus_DSM_COG_10_N36_00_E{lon:03d}_00_DEM"
-        t = np.full((h, w), np.nan, np.float32)
-        with rasterio.open(DEM.format(n=n)) as src:
-            reproject(rasterio.band(src, 1), t, dst_transform=tr, dst_crs=CRS, dst_nodata=np.nan, resampling=Resampling.average)
-        dem = np.where(np.isnan(t), dem, t)
-    return fuel, dem, tr
-
-
-def contour(t: np.ndarray, hour: float, tr: rasterio.Affine) -> list:
-    """Varış ≤ hour alanının dış sınırı (yumuşatılmış), en büyük parçalar, enlem/boylam."""
-    g = [shape(s) for s, v in shapes((t <= hour).astype(np.uint8), transform=tr) if v == 1]
-    g = gpd.GeoSeries(g, crs=CRS).buffer(60).union_all().buffer(-60).simplify(25)
-    geoms = getattr(g, "geoms", [g])
-    parts = gpd.GeoSeries([x for x in geoms if x.area > 5000 or len(geoms) == 1], crs=CRS).to_crs(4326)
-    return [[[round(x, 5), round(y, 5)] for x, y in q.exterior.coords] for q in parts if q.geom_type == "Polygon"]
-
-
-def example_fire(pl: gpd.GeoDataFrame) -> dict:
-    fuel, dem, tr = utm_grid()
-    ig = gpd.GeoSeries(gpd.points_from_xy([IGNITION[0]], [IGNITION[1]]), crs=4326).to_crs(CRS).iloc[0]
-    c, r = (int(v) for v in ~tr * (ig.x, ig.y))
-    src = np.zeros(fuel.shape, bool)
-    src[r - 1:r + 2, c - 1:c + 2] = fuel[r - 1:r + 2, c - 1:c + 2] > 0
-    if not src.any():
-        raise ValueError("example ignition is not burnable")
-    run = lambda k, n: arrival_time_hourly(fuel, 50.0, src, R_FLAT * k, np.full(n, WIND_TO), np.full(n, WIND_KMH), WIND_COEF, dem)
-    mid, fast, slow = run(1.0, HOURS), run(BAND[1], HOURS), run(BAND[0], HOURS)
-    # nüfus hücreleri → en yakın yerleşim adı; varış = o yerleşimin nüfuslu hücrelerine en erken ulaşma
-    fire = json.loads((ROOT / "data/panel/Oludeniz/fire.json").read_text(encoding="utf-8"))
-    o = fire["origin"]
-    cells = pd.DataFrame([{"x": o[0] + q["c"][0] / 1e6, "y": o[1] + q["c"][1] / 1e6, "pop": q["population"] or 0,
-                           "bld": q["n_buildings"] or 0} for q in fire["cells"]])
-    cells = cells[(cells["pop"] > 0) | (cells.bld > 0)]
-    xy = gpd.GeoSeries(gpd.points_from_xy(cells.x, cells.y), crs=4326).to_crs(CRS)
-    named = pl[pl.place != "town"].to_crs(CRS)
-    dist, near = cKDTree(np.c_[named.geometry.x, named.geometry.y]).query(np.c_[xy.x, xy.y])
-    cells["place"] = np.where(dist <= 2500, named.name.to_numpy()[near], None)
-    cc, rr = ~tr * (xy.x.to_numpy(), xy.y.to_numpy())
-    rr, cc = rr.astype(int), cc.astype(int)
-    ok = (rr > 2) & (cc > 2) & (rr < fuel.shape[0] - 3) & (cc < fuel.shape[1] - 3)
-    cells, rr, cc = cells[ok].copy(), rr[ok], cc[ok]
-    # yerleşim hücresi yanmaz sınıfta olabilir: çevresindeki 250 m'lik alanda en erken varış
-    for k, t in (("mid", mid), ("fast", fast), ("slow", slow)):
-        cells[k] = [t[a - 2:a + 3, b - 2:b + 3].min() for a, b in zip(rr, cc, strict=True)]
-    rows = []
-    for name, g in cells.dropna(subset="place").groupby("place"):
-        q = named[named.name == name].geometry.iloc[0]
-        # hesapta ulaşılmayan yakın yerler de yazılır (first = null): mesafe gösterimi hesaba bağlı değildir
-        if g["pop"].sum() < 20 or not (np.isfinite(g.fast.min()) or q.distance(ig) <= NEARBY_M):
-            continue
-        num = lambda v: round(float(v), 1) if np.isfinite(v) else None
-        rows.append({"name": name, "population": round(float(g["pop"].sum())), "buildings": int(g.bld.sum()),
-                     "first": num(g.fast.min()), "mid": num(g.mid.min()), "late": num(g.slow.min()),
-                     "distance_km": round(float(q.distance(ig)) / 1000, 1),
-                     "bearing": round(float(np.degrees(np.arctan2(q.x - ig.x, q.y - ig.y))) % 360)})
-    rows.sort(key=lambda v: (v["first"] is None, v["first"] or 0, v["distance_km"]))
-    ha = lambda t, h: round(float((t <= h).sum()) * 0.25)
-    return {"ignition": list(IGNITION), "wind": {"to_deg": WIND_TO, "kmh": WIND_KMH},
-            "steps": [{"h": h, "mid": contour(mid, h, tr), "outer": contour(fast, h, tr), "ha": [ha(slow, h), ha(fast, h)]}
-                      for h in STEPS], "places": rows}
+    with rasterio.open(WC, OVERVIEW_LEVEL=0) as src:             # 20 m yeterli: karolar en çok ~30 m
+        win = window_from_bounds(*BBOX, src.transform).round_offsets().round_lengths()
+        lc, tr = lut[src.read(1, window=win)], src.window_transform(win)
+    src = CACHE / "landcover_20m.npy"
+    np.save(src, lc)
+    m = _layer("multipolygons")
+    prov = m[(m.admin_level == "4") & (m.name == "Muğla")].to_crs(3857).geometry.iloc[0].simplify(30)
+    jobs = []
+    for z in ZOOMS:
+        (x0, y0), (x1, y1) = _tile_xy(z, BBOX[0], BBOX[3]), _tile_xy(z, BBOX[2], BBOX[1])
+        jobs += [(z, x, y, src, tr, prov) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+    with ProcessPoolExecutor(8) as ex:
+        sizes = [s for s in ex.map(_tile, jobs, chunksize=8) if s]
+    print("karo", len(sizes), "toplam", round(sum(sizes) / 1e6, 1), "MB")
 
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", choices=["harita", "arazi"])
+    only = ap.parse_args().only
     OUT.mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(2) as ex:
-        f_osm, f_lc = ex.submit(read_osm), ex.submit(landcover)
-        (p, m), lc = f_osm.result(), f_lc.result()
-    Image.fromarray(lc, "L").save(OUT / "arazi.png", optimize=True)
-    pl = places(p, m)
-    bnd = m[m.admin_level == "8"].copy()
-    bnd["geometry"] = bnd.to_crs(CRS).simplify(15).to_crs(4326)
-    polys = [{"name": n, "rings": [[[round(x, 5), round(y, 5)] for x, y in q.exterior.coords] for q in getattr(g, "geoms", [g])]}
-             for n, g in zip(bnd.name, bnd.geometry, strict=True)]
-    data = {"bbox": BBOX, "osm_date": OSM_DATE, "landcover_date": WC_DATE, "facilities": facilities(p, m), "boundaries": polys,
-            "places": [[n, k, round(g.x, 5), round(g.y, 5), bool(b)] for n, k, g, b in
-                       zip(pl.name, pl.place, pl.geometry, pl.has_boundary, strict=True)]}
-    (OUT / "harita.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    fire = example_fire(pl)
-    (OUT / "ornek.json").write_text(json.dumps(fire, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print({k: len(v) for k, v in data["facilities"].items()}, len(data["places"]), "yer", len(polys), "sınır")
-    for r in fire["places"]:
-        print(r)
-    print([(s["h"], s["ha"], len(s["mid"])) for s in fire["steps"]], {f.name: f.stat().st_size // 1024 for f in OUT.iterdir()})
+    if only != "arazi":
+        build_info()
+    if only != "harita":
+        build_tiles()
 
 
 if __name__ == "__main__":

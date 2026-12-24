@@ -1,0 +1,158 @@
+"""Olay kayıtları: SQLite'ta yalnız eklenen bir günlük. Kayıt silinmez ve değiştirilmez; durum günlükten okunur.
+
+Kişi adı tutulmaz: yalnız görev (ör. "Nöbetçi görevli") ve kimliğin doğrulanmadığı bilgisi yazılır.
+Dosya yolu SAAT72_DB ile değişir. Giriş ve yetki yoktur: sunucu yalnız yerel adresten açılmalıdır.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+DB = Path(os.environ.get("SAAT72_DB", Path(__file__).resolve().parents[3] / "data/pilot/kayitlar.db"))
+BBOX = (27.0, 36.2, 30.0, 37.7)                    # Muğla ve çevresi
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS incident (
+  id INTEGER PRIMARY KEY, hazard TEXT NOT NULL, mode TEXT NOT NULL, lon REAL NOT NULL, lat REAL NOT NULL,
+  started_at TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS log (
+  id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL REFERENCES incident(id), at TEXT NOT NULL,
+  role TEXT NOT NULL, identity_verified INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS log_incident ON log(incident_id, id);
+CREATE TRIGGER IF NOT EXISTS log_no_update BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS log_no_delete BEFORE DELETE ON log BEGIN SELECT RAISE(ABORT, 'log is append-only'); END;
+"""
+Role = Literal["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Basın", "Muhtar"]
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+router = APIRouter(prefix="/api/incidents", tags=["incidents"])
+
+
+class _In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Wind(_In):
+    """Rüzgâr: geldiği yön (derece) ve hız. Kaynağı her zaman yazılır."""
+    from_deg: Annotated[float, Field(ge=0, lt=360)]
+    kmh: Annotated[float, Field(ge=0, le=200)]
+    source: Literal["manual"] = "manual"
+
+
+class NewIncident(_In):
+    hazard: Literal["wildfire"] = "wildfire"
+    mode: Literal["drill"]                         # gerçek olay, giriş ve yetki eklenene kadar kapalı
+    lon: Annotated[float, Field(ge=BBOX[0], le=BBOX[2])]
+    lat: Annotated[float, Field(ge=BBOX[1], le=BBOX[3])]
+    started_at: AwareDatetime
+    wind: Wind | None = None                       # bilinmiyorsa boş kalır, uydurulmaz
+    role: Role = "Nöbetçi görevli"
+
+    @field_validator("started_at")
+    @classmethod
+    def _not_future(cls, v: datetime) -> datetime:
+        if v > datetime.now(UTC) + timedelta(minutes=5):
+            raise ValueError("start time is in the future")
+        return v
+
+
+class PlanItem(_In):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,40}$")]
+    title: Text
+    who: Role
+    state: Literal["ok", "off"]
+    edited: bool = False
+
+
+class NewEntry(_In):
+    """Günlüğe eklenebilen kayıtlar: rüzgâr değişikliği, plan onayı, kapatma."""
+    kind: Literal["wind", "plan", "close"]
+    role: Role = "Nöbetçi görevli"
+    wind: Wind | None = None
+    items: Annotated[list[PlanItem], Field(max_length=30)] | None = None
+
+    @model_validator(mode="after")
+    def _payload(self) -> NewEntry:
+        if self.kind == "plan" and not any(i.state == "ok" for i in self.items or []):
+            raise ValueError("a plan needs at least one approved task")
+        return self
+
+
+@contextmanager
+def _db() -> Iterator[sqlite3.Connection]:
+    DB.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(DB, timeout=10)) as con:
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys = ON")
+        con.executescript(SCHEMA)
+        with con:                                  # hata olursa işlem geri alınır
+            yield con
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _add(con: sqlite3.Connection, iid: int, role: str, kind: str, data: dict) -> None:
+    con.execute("INSERT INTO log(incident_id, at, role, kind, data) VALUES (?,?,?,?,?)",
+                (iid, _now(), role, kind, json.dumps(data, ensure_ascii=False)))
+
+
+def _read(con: sqlite3.Connection, iid: int) -> dict:
+    row = con.execute("SELECT * FROM incident WHERE id = ?", (iid,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "unknown incident")
+    log = [{"at": r["at"], "role": r["role"], "identity_verified": bool(r["identity_verified"]), "kind": r["kind"],
+            **json.loads(r["data"])} for r in con.execute("SELECT * FROM log WHERE incident_id = ? ORDER BY id", (iid,))]
+    last = lambda *kinds: next((e for e in reversed(log) if e["kind"] in kinds), None)
+    return {**dict(row), "wind": last("open", "wind")["wind"], "plan": last("plan"), "closed": last("close") is not None, "log": log}
+
+
+@router.get("")
+def list_incidents() -> list[dict]:
+    with _db() as con:
+        return [_read(con, r["id"]) for r in con.execute("SELECT id FROM incident ORDER BY id DESC LIMIT 50").fetchall()]
+
+
+@router.get("/{iid}")
+def get_incident(iid: int) -> dict:
+    with _db() as con:
+        return _read(con, iid)
+
+
+@router.post("", status_code=201)
+def open_incident(body: NewIncident) -> dict:
+    with _db() as con:
+        iid = con.execute("INSERT INTO incident(hazard, mode, lon, lat, started_at, created_at) VALUES (?,?,?,?,?,?)",
+                          (body.hazard, body.mode, body.lon, body.lat, body.started_at.astimezone(UTC).isoformat(timespec="seconds"),
+                           _now())).lastrowid
+        _add(con, iid, body.role, "open", {"wind": body.wind.model_dump() if body.wind else None})
+        return _read(con, iid)
+
+
+@router.post("/{iid}/log", status_code=201)
+def add_entry(iid: int, body: NewEntry) -> dict:
+    with _db() as con:
+        con.execute("BEGIN IMMEDIATE")             # aynı anda iki masadan yazılırsa kapanmış olaya kayıt düşmesin
+        if _read(con, iid)["closed"]:
+            raise HTTPException(409, "incident is closed")
+        data = {"wind": {"wind": body.wind.model_dump() if body.wind else None}, "close": {},
+                "plan": {"items": [i.model_dump() for i in body.items or []]}}[body.kind]
+        _add(con, iid, body.role, body.kind, data)
+        return _read(con, iid)
