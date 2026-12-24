@@ -87,10 +87,11 @@ export default function App() {
   const onUnit = useCallback((kind: "d" | "t", id: number) => { setUnit({ kind, id }); setView("field"); }, []);
 
   useEffect(() => { setReport("idle"); }, [areaName, lang, time]);   // eski hata iletisi kalmasın
+  const reportMeta = isFire ? (fire.state === "ok" ? fire.value.meta : null) : view === "coord" && d ? d.meta : null;
   const onReport = async () => {
-    if (!d) return;
+    if (!reportMeta) return;
     setReport("busy");
-    try { await downloadReport(d.meta.name, lang, Math.min(time, d.meta.horizon_h)); setReport("idle"); }
+    try { await downloadReport(reportMeta.name, lang, Math.min(time, reportMeta.horizon_h)); setReport("idle"); }
     catch { setReport("error"); }
   };
 
@@ -109,7 +110,7 @@ export default function App() {
           ))}
         </nav>
         <div className="topbar__end">
-          {!isFire && d && view === "coord" && <div className="report">
+          {reportMeta && <div className="report">
             {report === "error" && <span className="report__error small" role="alert">{tr(lang, "reportError")}</span>}
             <button type="button" className="btn" disabled={report === "busy"} aria-busy={report === "busy"} title={tr(lang, "reportHint")} onClick={onReport}>
               {tr(lang, report === "busy" ? "reportBusy" : "report")}

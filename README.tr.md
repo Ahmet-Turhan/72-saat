@@ -16,7 +16,7 @@ Referans olay: 6 Şubat 2023 Kahramanmaraş depremleri. Ana sonuçlar üç çal�
 4. **Kara ekipleri** – OSM yol ağındaki seyahat süresine göre atanır; İHA'nın doğruladığı hücreler önce gelir.
 5. **Simülasyon** – SimPy ile gerçek olay zaman çizgisinde T+0…T+72 saat, rüzgâr ve arıza rastgeleliğiyle 50 eşli tekrar; basit yöntemle (İHA için ızgara tarama, ekip için en yakın hücre) karşılaştırma.
 6. **Karar paneli** – harita katmanları, gerekçeli öncelik listesi, filo durumu, zaman kaydırıcısı, koordinatör ve saha (tablet) görünümleri, Türkçe ve İngilizce.
-7. **PDF rapor** – seçili deprem bölgesinin, zaman kaydırıcısındaki ana ait yazdırılabilir A4 özeti: öncelik haritası, hasar sayıları, gerekçeli öncelik listesi, İHA ve ekip görevleri, simülasyon karşılaştırması (Türkçe veya İngilizce).
+7. **PDF rapor** – seçili deprem bölgesinin, zaman kaydırıcısındaki ana ait yazdırılabilir A4 özeti: öncelik haritası, hasar sayıları, gerekçeli öncelik listesi, İHA ve ekip görevleri, simülasyon karşılaştırması (Türkçe veya İngilizce). Yangın bölgelerinin kendi raporu vardır: yangının ulaştığı alan, tehdit altındaki hücreler, hava aracı görevleri ve doğrulama.
 
 ## Sonuçlar
 

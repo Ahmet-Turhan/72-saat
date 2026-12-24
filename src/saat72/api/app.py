@@ -16,7 +16,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from saat72.api import report
+from saat72.api import report, report_fire
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = Path(os.environ.get("SAAT72_PANEL_DATA", ROOT / "data/panel"))
@@ -49,15 +49,18 @@ def list_areas() -> list[dict]:
 @app.get("/api/areas/{name}/report.pdf")
 def area_report(name: str, t: Annotated[float, Query(ge=0)], lang: Literal["tr", "en"] = "tr") -> Response:
     meta = next((a for a in _areas() if a["name"] == name), None)
-    if meta is None or meta.get("hazard") != "earthquake":
+    kind = {"earthquake": (report, ("cells", "buildings", "timeline", "simulation")),
+            "wildfire": (report_fire, ("fire",))}.get(meta.get("hazard")) if meta else None
+    if kind is None:
         raise HTTPException(404, "no report for this area")
+    module, names = kind
     if t > meta["horizon_h"]:
         raise HTTPException(422, f"t must be at most {meta['horizon_h']}")
-    paths = [DATA / name / f"{k}.json" for k in ("cells", "buildings", "timeline", "simulation")]
+    paths = [DATA / name / f"{k}.json" for k in names]
     if not all(p.exists() for p in paths):
         raise HTTPException(404, "layer not exported")
     layers = [json.loads(p.read_text(encoding="utf-8")) for p in paths]
-    pdf = report.render(report.summarize(meta, *layers, t), lang)
+    pdf = module.render(module.summarize(meta, *layers, t), lang)
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="72saat_{name}_T{t:.0f}_{lang}.pdf"'})
 

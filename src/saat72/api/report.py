@@ -162,6 +162,15 @@ def _simulation(sim: dict) -> dict:
     return out
 
 
+def identity(meta: dict, t: float) -> dict:
+    """Başlıkta gereken bölge, olay ve saat bilgisi."""
+    # eski veri paketinde görünen ad yok: teknik ad kullanılır
+    label = meta.get("label") or meta["name"]
+    return {"label": {"en": label, "tr": meta.get("label_tr") or label}, "role": meta["role"],
+            "event": {"en": meta["event"], "tr": meta.get("event_tr") or meta["event"]},
+            "t": t, "utc": datetime.fromisoformat(meta["origin_utc"]) + timedelta(hours=t)}
+
+
 def summarize(meta: dict, cells: dict, buildings: dict, timeline: dict, simulation: dict, t: float) -> dict:
     """Seçilen T anında raporun bütün içeriği. Hasar katmanı gelmeden hiçbir hasar bilgisi dönmez."""
     layer_h = meta["damage_layer_h"]
@@ -194,10 +203,7 @@ def summarize(meta: dict, cells: dict, buildings: dict, timeline: dict, simulati
     by = {k: [[x for x in plan[p] if x[k] == i] for i in range(meta[m])]
           for k, p, m in (("drone", "flights", "drones"), ("team", "trips", "teams"))}
     return {
-        # eski veri paketinde görünen ad yok: teknik ad kullanılır
-        "label": {"en": meta.get("label") or meta["name"], "tr": meta.get("label_tr") or meta.get("label") or meta["name"]},
-        "role": meta["role"], "event": {"en": meta["event"], "tr": meta.get("event_tr") or meta["event"]},
-        "t": t, "utc": datetime.fromisoformat(meta["origin_utc"]) + timedelta(hours=t),
+        **identity(meta, t),
         "post": post, "damage_layer_h": layer_h,
         "damage_layer_utc": datetime.fromisoformat(meta["damage_layer_utc"]) if layer_h is not None else None,
         "population": meta["population"], "buildings": meta["buildings_total"], "n_cells": len(rows),
@@ -278,11 +284,16 @@ class _Pdf(FPDF):
 
 
 def _summary(pdf: _Pdf, r: dict, s: dict, lang: str) -> None:
-    items = [(s["population"], _num(lang, r["population"])), (s["buildings"], _num(lang, r["buildings"])),
-             (s["cells"], _num(lang, r["n_cells"])),
-             (s["exp_damaged"], _num(lang, r["damage"]["expected"] if r["damage"] else None)),
-             (s["drones"], str(len(r["drones"]))), (s["teams"], str(len(r["teams"]))),
-             (s["seen"], _num(lang, r["n_seen"])), (s["reached"], _num(lang, r["n_reached"]))]
+    figures(pdf, [
+        (s["population"], _num(lang, r["population"])), (s["buildings"], _num(lang, r["buildings"])),
+        (s["cells"], _num(lang, r["n_cells"])),
+        (s["exp_damaged"], _num(lang, r["damage"]["expected"] if r["damage"] else None)),
+        (s["drones"], str(len(r["drones"]))), (s["teams"], str(len(r["teams"]))),
+        (s["seen"], _num(lang, r["n_seen"])), (s["reached"], _num(lang, r["n_reached"]))])
+
+
+def figures(pdf: _Pdf, items: list[tuple[str, str]]) -> None:
+    """Dörderli iki sıra: büyük sayı ve altında adı."""
     y0, w = pdf.get_y(), W / 4
     for i, (label, val) in enumerate(items):
         x, y = pdf.l_margin + (i % 4) * w, y0 + (i // 4) * 13
@@ -313,77 +324,96 @@ def _label_spots(centres: list[tuple[float, float]]) -> list[tuple[float, float]
     return placed
 
 
-def _map(pdf: _Pdf, r: dict, s: dict) -> None:
-    m = r["map"]
-    pts = [p for ring, _ in m["cells"] for p in ring] + m["launches"]
-    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
-    y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
-    kx = math.cos(math.radians((y0 + y1) / 2))  # enlemde boylam kısalması
-    top = pdf.get_y()
-    k = min(W / max((x1 - x0) * kx, 1e-9), (pdf.page_break_trigger - top - 11) / max(y1 - y0, 1e-9))  # mm / derece
-    left = pdf.l_margin + (W - (x1 - x0) * kx * k) / 2
+class Frame:
+    """Harita çerçevesi: (boylam, enlem) → sayfa (mm). Kalan yüksekliğe sığacak ölçeği seçer."""
 
-    def xy(p: tuple[float, float]) -> tuple[float, float]:
-        return left + (p[0] - x0) * kx * k, top + (y1 - p[1]) * k
+    def __init__(self, pdf: _Pdf, pts: list[tuple[float, float]], reserve: float):
+        self.x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+        y0, self.y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+        self.kx = math.cos(math.radians((y0 + self.y1) / 2))  # enlemde boylam kısalması
+        self.top = pdf.get_y()
+        self.k = min(W / max((x1 - self.x0) * self.kx, 1e-9),
+                     (pdf.page_break_trigger - self.top - reserve) / max(self.y1 - y0, 1e-9))  # mm / derece
+        self.w, self.h = (x1 - self.x0) * self.kx * self.k, (self.y1 - y0) * self.k
+        self.left = pdf.l_margin + (W - self.w) / 2
 
-    vmax = max((v for _, v in m["cells"]), default=0) or 1
-    pdf.set_line_width(0.05)
-    pdf.set_draw_color(*RULE)
-    for ring, v in m["cells"]:
-        pdf.set_fill_color(*(round(a + (b - a) * v / vmax) for a, b in zip(RAMP_LO, RAMP_HI, strict=True)))
-        pdf.polygon([xy(p) for p in ring], style="DF")
+    def xy(self, p: tuple[float, float]) -> tuple[float, float]:
+        return self.left + (p[0] - self.x0) * self.kx * self.k, self.top + (self.y1 - p[1]) * self.k
+
+
+def ramp(v: float) -> tuple[int, ...]:
+    return tuple(round(a + (b - a) * v) for a, b in zip(RAMP_LO, RAMP_HI, strict=True))
+
+
+def mark_top(pdf: _Pdf, rings: list[list[tuple[float, float]]]) -> None:
+    """İlk sıradaki hücreler: turuncu çerçeve ve sıra numarası (sayfa koordinatında)."""
     pdf.set_line_width(0.5)
     pdf.set_draw_color(*AMBER)
-    for i in m["top"]:
-        pdf.polygon([xy(p) for p in m["cells"][i][0]], style="D")
+    for ring in rings:
+        pdf.polygon(ring, style="D")
     # numaralar: komşu hücrelerde üst üste binmesin diye yanına çekilir ve ince çizgiyle bağlanır
     pdf.set_font("HG", "B", 7)
-    centres = []
-    for i in m["top"]:
-        ring = [xy(p) for p in m["cells"][i][0]]
-        centres.append((sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)))
+    pdf.set_line_width(0.25)
+    pdf.set_text_color(*INK)
+    centres = [(sum(p[0] for p in r) / len(r), sum(p[1] for p in r) / len(r)) for r in rings]
     for n, (c, (lx, ly)) in enumerate(zip(centres, _label_spots(centres), strict=True), 1):
-        pdf.set_line_width(0.25)
-        pdf.set_draw_color(*AMBER)
         pdf.line(*c, lx, ly)
         pdf.set_fill_color(255, 255, 255)
         pdf.rect(lx - LABEL_W / 2, ly - LABEL_H / 2, LABEL_W, LABEL_H, style="DF")
-        pdf.set_text_color(*INK)
         pdf.set_xy(lx - LABEL_W / 2, ly - LABEL_H / 2)
         pdf.cell(LABEL_W, LABEL_H, str(n), align="C")
     pdf.set_line_width(0.2)
-    pdf.set_fill_color(*BLUE)
-    pdf.set_draw_color(255, 255, 255)
-    for p in m["launches"]:
-        x, y = xy(p)
-        pdf.polygon([(x, y - 2), (x + 1.8, y + 1.3), (x - 1.8, y + 1.3)], style="DF")
 
-    # açıklama satırı: rampa, kalkış noktası, ölçek, kuzey
-    y = top + (y1 - y0) * k + 4
+
+def ramp_legend(pdf: _Pdf, y: float, s: dict) -> float:
+    """Düşük–yüksek rampası; sonraki açıklamanın x konumunu döner."""
     pdf.set_font("HG", "", 8)
     pdf.set_text_color(*MUTED)
     x = pdf.l_margin
     pdf.text(x, y + 2.6, s["low"])
     x += pdf.get_string_width(s["low"]) + 2
     for j in range(20):
-        pdf.set_fill_color(*(round(a + (b - a) * j / 19) for a, b in zip(RAMP_LO, RAMP_HI, strict=True)))
+        pdf.set_fill_color(*ramp(j / 19))
         pdf.rect(x + j * 1.5, y, 1.55, 3, style="F")
     x += 32
     pdf.text(x, y + 2.6, s["high"])
-    x += pdf.get_string_width(s["high"]) + 8
+    return x + pdf.get_string_width(s["high"]) + 8
+
+
+def scale_and_north(pdf: _Pdf, frame: Frame, y: float) -> None:
+    mm_km = frame.k / 111.32
+    km = next((c for c in (10, 5, 2, 1, 0.5) if c * mm_km <= 40), 0.5)
+    x1 = pdf.l_margin + W - 8
+    pdf.set_draw_color(*INK)
+    pdf.set_line_width(0.4)
+    pdf.line(x1 - km * mm_km, y + 1.5, x1, y + 1.5)
+    label = f"{km:g} km"
+    pdf.text(x1 - km * mm_km - pdf.get_string_width(label) - 1.5, y + 2.6, label)
+    pdf.set_fill_color(*INK)
+    pdf.polygon([(x1 + 6, y - 1), (x1 + 7.3, y + 3), (x1 + 6, y + 2.2), (x1 + 4.7, y + 3)], style="F")
+
+
+def _map(pdf: _Pdf, r: dict, s: dict) -> None:
+    m = r["map"]
+    f = Frame(pdf, [p for ring, _ in m["cells"] for p in ring] + m["launches"], 11)
+    vmax = max((v for _, v in m["cells"]), default=0) or 1
+    pdf.set_line_width(0.05)
+    pdf.set_draw_color(*RULE)
+    for ring, v in m["cells"]:
+        pdf.set_fill_color(*ramp(v / vmax))
+        pdf.polygon([f.xy(p) for p in ring], style="DF")
+    mark_top(pdf, [[f.xy(p) for p in m["cells"][i][0]] for i in m["top"]])
+    pdf.set_fill_color(*BLUE)
+    pdf.set_draw_color(255, 255, 255)
+    for p in m["launches"]:
+        x, y = f.xy(p)
+        pdf.polygon([(x, y - 2), (x + 1.8, y + 1.3), (x - 1.8, y + 1.3)], style="DF")
+    y = f.top + f.h + 4
+    x = ramp_legend(pdf, y, s)
     pdf.set_fill_color(*BLUE)
     pdf.polygon([(x, y), (x + 1.6, y + 3), (x - 1.6, y + 3)], style="F")
     pdf.text(x + 3, y + 2.6, s["launch"])
-    mm_km = k / 111.32
-    km = next((c for c in (10, 5, 2, 1, 0.5) if c * mm_km <= 40), 0.5)
-    x1_ = pdf.l_margin + W - 8
-    pdf.set_draw_color(*INK)
-    pdf.set_line_width(0.4)
-    pdf.line(x1_ - km * mm_km, y + 1.5, x1_, y + 1.5)
-    label = f"{km:g} km"
-    pdf.text(x1_ - km * mm_km - pdf.get_string_width(label) - 1.5, y + 2.6, label)
-    pdf.set_fill_color(*INK)
-    pdf.polygon([(x1_ + 6, y - 1), (x1_ + 7.3, y + 3), (x1_ + 6, y + 2.2), (x1_ + 4.7, y + 3)], style="F")
+    scale_and_north(pdf, f, y)
     pdf.set_xy(pdf.l_margin, y + 5)
 
 
@@ -481,16 +511,15 @@ def _sim(pdf: _Pdf, r: dict, s: dict, lang: str) -> None:
     pdf.text_block(s["better"].format(p=f"%{pct}" if lang == "tr" else f"{pct}%"))
 
 
-def render(r: dict, lang: str) -> bytes:
-    """Özet → A4 PDF."""
-    s = T[lang]
-    at = f"T+{_num(lang, r['t'], 1)}"
-    pdf = _Pdf(f"{s['title']}, {r['label'][lang]}, {at}", s["page"])
-    pdf.set_title(f"{s['title']}: {r['label'][lang]} {at}")
+def open_report(r: dict, s: dict, lang: str, lines: list[str]) -> _Pdf:
+    """Yeni PDF ve başlık bölümü: bölge, senaryo etiketi, olay, rapor anı, ek satırlar."""
+    at, label = f"T+{_num(lang, r['t'], 1)}", r["label"][lang]
+    pdf = _Pdf(f"{s['title']}, {label}, {at}", s["page"])
+    pdf.set_title(f"{s['title']}: {label} {at}")
     pdf.set_lang(lang)
     pdf.add_page()
     pdf.text_block(s["title"], 9.5, MUTED, after=0.5)
-    pdf.text_block(r["label"][lang], 22, style="B", after=1)
+    pdf.text_block(label, 22, style="B", after=1)
     if r["role"] == "scenario":
         pdf.set_fill_color(*AMBER)
         pdf.set_text_color(255, 255, 255)
@@ -501,10 +530,19 @@ def render(r: dict, lang: str) -> bytes:
         pdf.text_block(s["scenario"])
     pdf.text_block(f"{s['event']}: {r['event'][lang]}", after=0.5)
     pdf.text_block(f"{s['at']}: {at} ({_when(r['utc'], s)})", style="B", after=0.5)
-    pdf.text_block(s["basis_post" if r["post"] else "basis_pre"], after=0.5)
-    if r["role"] == "hard_case":
-        pdf.text_block(s["hard_case"], after=0.5)
+    for line in lines:
+        pdf.text_block(line, after=0.5)
     pdf.text_block(s["prototype"], 8, MUTED)
+    return pdf
+
+
+def render(r: dict, lang: str) -> bytes:
+    """Özet → A4 PDF."""
+    s = T[lang]
+    lines = [s["basis_post" if r["post"] else "basis_pre"]]
+    if r["role"] == "hard_case":
+        lines.append(s["hard_case"])
+    pdf = open_report(r, s, lang, lines)
     pdf.heading(s["summary"], 40)
     _summary(pdf, r, s, lang)
     pdf.heading(s["map"], 90)
