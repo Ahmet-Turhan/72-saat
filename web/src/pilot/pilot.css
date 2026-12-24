@@ -105,6 +105,11 @@ html, body, #root { height: 100%; }
 .prose8 button[aria-checked="true"], .pspeeds button[aria-checked="true"], .pchips button[aria-pressed="true"] { background: var(--p-main); border-color: var(--p-main); color: var(--p-main-ink); }
 .pspeeds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .pspeeds button { display: grid; gap: 1px; padding: 7px 10px; min-height: 44px; align-content: start; text-align: start; } .pspeeds small { font-weight: 400; font-size: 0.8rem; }
 .pfield--row { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; } .pfield--row input { width: 84px; }
+.pexits { display: grid; gap: 8px; } .pexits p, .pexits ul { margin: 0; } .pexits ul { padding-left: 18px; display: grid; gap: 4px; margin-top: 4px; }
+.pexit { padding: 10px 12px; border: 1px solid var(--p-exit); border-left-width: 6px; border-radius: 6px; background: var(--p-card); } .pexit > strong { color: var(--p-exit); font-weight: 500; } .pexit--cut { background: var(--p-exit); color: var(--p-card); } .pexit--cut > strong { color: inherit; } .pexit b { font-weight: 500; }
+.pilot { --p-exit: #6b1fa0; } [data-theme="dark"] .pilot { --p-exit: #d9a6ff; }
+.pkey__exit { background: var(--p-exit); height: 5px !important; border-radius: 3px; align-self: center; }
+.psingle { display: grid; gap: 8px; } .psingle p { margin: 0; } .psingle ul { list-style: none; margin: 0; padding: 0; } .psingle li { display: grid; gap: 1px; padding: 6px 0; border-top: 1px solid var(--p-line); } .psingle li button { justify-self: start; } .psingle li span { font-size: 0.85rem; color: var(--p-ink2); }
 .pcard { background: var(--p-card); border: 1px solid var(--p-line); border-radius: 6px; padding: 10px 12px; }
 .ptasks h3 { margin: 6px 0 6px; font-size: 0.95rem; font-weight: 500; color: var(--p-ink2); } .ptasks progress { width: 100%; height: 10px; accent-color: var(--p-ok); }
 .ptasks ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .ptasks li.pcard { display: grid; grid-template-columns: 24px 1fr; gap: 10px; } .ptasks li.punit { grid-template-columns: 1fr; }

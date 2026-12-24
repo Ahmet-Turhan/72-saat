@@ -46,11 +46,28 @@ export const placesApi = {
   add: (p: Omit<SavedPlace, "id">) => call<SavedPlace[]>("/api/places", p),
   remove: (id: number) => call<SavedPlace[]>(`/api/places/${id}`, undefined, "DELETE"),
 };
+/** Yol erişimi (sunucu, OSM yol ağı): one = tek çıkış, cut = kapanan yollar yüzünden araç yolu kalmadı, none = haritada araç yolu yok. track: toprak yol sayılırsa çıkış var. */
+export interface Exit { name: string; at: LonLat; state: "one" | "cut" | "none"; track: boolean; road: { name: string | null; km: number; lines: LonLat[][] } | null }
+export interface Access { osm_date: string; places: Exit[] }
+/** Olay çevresindeki yerleşimlerin yol durumu; risk: tek çıkışı rüzgârın ittiği 5 km'lik dilimden geçenler. */
+export interface Roads { osm_date: string; cut: Exit[]; risk: Exit[]; one: Exit[]; none: Exit[] }
+export function roadsOf(a: Access, i: Pick<Incident, "ring" | "lon" | "lat" | "wind">, near: Near[]): Roads {
+  const rank = (e: Exit) => near.findIndex((n) => n.at[0] === e.at[0] && n.at[1] === e.at[1]);
+  const list = a.places.filter((e) => rank(e) >= 0).sort((p, q) => rank(p) - rank(q)), one = list.filter((e) => e.state === "one");
+  const area = hasDir(i.wind) ? [windArea(shapeOf(i), i.wind.from_deg + 180, 5)] : null;
+  // çizgi köşeleri seyrek olabilir: aralar 200 m'de bir yoklanır
+  const hit = (l: LonLat[]) => l.some((p, k) => { if (!k) return inside(area!, p); const q = l[k - 1], n = Math.ceil(kmBearing(q, p).km / 0.2) || 1; return Array.from({ length: n }, (_, j) => (j + 1) / n).some((t) => inside(area!, [q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t])); });
+  const risk = area ? one.filter((e) => e.road!.lines.some(hit)) : [];
+  return { osm_date: a.osm_date, cut: list.filter((e) => e.state === "cut"), risk, one: one.filter((e) => !risk.includes(e)), none: list.filter((e) => e.state === "none") };
+}
+export const roadName = (e: Exit) => e.road?.name ?? "adı haritada yok";
 export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
   open: (b: { mode: "drill"; lon: number; lat: number; started_at: string; wind: WindIn }) => call<Incident>("/api/incidents", b),
   add: (id: number, b: Entry) => call<Incident>(`/api/incidents/${id}/log`, b),
+  access: (id: number) => call<Access>(`/api/incidents/${id}/access`),
+  single: () => call<Access>("/api/roads/single"),
   weather: ([x, y]: LonLat) => call<Forecast>(`/api/weather?lon=${x.toFixed(4)}&lat=${y.toFixed(4)}`),
 };
 

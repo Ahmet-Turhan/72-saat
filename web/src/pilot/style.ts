@@ -1,6 +1,6 @@
 // Harita stili tek işlevde kurulur; durum değişince MapLibre yalnız farkı uygular.
 import { addProtocol, type LayerSpecification, type StyleSpecification } from "maplibre-gl";
-import { FACILITIES, hasDir, windTo, type FacilityKey, type LonLat, type MapInfo, type Road, type Wind } from "./data";
+import { FACILITIES, hasDir, windTo, type Exit, type FacilityKey, type LonLat, type MapInfo, type Road, type Wind } from "./data";
 import { away, center, kmBearing, ringAt, windArea } from "./geo";
 
 export type Theme = "light" | "dark";
@@ -38,6 +38,7 @@ export interface MapState {
   relief: boolean;  // 3D arazi
   theme: Theme; info: MapInfo; sat: boolean; showLand: boolean; shade: boolean; facilities: Set<FacilityKey>;
   fire: { point: LonLat; shape: LonLat[]; drawn: boolean; wind: Wind | null; roads: Road[] } | null; others: LonLat[]; draft: LonLat[];
+  exits: { risk: Exit[]; cut: Exit[] } | null;  // tek çıkış yolları ve yolsuz kalan yerler
   pin: { name: string; at: LonLat } | null;  // aranıp bulunan yer
   ahead: { name: string; at: LonLat }[];  // rüzgârın ittiği yöndeki yerler, yakından uzağa
 }
@@ -51,6 +52,7 @@ const USE: Record<Theme, Record<string, string>> = {
   light: { work: "#dcd2df", closed: "#e2c8c8", park: "#cbe0ae", pitch: "#a6ce8c", beach: "#f7e6a6", bina: "#bfa9a0", "bina-c": "#8b776e", sera: "#e2f0f0", "sera-c": "#93bcc0" },
   dark: { work: "#4a4350", closed: "#553b3b", park: "#35502f", pitch: "#3f6636", beach: "#6b6038", bina: "#7d6e73", "bina-c": "#a5959b", sera: "#48626a", "sera-c": "#6b8a92" },
 };
+const EXIT: Record<Theme, string> = { light: "#6b1fa0", dark: "#d9a6ff" };  // yangın kırmızısından ve ana yol sarısından ayrı
 /** Tesis katmanı açıkken aynı yer ikinci kez yazılmaz. */
 const SAME: Partial<Record<FacilityKey, string[]>> = { fire_station: ["İtfaiye", "İtfaiye (yeri yaklaşık)"], hospital: ["Hastane", "Sağlık ocağı, klinik"], school: ["Okul"] };
 export const RINGS_KM = [1, 3, 5];
@@ -118,6 +120,9 @@ export function buildStyle(s: MapState): StyleSpecification {
     { id: "province", type: "line", source: "province", maxzoom: 14.5, paint: { "line-color": s.sat ? "#ffffff" : c.ink, "line-width": 2.4 } },
     { id: "hood", type: "line", source: "hoods", minzoom: 11, maxzoom: 15, paint: { "line-color": s.sat ? "#ffffff" : c.bound, "line-width": 1, "line-opacity": 0.6, "line-dasharray": [2, 2] } },
   );
+  if (s.exits) add(
+    { id: "exit-c", type: "line", source: "exits", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": halo, "line-width": 9 } },
+    { id: "exit", type: "line", source: "exits", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": EXIT[s.sat ? "dark" : s.theme], "line-width": 5 } });
   if (wind) add(
     { id: "w-cone", type: "fill", source: "wind", filter: ["==", ["get", "k"], "cone"], paint: { "fill-color": c.fire[2], "fill-opacity": 0.22 } },
     { id: "w-ring", type: "line", source: "wind", filter: ["==", ["get", "k"], "ring"], paint: { "line-color": ink, "line-width": 1.4, "line-dasharray": [3, 3] } },
@@ -162,6 +167,9 @@ export function buildStyle(s: MapState): StyleSpecification {
   if (s.others.length) add({ id: "others", type: "circle", source: "others", paint: { "circle-radius": 7, "circle-color": c.halo, "circle-stroke-color": c.fire[1], "circle-stroke-width": 3 } });
   if (s.fire && !s.fire.drawn) add({ id: "ign-ring", type: "circle", source: "ign", paint: { "circle-radius": 15, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": c.fire[1], "circle-stroke-width": 3 } },
     { id: "ign", type: "circle", source: "ign", paint: { "circle-radius": 7, "circle-color": c.fire[1], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
+  if (s.exits) add(
+    { id: "cut", type: "circle", source: "exits", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 17, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": EXIT[s.sat ? "dark" : s.theme], "circle-stroke-width": 4 } },
+    { id: "cut-t", type: "symbol", source: "exits-text", filter: ["==", ["geometry-type"], "Point"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-offset": [0, 1.7], "text-anchor": "top" }, paint: { "text-color": EXIT[s.sat ? "dark" : s.theme], "text-halo-color": halo, "text-halo-width": 2.4 } });
   if (s.pin) add({ id: "pin", type: "circle", source: "pin", paint: { "circle-radius": 10, "circle-color": c.point, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } },
     { id: "pin-name", type: "symbol", source: "pin-text", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 15, "text-offset": [0, 1.3], "text-anchor": "top", "text-allow-overlap": true }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2.6 } });
 
@@ -181,6 +189,9 @@ export function buildStyle(s: MapState): StyleSpecification {
   if (s.sat) sources.sat = { type: "raster", tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"], tileSize: 256, maxzoom: 15, attribution: "Uydu: Sentinel-2 cloudless 2024, EOX (CC BY-NC-SA 4.0)" };
   if (s.showLand && !s.sat) sources.land = { type: "raster", tiles: [`arazi://${s.theme}/{z}/{x}/{y}`], tileSize: 256, minzoom: 6, maxzoom: 12, bounds: DATA_BOX };
   if (s.showLand && !s.sat) sources["land-near"] = { type: "raster", tiles: [`arazi://${s.theme}/yakin/{z}/{x}/{y}`], tileSize: 256, minzoom: 13, maxzoom: 14, bounds: NEAR_BOX };
+  if (s.exits) sources.exits = { type: "geojson", data: fc([
+    ...s.exits.risk.flatMap((e) => e.road!.lines).map((c): GeoJSON.Feature => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: c } })),
+    ...s.exits.cut.map((e) => pt(e.at[0], e.at[1], { label: `${e.name}: araç yolu kapalı` }))]) };
   if (s.pin) sources.pin = { type: "geojson", data: fc([pt(s.pin.at[0], s.pin.at[1], { name: s.pin.name })]) };
   if (s.others.length) sources.others = { type: "geojson", data: fc(s.others.map(([x, y]) => pt(x, y, {}))) };
   if (s.fire?.drawn) sources.area = { type: "geojson", data: fc([poly([[...s.fire.shape, s.fire.shape[0]]])]) };
@@ -191,7 +202,7 @@ export function buildStyle(s: MapState): StyleSpecification {
   for (const f of FACILITIES) if (s.facilities.has(f.key)) sources[`p-${f.key}`] = { type: "geojson", data: fc(s.info.facilities[f.key].map(([n, x, y, a]) => pt(x, y, { name: `${n ?? f.label}${a ? " (yeri yaklaşık)" : ""}`, ...(a && { approx: 1 }) }))) };
   if (s.fire && !s.fire.drawn) sources.ign = { type: "geojson", data: fc([pt(s.fire.point[0], s.fire.point[1], {})]) };
   // yazılar ayrı kaynakta: yazı tipi geç gelirse rüzgâr yönü, kapalı yol ve tesis işaretleri beklemez
-  for (const k of Object.keys(sources)) if (k === "wind" || k === "closed" || k === "ahead" || k === "pin" || k.startsWith("p-")) sources[`${k}-text`] = sources[k];
+  for (const k of Object.keys(sources)) if (k === "wind" || k === "closed" || k === "ahead" || k === "pin" || k === "exits" || k.startsWith("p-")) sources[`${k}-text`] = sources[k];
   return { version: 8, glyphs: `${location.origin}/pilot/yazi/{fontstack}/{range}.pbf`, sources, layers,
     ...(s.relief && { terrain: { source: "relief", exaggeration: 1 }, sky: s.theme === "light" ? { "sky-color": "#a9cbe4", "horizon-color": "#e6eef2", "fog-color": "#e6eef2", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.9 } : { "sky-color": "#0d1a24", "horizon-color": "#22303a", "fog-color": "#22303a", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.9 } }) };
 }

@@ -16,7 +16,16 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from saat72.api import basemap, incidents, report, report_fire, saved, search, weather
+from saat72.api import (
+    basemap,
+    incidents,
+    report,
+    report_fire,
+    roads,
+    saved,
+    search,
+    weather,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = Path(os.environ.get("SAAT72_PANEL_DATA", ROOT / "data/panel"))
@@ -30,6 +39,7 @@ app.include_router(incidents.router)
 app.include_router(weather.router)
 app.include_router(search.router)
 app.include_router(saved.router)
+app.include_router(roads.router)
 
 
 @cache

@@ -1,11 +1,11 @@
 // Yalnız yazdırmada görünen form: onaylanmış son plan basılır, ekrandaki taslak değil.
 import { Compass, Dir } from "./Compass";
-import { clock, dayClock, describe, dirIn, hasDir, monthName, nextShift, num, people, split, windText, windTo, type Forecast, type Incident, type MapInfo, type Near } from "./data";
+import { clock, dayClock, describe, dirIn, hasDir, monthName, nextShift, num, people, split, windText, windTo, type Forecast, type Incident, roadName, type MapInfo, type Near, type Roads } from "./data";
 import { hectares } from "./geo";
 import { PHASES, phaseOf } from "./tasks";
 import { STATE, unitName } from "./units";
 
-export function Sheet({ info, incident, near, forecast, shot, sat }: { info: MapInfo; incident: Incident; near: Near[]; forecast: Forecast | null; shot: string | null; sat: boolean }) {
+export function Sheet({ info, incident, near, roads: exits, forecast, shot, sat }: { info: MapInfo; incident: Incident; near: Near[]; roads: Roads | null; forecast: Forecast | null; shot: string | null; sat: boolean }) {
   const { plan, wind: w, units, progress, ring, roads } = incident, a = near[0], next = nextShift(w, forecast), front = near.filter((n) => n.downwind), to = hasDir(w) ? w.from_deg + 180 : null;
   const tasks = plan?.items!.filter((t) => t.state === "ok") ?? [];
   return <article className="psheet">
@@ -17,9 +17,11 @@ export function Sheet({ info, incident, near, forecast, shot, sat }: { info: Map
       <div><dt>Rüzgârın yangını ittiği yön</dt><dd>{to == null ? "bilinmiyor" : windTo(w!)}</dd><small>{to != null && (front.length ? `önünde ${front.slice(0, 3).map((n) => n.name).join(", ")}` : "15 km içinde yerleşim yok")}</small></div>
       <div><dt>En yakın yerleşim</dt><dd>{a ? `${a.name}, ${a.km ? `${num(a.km)} km ${dirIn(a.deg)}` : "sınırın içinde"}` : "15 km içinde yok"}</dd><small>{a && `${people(a)}${split(a) ? ` (${split(a)})` : ""}`}</small></div>
     </dl>
-    {(next || roads.length > 0 || ring) && <ul className="psheet__alert">
+    {(next || roads.length > 0 || ring || !!exits?.cut.length || !!exits?.risk.length) && <ul className="psheet__alert">
       {next && <li><strong>Saat {clock(next.valid_at)} civarında rüzgâr değişebilir:</strong> {windText(next)} (tahmin).</li>}
       {roads.length > 0 && <li><strong>Kapalı yollar:</strong> {roads.map((r) => r.name ?? "adsız yol").join(", ")}.</li>}
+      {!!exits?.cut.length && <li><strong>Araç yolu kalmayan yerler (açık haritaya göre):</strong> {exits.cut.map((e) => e.name + (e.track ? " (toprak yol var, durumu bilinmiyor)" : "")).join(", ")}.</li>}
+      {!!exits?.risk.length && <li><strong>Tek çıkışı rüzgâr yönünde kalan yerler (açık haritaya göre):</strong> {exits.risk.map((e) => `${e.name} (${roadName(e)})`).join(", ")}.</li>}
       {ring && <li>Elle çizilen yangın alanı yaklaşık {num(Math.round(hectares(ring)))} hektar.</li>}</ul>}
     <div className="psheet__mid">
       <figure>{shot && <img src={shot} alt="Olay haritası" />}<Compass to={to} size={58} /><figcaption>Boyalı dilim rüzgârın ittiği yöndür, yayılma tahmini değildir.</figcaption></figure>
