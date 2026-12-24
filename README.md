@@ -84,7 +84,7 @@ python scripts/demo_data.py get     # downloads the demo data package (~7 MB) an
 docker compose up --build
 ```
 
-Open <http://127.0.0.1:8000>. Useful links: `?view=field` (team leader / drone operator view), `?lang=en`, `?area=Antakya&t=60`.
+Open <http://127.0.0.1:8000/dogrulama> for the panel described here; the start page is the prototype of a municipal wildfire desk for Fethiye (example data, not for operational use). Useful links: `?view=field` (team leader / drone operator view), `?lang=en`, `?area=Antakya&t=60`.
 
 The basemap streams from [OpenFreeMap](https://openfreemap.org); without internet the data layers still work over an empty background.
 

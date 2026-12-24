@@ -181,3 +181,25 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Names and time:** areas have a display name in `configs/regions.toml` (`label`, `label_tr`), separate from the technical name in files and URLs. The report prints Türkiye time and UTC.
 - **Duplicate logic:** cell and unit status at time T exists in TypeScript (panel) and Python (report). A test compares the first observation and arrival times used by the report with the values the planner exported per cell.
 - **Wildfire areas:** a separate layout (`report_fire.py`) on the same drawing code. It uses the last published 6-hour decision, counts only cells and hotspots reached by T, and lists aircraft tasks only in daylight. The final EFFIS perimeter is post-event knowledge, so the map shows it only at the last decision; the panel follows the same rule for the perimeter, the burnt shares and the time a cell was reached. Validation is labelled as computed after the event, and the report says so when the priority plan does worse than the threat-only method (Marmaris, Milas north).
+
+## D-028 Hourly spread model: held-out test and what the screen may show
+- **Question:** may the pilot screen show when a fire reaches a settlement? Rule fixed before the run: an hour range only if the model beats the previous model on held-out fires and at least 80% of observed arrivals fall inside the range; otherwise only the order; if the order fails too, only wind direction and distance.
+- **Model:** `arrival_time_hourly` extends the elliptical spread with hourly wind direction and speed (Open-Meteo archive, `ecmwf_ifs`) and slope (Copernicus DEM). Speed, wind coefficient and slope on/off are fitted on three of the four 2021 fires and tested on the fourth (`scripts/spread_trial.py`, `reports/spread_trial.json`). Decision times every 12 h, 24 h ahead, 250 m cells, FIRMS arrival times.
+
+| Held-out fire | Error, old → hourly (h) | Range coverage (target 0.80) | Order (Spearman), hourly vs plain distance | Burnt/unburnt AUC, hourly vs plain distance |
+|---|---|---|---|---|
+| Marmaris | 5.60 → 5.49 | 0.63 | 0.16 vs 0.20 | 0.85 vs 0.87 |
+| Köyceğiz | 5.14 → 4.92 | 0.76 | 0.41 vs 0.42 | 0.85 vs 0.87 |
+| Bodrum–Milas | 4.32 → 4.28 | 0.77 | 0.29 vs 0.31 | 0.85 vs 0.84 |
+| Milas north | 4.66 → 4.67 | 0.87 | 0.26 vs 0.27 | 0.65 vs 0.52 |
+
+- **Decision:** no hours and no order on the screen, only wind direction and distance (`TIME_MODE = "distance"` in `web/src/pilot/data.ts`). Coverage reaches 0.80 on one fire of four, and ordering by plain distance is at least as good on all four. The gain over the old model is small and absent for Milas north.
+- **Limits of the test:** satellite passes are hours apart, so observed arrival times are themselves uncertain; suppression, spotting and fuel moisture are not modelled; archive wind is better than a forecast would be, so live use would do worse. The order measure first cut predictions at 24 h, which produced ties; it was changed to a 96 h horizon (last 24 h of wind repeated). The conclusion is the same with both versions.
+
+## D-029 Pilot screen for the municipal desk
+- **Two layouts of the same content:** A (map with a side column) and B (status strip and tasks above the map), `?duzen=a|b`. Same example fire near Kayaköy; clicks elsewhere are refused because there is no live calculation yet.
+- **Not a forecast:** the shaded sector is wind direction ±45° up to 5 km with 1, 3 and 5 km rings. It is geometry and is labelled as such.
+- **Suggested tasks** stay within what a municipality can do. Evacuation is decided by the district governor and firefighting is led by the forestry administration (wildfire regulation of 5 September 2026).
+- **Information type** (estimate, entered by hand, example) has its own symbol and underline, not only a colour. Drill mode has a striped frame, a real event a solid red bar.
+- **Missing data is listed, not filled in:** hydrants, fire stations, assembly points, summer population, neighbourhood boundaries.
+- **Map:** OpenFreeMap vector tiles with an own light and dark style, ESA WorldCover land cover as a class image coloured in the browser, terrain shading, optional Sentinel-2 mosaic. The earlier panel is unchanged and moves to `/dogrulama`; old `?area=` links still work.

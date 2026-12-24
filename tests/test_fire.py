@@ -117,3 +117,41 @@ def test_spread_ellipse_and_fuel():
     assert np.isinf(t2[60, 100]) and np.isinf(t2[0, 120])
     g = np.full((41, 41), 0.5, np.float32)
     assert np.isclose(arrival_time(g, 50.0, [(20, 20)], 1000.0, 1.0, 0.0)[20, 40], 2.0, rtol=1e-6)
+
+
+def _hourly(wind_to, wind_kmh=None, coef=0.0, dem=None, r=100.0, n=41):
+    from saat72.fire.spread import arrival_time_hourly
+    src = np.zeros((n, n), bool)
+    src[n // 2, n // 2] = True
+    return arrival_time_hourly(np.ones((n, n)), 50.0, src, r, np.asarray(wind_to, float),
+                               None if wind_kmh is None else np.asarray(wind_kmh, float), coef, dem)
+
+
+def test_hourly_spread_matches_constant_model():
+    from saat72.fire.spread import arrival_time
+    ref = arrival_time(np.ones((41, 41)), 50.0, [(20, 20)], 100.0, 1.5, 90.0)
+    got = _hourly([90.0] * 6)
+    m = np.isfinite(got)
+    assert m.sum() > 50 and np.allclose(got[m], ref[m], atol=0.02)
+    assert (ref[~m] > 6 - 1e-6).all()          # ufka kadar varılan hiçbir hücre atlanmaz
+
+
+def test_hourly_spread_follows_wind_change_and_speed():
+    # 3 saat doğuya, 3 saat kuzeye esen rüzgâr: yangın iki yöne de uzar, batıya ve güneye az
+    a = _hourly([90.0] * 3 + [0.0] * 3, [20.0] * 6, 0.5)
+    c = 20
+    east, west = np.isfinite(a[c, c:]).sum(), np.isfinite(a[c, :c]).sum()
+    north, south = np.isfinite(a[:c, c]).sum(), np.isfinite(a[c:, c]).sum()
+    assert east > west and north > south
+    assert _hourly([90.0] * 6, [30.0] * 6, 0.5)[c, c + 5] < _hourly([90.0] * 6, [5.0] * 6, 0.5)[c, c + 5]
+
+
+def test_hourly_spread_is_faster_uphill():
+    dem = np.tile(np.arange(41) * 15.0, (41, 1))   # doğuya doğru yükselen yamaç (~17°)
+    a = _hourly([0.0] * 6, dem=dem)
+    assert a[20, 23] < a[20, 17]
+
+
+def test_wind_lb_grows_and_is_bounded():
+    from saat72.fire.spread import wind_lb
+    assert wind_lb(0) == 1.0 and wind_lb(10) < wind_lb(30) <= 4.0 and wind_lb(200) == 4.0
