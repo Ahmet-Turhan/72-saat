@@ -72,3 +72,13 @@ def test_saved_places_stay_and_removed_ones_are_only_marked(client):
     with sqlite3.connect(incidents.DB) as db:
         assert db.execute("SELECT count(*) FROM saved_place WHERE removed_at IS NOT NULL").fetchone() == (1,)
     db.close()
+
+
+def test_contact_details_are_removed_but_addresses_stay():
+    f = search.without_contact
+    assert f("Alanya Apart - Ören 05394843750") == "Alanya Apart - Ören"
+    assert f("Kazıklı balık avı 543 397 77 03") == "Kazıklı balık avı"
+    assert f("Çiçekçi 0252-212 23 00") == "Çiçekçi" and f("Otel www.otel.com") == "Otel" and f("Otel email: a.b@otel.com") == "Otel"
+    assert f("05449421998.  &. 02526124503") == ""
+    for keep in ("Süleyman Demirel Blv. No: 180/1", "1398. Sokak No:12", "Nokt@net Cafe", "İnönü Bulvarı 74/b", "Fethiye 48300"):
+        assert f(keep) == keep

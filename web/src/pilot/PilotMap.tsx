@@ -47,6 +47,21 @@ function dragPoints(m: MlMap, now: () => LonLat[], done: (r: LonLat[]) => void) 
   return (p: { x: number; y: number }) => !!grab(p, 12);
 }
 
+const TILT = 60;
+/** 3D'ye eğer ya da kuzeye bakan düz haritaya döndürür. Döndürme yalnız 3D'de açıktır; düzde pusula hep kuzeyi gösterir. */
+export function tilt(m: MlMap, on: boolean) {
+  if (on) {
+    m.setMaxPitch(75);
+    m.dragRotate.enable(); m.touchZoomRotate.enableRotation(); m.keyboard.enableRotation();
+    // çok yakında yamaç, çok uzakta kabartı seçilmez
+    m.easeTo({ pitch: TILT, zoom: Math.min(14, Math.max(m.getZoom(), 11.5)), duration: 800 });
+    return;
+  }
+  m.dragRotate.disable(); m.touchZoomRotate.disableRotation(); m.keyboard.disableRotation();
+  m.jumpTo({ pitch: 0, bearing: 0 });
+  m.setMaxPitch(0);
+}
+
 interface Props extends MapState { onRing: (r: LonLat[]) => void; onPick: (p: Pick) => void; onReady: (m: MlMap | null) => void }
 
 export default function PilotMap(p: Props) {
@@ -77,7 +92,7 @@ export default function PilotMap(p: Props) {
   useEffect(() => {
     map.current?.setStyle(buildStyle(p), { diff: true });
     if (box.current) box.current.dataset.theme = p.theme;  // çıktı alınırken açık temanın uygulandığı buradan anlaşılır
-  }, [p.theme, p.info, p.sat, p.showLand, p.shade, p.facilities, p.fire, p.others, p.draft, p.ahead, p.pin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.theme, p.info, p.sat, p.showLand, p.shade, p.facilities, p.fire, p.others, p.draft, p.ahead, p.pin, p.relief]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // sınıf adı sabit kalmalı: harita kütüphanesi kendi sınıfını bu öğeye ekler
   return <div ref={box} className="pmap" role="application" aria-label="Muğla haritası" />;

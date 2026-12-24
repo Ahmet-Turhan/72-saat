@@ -30,6 +30,14 @@ CREATE VIRTUAL TABLE place_fts USING fts5(text, content='', tokenize='unicode61'
 BOX = (27.0, 36.2, 30.0, 37.7)
 
 
+CONTACT = re.compile(r"\S*@\S+\.\w+|https?:\S+|www\.\S+|(?<!\d)(?:\+?9?0[\s\-.(]*)?[2-5]\d{2}[\s\-.)]*\d{3}[\s\-.]*\d{2}[\s\-.]*\d{2}(?!\d)|\be-?mail:?|\btel(?:efon)?:", re.IGNORECASE)
+
+
+def without_contact(text: str) -> str:
+    """Ad ya da adresin içine yazılmış telefon, e-posta ve internet adresini atar."""
+    return re.sub(r"\s{2,}", " ", CONTACT.sub(" ", text.replace("\n", " ").replace("\\n", " "))).strip(" ,;:/&.|-")
+
+
 def tokens(text: str) -> list[str]:
     words = re.findall(r"[a-z0-9]+", text.lower().translate(ASCII))
     return [SHORT.get(w, w) for w in words if w != "no"]

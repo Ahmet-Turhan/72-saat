@@ -35,6 +35,7 @@ export function registerLand() {
 }
 
 export interface MapState {
+  relief: boolean;  // 3D arazi
   theme: Theme; info: MapInfo; sat: boolean; showLand: boolean; shade: boolean; facilities: Set<FacilityKey>;
   fire: { point: LonLat; shape: LonLat[]; drawn: boolean; wind: Wind | null; roads: Road[] } | null; others: LonLat[]; draft: LonLat[];
   pin: { name: string; at: LonLat } | null;  // aranıp bulunan yer
@@ -169,6 +170,8 @@ export function buildStyle(s: MapState): StyleSpecification {
     detail: { type: "vector", tiles: [`${location.origin}/api/map/detail/{z}/{x}/{y}`], minzoom: 13, maxzoom: 14, bounds: DATA_BOX, attribution: "Binalar: Microsoft (ODbL). Yer adları: Overture Maps" },
     far: { type: "geojson", data: `${location.origin}/pilot/genel.json`, attribution: "Natural Earth" },
     dem: { type: "raster-dem", tiles: [`${location.origin}/api/map/dem/{z}/{x}/{y}`], encoding: "terrarium", tileSize: 256, minzoom: 6, maxzoom: 12, bounds: DATA_BOX, attribution: "Yükseklik: Mapzen/AWS Terrain Tiles" },
+    // 3D arazi ile gölge ayrı kaynaktan okur: aynı kaynağı paylaşınca karolar birbirini bekletir
+    ...(s.relief && { relief: { type: "raster-dem", tiles: [`${location.origin}/api/map/dem/{z}/{x}/{y}`], encoding: "terrarium", tileSize: 256, minzoom: 6, maxzoom: 12, bounds: DATA_BOX } as const }),
     province: { type: "geojson", data: fc([poly(s.info.province)]) },
     districts: { type: "geojson", data: fc(s.info.districts.map((d) => poly(d.rings))) },
     places: { type: "geojson", data: fc(s.info.places.filter((p) => !s.ahead.some((a) => a.at[0] === p[2] && a.at[1] === p[3])).map(([name, kind, x, y]) => pt(x, y, { name, kind }))) },
@@ -189,5 +192,6 @@ export function buildStyle(s: MapState): StyleSpecification {
   if (s.fire && !s.fire.drawn) sources.ign = { type: "geojson", data: fc([pt(s.fire.point[0], s.fire.point[1], {})]) };
   // yazılar ayrı kaynakta: yazı tipi geç gelirse rüzgâr yönü, kapalı yol ve tesis işaretleri beklemez
   for (const k of Object.keys(sources)) if (k === "wind" || k === "closed" || k === "ahead" || k === "pin" || k.startsWith("p-")) sources[`${k}-text`] = sources[k];
-  return { version: 8, glyphs: `${location.origin}/pilot/yazi/{fontstack}/{range}.pbf`, sources, layers };
+  return { version: 8, glyphs: `${location.origin}/pilot/yazi/{fontstack}/{range}.pbf`, sources, layers,
+    ...(s.relief && { terrain: { source: "relief", exaggeration: 1 }, sky: s.theme === "light" ? { "sky-color": "#a9cbe4", "horizon-color": "#e6eef2", "fog-color": "#e6eef2", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.9 } : { "sky-color": "#0d1a24", "horizon-color": "#22303a", "fog-color": "#22303a", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.9 } }) };
 }

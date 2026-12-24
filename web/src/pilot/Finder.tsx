@@ -4,7 +4,7 @@ import { placesApi, search, type Hit, type LonLat, type SavedPlace } from "./dat
 
 const NOTE = { number: "Bu numara burada kayıtlı değil. Yakın sonuçlar:", similar: "Tam karşılığı yok, benzer yazılanlar:" };
 /** Sonuca uygun yakınlık: ilçe geniş, sokak ve adres yakın görünür. */
-export const zoomFor = (h: Hit) => (/^(Şehir|İlçe)/.test(h.kind) ? 13 : /^(Mahalle|Mezra|Mevki)/.test(h.kind) ? 14.3 : /^(Sokak|Cadde|Bulvar|Yol)$/.test(h.kind) ? 16 : 17);
+export const zoomFor = (h: Hit) => (/^(Şehir|İlçe)/.test(h.kind) ? 13 : /^(Mahalle|Mezra|Mevki|Tepe|Koy)/.test(h.kind) ? 14.3 : /^(Sokak|Cadde|Bulvar|Yol)$/.test(h.kind) ? 16 : 17);
 
 export function Search({ center, onGo, onClear }: { center: () => LonLat | null; onGo: (h: Hit) => void; onClear: () => void }) {
   const [text, setText] = useState(""), [open, setOpen] = useState(false), [sel, setSel] = useState(0);

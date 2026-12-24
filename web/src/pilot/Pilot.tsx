@@ -1,6 +1,6 @@
 // Muğla pilotu: harita ortada, sıralı bilgi yanda. Her kayıt sunucudaki günlüğe yazılır.
 import type { Map as MlMap } from "maplibre-gl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./pilot.css";
 import {
   FACILITIES, NEAR_KM, api, clock, dayClock, describe, differs, distText, hasDir, isOld, loadInfo, missing, nearby, nearest, nextShift, num, people, shapeOf, split, windText, windTo,
@@ -10,7 +10,7 @@ import { TaskBoard, UnitBoard, type Draft, type Item } from "./Board";
 import { Saved, Search, zoomFor } from "./Finder";
 import { Compass, Dir, WindFields } from "./Compass";
 import { ringAt, crosses, hectares, insertPoint, inside } from "./geo";
-import PilotMap, { MUGLA, type Pick } from "./PilotMap";
+import PilotMap, { MUGLA, tilt, type Pick } from "./PilotMap";
 import { Sheet } from "./Sheet";
 import { COLORS, LAND, RINGS_KM, boundsOf, fireBounds, type Theme } from "./style";
 import { proposeTasks } from "./tasks";
@@ -56,6 +56,16 @@ export default function Pilot() {
   const [shade, setShade] = useState(true);
   const [facilities, setFacilities] = useState<Set<FacilityKey>>(new Set(["fire_station"]));
   const [map, setMap] = useState<MlMap | null>(null);
+  const [relief, setRelief] = useState(false);
+  const rose = useRef<HTMLDivElement>(null);
+  const view3d = (on: boolean) => { if (map && on !== relief) { tilt(map, on); setRelief(on); } };
+  // 3D'de harita dönünce pusula da döner
+  useEffect(() => {
+    if (!map) return;
+    const turn = () => rose.current?.style.setProperty("transform", `rotate(${-map.getBearing()}deg)`);
+    map.on("rotate", turn);
+    return () => { map.off("rotate", turn); };
+  }, [map]);
   const [shot, setShot] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>(null);
   const [rings, setRings] = useState<LonLat[][]>([]);  // çizim adımları: "Geri al" bir öncekine döner
@@ -153,6 +163,7 @@ export default function Pilot() {
     if (await update({ kind: "perimeter", ring })) { setTool(null); setRings([]); }
   };
   const startTool = (t: Tool) => {
+    if (t) view3d(false);  // eğik haritada nokta yanlış yere düşer
     // boş haritaya nokta dizmek yerine hazır bir çember açılır; görevli noktaları yangının kenarına çeker
     const at: LonLat = [incident!.lon, incident!.lat];
     const shape = incident!.ring ?? ringAt([at], 0.25).filter((_, k) => k % 9 === 0 && k < 72);
@@ -169,7 +180,7 @@ export default function Pilot() {
   const print = () => {
     if (!map) return;
     const back = theme;
-    setFound(null);
+    setFound(null); view3d(false);
     let done = false;
     map.fitBounds(fireBounds({ shape: shapeOf(incident!), wind: incident!.wind }, front.map((n) => n.at)), { padding: 30, duration: 0 });
     const go = () => {
@@ -200,8 +211,12 @@ export default function Pilot() {
       </header>
       <div className="pa">
         <div className={phase === "placing" || tool ? "pmapwrap pmapwrap--placing" : "pmapwrap"}>
-          <PilotMap theme={theme} info={info} sat={sat} showLand={showLand} shade={shade} facilities={facilities} fire={fire} others={others} ahead={front} pin={pin} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
-          <div className="prose"><Compass to={incident && hasDir(incident.wind) ? incident.wind.from_deg + 180 : null} size={84} /></div>
+          <PilotMap theme={theme} info={info} sat={sat} showLand={showLand} shade={shade} facilities={facilities} fire={fire} others={others} ahead={front} relief={relief} pin={pin} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
+          <div className="prose"><div ref={rose}><Compass to={incident && hasDir(incident.wind) ? incident.wind.from_deg + 180 : null} size={84} /></div>
+            {phase !== "placing" && !tool && <div className="p3d">
+              <button type="button" aria-pressed={relief} aria-label={relief ? "Düz haritaya dön" : "Araziyi 3 boyutlu göster"} onClick={() => view3d(!relief)}>{relief ? "2D" : "3D"}</button>
+              {relief && <><button type="button" aria-label="Haritayı sola çevir" onClick={() => map?.easeTo({ bearing: map.getBearing() - 45, duration: 500 })}>↺</button><button type="button" aria-label="Haritayı sağa çevir" onClick={() => map?.easeTo({ bearing: map.getBearing() + 45, duration: 500 })}>↻</button></>}
+            </div>}</div>
           <div className="pleft">
             {!tool && phase !== "confirm" && <><Search onClear={() => setFound(null)} center={() => { const p = map?.getCenter(); return p ? [p.lng, p.lat] : null; }} onGo={(h) => { setFound(h); map?.flyTo({ center: [h.lon, h.lat], zoom: zoomFor(h), duration: 900 }); }} />
               <Saved suggest={found} view={() => map && { at: [map.getCenter().lng, map.getCenter().lat], zoom: Math.round(map.getZoom() * 10) / 10 }} back={incident ? toIncident : null}
@@ -234,7 +249,7 @@ export default function Pilot() {
             {tab === "kayit" && <><Log log={incident.log} /><Technical info={info} />{!incident.closed && <button className="pbtn" disabled={busy} onClick={close}>Olayı kapat</button>}</>}
             {tab === "durum" && !incident.plan && !incident.closed ? <div className="papprove">{error === "save" && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}<button className="pbtn pbtn--main" onClick={() => setTab("gorev")}>Yapılacak görevlere geç</button></div>
               : <Approve incident={incident} count={items.filter((t) => t.state === "ok").length} dirty={dirty} busy={busy} failed={error === "save"} approve={approve} print={print} />}
-          </> : <List info={info} incidents={incidents} placing={phase === "placing"} onStart={() => { setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />}
+          </> : <List info={info} incidents={incidents} placing={phase === "placing"} onStart={() => { view3d(false); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />}
         </aside>
       </div>
       {phase === "confirm" && draft && <Confirm where={describe(info, draft)} note={hint} air={here} busy={busy} failed={error === "save"} onStart={start} onCancel={toList} />}

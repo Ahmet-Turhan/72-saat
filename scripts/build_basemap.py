@@ -199,7 +199,21 @@ PUBLIC = {"Hastane", "Sağlık", "Okul", "Anaokulu", "Üniversite, yüksekokul",
 AREAS = " OR ".join(f"{k} IS NOT NULL" for k in ("amenity", "building", "landuse", "leisure", "tourism", "shop", "office", "historic", "aeroway")) + " OR natural = 'beach'"
 
 
+def house_no(tags: pd.Series) -> pd.Series:
+    """Kapı no; alana telefon ya da açıklama yazılmışsa boş."""
+    no = tag(tags, "addr:housenumber")
+    return no.where(no.str.len() <= 8)
+
+
 def pois() -> gpd.GeoDataFrame:
+    """Bütün yer adları, iletişim bilgisi ayıklanmış."""
+    g = _pois()
+    for c in g.columns.intersection(["name", "addr"]):
+        g[c] = g[c].map(search.without_contact, na_action="ignore")
+    return g[g["name"].str.len() > 1].reset_index(drop=True)
+
+
+def _pois() -> gpd.GeoDataFrame:
     """Adlı noktalar ve alanlar: name, kind (Türkçe), rank. OSM önce; Overture yalnız OSM'de benzer adla 150 m içinde olmayanı ekler."""
     pts, near, wide = _layer("points"), cut("fethiye_areas", "multipolygons", AREAS, FETHIYE), _layer("multipolygons")
     out = []
@@ -251,7 +265,7 @@ def buildings() -> gpd.GeoDataFrame:
     """OSM binaları; OSM'nin çizmediği yerde Microsoft bina izleri."""
     a = cut("fethiye_areas", "multipolygons", AREAS, FETHIYE)
     osm = a[a.building.notna()]
-    osm = gpd.GeoDataFrame({"k": np.where(osm.building == "greenhouse", "sera", "bina"), "no": tag(osm.other_tags.fillna(""), "addr:housenumber")}, geometry=osm.geometry, crs=a.crs)
+    osm = gpd.GeoDataFrame({"k": np.where(osm.building == "greenhouse", "sera", "bina"), "no": house_no(osm.other_tags.fillna(""))}, geometry=osm.geometry, crs=a.crs)
     csv.field_size_limit(10 ** 9)
     ms = []
     for part in MS_PARTS:
@@ -338,7 +352,7 @@ def index(db: sqlite3.Connection) -> None:
         rows.append((name, "Cadde" if "cad" in low else "Bulvar" if "bulv" in low else "Sokak" if "sok" in low else "Yol", a, mid.x, mid.y, 1))
     for g in (_layer("points"), cut("fethiye_areas", "multipolygons", AREAS, FETHIYE)):
         t = g.other_tags.fillna("")
-        no, street = tag(t, "addr:housenumber"), tag(t, "addr:street")
+        no, street = house_no(t), tag(t, "addr:street")
         h = gpd.GeoDataFrame({"t": street + " No " + no}, geometry=g.representative_point(), crs=g.crs)[no.notna() & street.notna()]
         rows += [(n, "Adres", a, q.x, q.y, 2) for n, a, q in zip(h.t, area(h.geometry), h.geometry, strict=True)]
     po = pois()

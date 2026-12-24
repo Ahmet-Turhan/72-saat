@@ -62,7 +62,8 @@ html, body, #root { height: 100%; }
 .pmissing ul, .pidle ul, .ptech ul { margin: 4px 0 0; padding-inline-start: 18px; font-size: 0.9rem; }
 .pplace .pbtn { white-space: nowrap; } .pplace { position: absolute; z-index: 6; inset: auto 10px 40px; margin-inline: auto; width: fit-content; max-width: 560px; display: flex; gap: 16px; align-items: center; padding: 12px 16px; background: var(--p-card); border: 2px solid var(--p-ink); border-radius: 6px; }
 .psteps { position: absolute; z-index: 5; left: 10px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: calc(100% - 64px); padding: 8px 12px; background: var(--p-card); border: 1px solid var(--p-line2); border-radius: 6px; }
-.prose { position: absolute; top: 84px; right: 6px; z-index: 5; pointer-events: none; }
+.prose { position: absolute; top: 84px; right: 6px; z-index: 5; pointer-events: none; display: grid; justify-items: center; gap: 8px; }
+.p3d { display: grid; gap: 4px; pointer-events: auto; } .p3d button { inline-size: 44px; block-size: 44px; border: 1px solid var(--p-line2); border-radius: 6px; background: var(--p-card); color: var(--p-ink); font-weight: 500; font-size: 1rem; cursor: pointer; } .p3d button:hover { border-color: var(--p-main); } .p3d button[aria-pressed="true"] { background: var(--p-main); border-color: var(--p-main); color: var(--p-main-ink); }
 .pcompass { flex: none; } .pcompass__bg { fill: var(--p-card); stroke: var(--p-ink2); stroke-width: 1.5; } .pcompass__tick { stroke: var(--p-ink2); stroke-width: 1.5; } .pcompass text { font-size: 17px; font-weight: 500; fill: var(--p-ink); } .pcompass .pcompass__n { fill: var(--p-alert); } .pcompass__go { fill: var(--p-alert); fill-opacity: .88; } .pcompass__needle { fill: var(--p-ink); }
 .pdir { fill: currentColor; vertical-align: -3px; }
 .psteps__t { font-weight: 500; } .psteps__n { font-size: 0.85rem; color: var(--p-ink2); }
