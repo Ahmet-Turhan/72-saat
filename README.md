@@ -24,6 +24,7 @@ Maxar pre/post imagery ─▶ building damage ┘        (explainable drivers)  
 4. **Ground teams** – assigned by road travel time on the OSM network; drone-confirmed cells come first.
 5. **Simulation** – SimPy, T+0 to T+72 h on the real event timeline, 50 paired runs with random wind and failures, compared with a simple method (grid scan for drones, nearest cell for teams).
 6. **Decision panel** – map layers, priority list with reasons, fleet status, timeline, coordinator and field (tablet) views, Turkish and English.
+7. **PDF report** – a printable A4 summary of the selected earthquake area at the time on the timeline: priority map, damage counts, priority list with reasons, drone and team tasks, simulation comparison (Turkish or English).
 
 ## Results
 

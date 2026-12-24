@@ -32,6 +32,8 @@ body { overflow: hidden; }
 .brand__mark { font-weight: 500; font-size: var(--text-lg); letter-spacing: var(--tracking-display); }
 .brand__sub { font-size: var(--text-sm); }
 .topbar__end { display: flex; gap: var(--space-sm); margin-inline-start: auto; flex-wrap: wrap; }
+.report { display: flex; align-items: center; gap: var(--space-xs); }
+.report__error { color: var(--color-bad); }
 
 /* bölümlü düğme grubu */
 .seg { display: inline-flex; flex-wrap: wrap; border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-pill); overflow: hidden; background: var(--color-paper-2); }

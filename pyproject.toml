@@ -24,6 +24,7 @@ dependencies = [
     "simpy>=4.1",
     "fastapi>=0.115",
     "uvicorn>=0.32",
+    "fpdf2>=2.8",
 ]
 
 # PyTorch CUDA 13.2 tekerlekleri (Windows/Linux); macOS PyPI'dan CPU sürümü

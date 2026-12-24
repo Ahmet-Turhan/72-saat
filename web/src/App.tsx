@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AreaData, AreaMeta } from "./data";
-import { droneStates, fetchArea, fetchAreas, indexPlan, teamStates } from "./data";
+import { downloadReport, droneStates, fetchArea, fetchAreas, indexPlan, teamStates } from "./data";
 import { fetchFire, type FireData, type FireMeta } from "./fire";
 import FireWork from "./FireView";
 import FieldView, { unitCells, type Unit } from "./FieldView";
@@ -40,6 +40,7 @@ export default function App() {
   const [selected, setSelected] = useState<number | null>(null);
   const [unit, setUnit] = useState<Unit>({ kind: "t", id: 0 });
   const [reload, setReload] = useState(0);
+  const [report, setReport] = useState<"idle" | "busy" | "error">("idle");
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
@@ -85,6 +86,14 @@ export default function App() {
   const focusCells = useMemo(() => (view === "field" && ix ? unitCells(ix, unit) : undefined), [view, ix, unit]);
   const onUnit = useCallback((kind: "d" | "t", id: number) => { setUnit({ kind, id }); setView("field"); }, []);
 
+  useEffect(() => { setReport("idle"); }, [areaName, lang, time]);   // eski hata iletisi kalmasın
+  const onReport = async () => {
+    if (!d) return;
+    setReport("busy");
+    try { await downloadReport(d.meta.name, lang, Math.min(time, d.meta.horizon_h)); setReport("idle"); }
+    catch { setReport("error"); }
+  };
+
   const layers: [CellLayer, Key][] = [["priority", "lPriority"], ["uncertainty", "lUncertainty"], ["drone", "lDroneValue"], ["shaking", "lShaking"]];
 
   return (
@@ -100,6 +109,12 @@ export default function App() {
           ))}
         </nav>
         <div className="topbar__end">
+          {!isFire && d && view === "coord" && <div className="report">
+            {report === "error" && <span className="report__error small" role="alert">{tr(lang, "reportError")}</span>}
+            <button type="button" className="btn" disabled={report === "busy"} aria-busy={report === "busy"} title={tr(lang, "reportHint")} onClick={onReport}>
+              {tr(lang, report === "busy" ? "reportBusy" : "report")}
+            </button>
+          </div>}
           {!isFire && <div className="seg" role="group" aria-label="view">
             <button type="button" className="seg__btn" aria-pressed={view === "coord"} onClick={() => setView("coord")}>{tr(lang, "coordinator")}</button>
             <button type="button" className="seg__btn" aria-pressed={view === "field"} onClick={() => setView("field")}>{tr(lang, "field")}</button>

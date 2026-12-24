@@ -9,11 +9,14 @@ import json
 import os
 from functools import cache
 from pathlib import Path
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+
+from saat72.api import report
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = Path(os.environ.get("SAAT72_PANEL_DATA", ROOT / "data/panel"))
@@ -40,6 +43,23 @@ def health() -> dict:
 @app.get("/api/areas")
 def list_areas() -> list[dict]:
     return _areas()
+
+
+# genel katman adresinden önce tanımlı olmalı, yoksa "report.pdf" katman adı sanılır
+@app.get("/api/areas/{name}/report.pdf")
+def area_report(name: str, t: Annotated[float, Query(ge=0)], lang: Literal["tr", "en"] = "tr") -> Response:
+    meta = next((a for a in _areas() if a["name"] == name), None)
+    if meta is None or meta.get("hazard") != "earthquake":
+        raise HTTPException(404, "no report for this area")
+    if t > meta["horizon_h"]:
+        raise HTTPException(422, f"t must be at most {meta['horizon_h']}")
+    paths = [DATA / name / f"{k}.json" for k in ("cells", "buildings", "timeline", "simulation")]
+    if not all(p.exists() for p in paths):
+        raise HTTPException(404, "layer not exported")
+    layers = [json.loads(p.read_text(encoding="utf-8")) for p in paths]
+    pdf = report.render(report.summarize(meta, *layers, t), lang)
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="72saat_{name}_T{t:.0f}_{lang}.pdf"'})
 
 
 @app.get("/api/areas/{name}/{layer}")

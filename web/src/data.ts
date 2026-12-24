@@ -40,6 +40,18 @@ async function getJson<T>(url: string): Promise<T> {
 
 export const fetchAreas = () => getJson<AreaMeta[]>("/api/areas");
 
+/** PDF raporu üretir ve indirir. Saat yuvarlanmaz: hasar katmanının geldiği ana denk gelebilir. */
+export async function downloadReport(area: string, lang: string, t: number): Promise<void> {
+  const r = await fetch(`/api/areas/${encodeURIComponent(area)}/report.pdf?${new URLSearchParams({ lang, t: String(t) })}`);
+  if (!r.ok) throw new Error(`report: ${r.status}`);
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `72saat_${area}_T${t.toFixed(0)}_${lang}.pdf`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 // 1e-6 derece tamsayılar → [boylam, enlem]
 const decode = (o: number[], flat: number[]): LngLat[] => {
   const out: LngLat[] = [];
