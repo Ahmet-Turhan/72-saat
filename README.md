@@ -27,20 +27,20 @@ Maxar pre/post imagery ─▶ building damage ┘        (explainable drivers)  
 
 ## Results
 
-**Damage, xBD test split** (36,292 buildings): pixel-level damage F1 0.67 (baseline 0.51), building-level macro F1 0.73 (baseline 0.54).
+**Damage, xBD test split** (36,292 buildings): pixel-level damage F1 0.70 (baseline 0.51), building-level macro F1 0.75 (baseline 0.54).
 
-**Damage, Turkey vs Copernicus EMS** (threshold chosen out of region, headline areas): binary F1 0.30 (baseline 0.16), AUC 0.71. Transfer from xBD to Turkish cities is limited: footprint offsets, oblique post-event images (~40° off-nadir) and block-level EMS labels all reduce agreement. Retraining with another seed moves these numbers by about 0.03 AUC; adding synthetic rubble examples made them worse (D-024). Details: [reports/damage_report.md](reports/damage_report.md), [model card](docs/model_card_damage.md).
+**Damage, Turkey vs Copernicus EMS** (threshold chosen out of region, headline areas): binary F1 0.30 (baseline 0.16), AUC 0.71. Transfer from xBD to Turkish cities is limited: footprint offsets, oblique post-event images (~40° off-nadir) and block-level EMS labels all reduce agreement. Single trainings that differ only in the random seed vary by up to 0.07 AUC, so the released model averages five of them (D-025); adding synthetic rubble examples made agreement worse (D-024). Details: [reports/damage_report.md](reports/damage_report.md), [model card](docs/model_card_damage.md).
 
-**Planning, 50 simulation runs** – time until important cells are first observed (priority × uncertainty weighted, median):
+**Planning, 50 simulation runs** – time until important cells are first observed (priority × uncertainty weighted, mean):
 
 | Area | Simple method | Optimised | Optimised better in |
 |---|---|---|---|
-| İslahiye | 6.7 h | 5.7 h | 96 % of runs |
-| Antakya | 14.7 h | 11.4 h | 100 % |
-| Osmaniye | 9.7 h | 8.0 h | 92 % |
-| Kahramanmaraş (hard case) | 11.2 h | 9.1 h | 100 % |
+| İslahiye | 6.7 h | 5.8 h | 96 % of runs |
+| Antakya | 14.8 h | 11.5 h | 100 % |
+| Osmaniye | 9.6 h | 7.9 h | 94 % |
+| Kahramanmaraş (hard case) | 11.3 h | 9.1 h | 100 % |
 
-Ground teams reach priority-weighted cells 2.3–5.3 h earlier. No sortie exceeds its battery limit. Details: [reports/planning_report.md](reports/planning_report.md), [reports/priority_report.md](reports/priority_report.md).
+Ground teams reach priority-weighted cells 2.2–5.1 h earlier. No sortie exceeds its battery limit. Details: [reports/planning_report.md](reports/planning_report.md), [reports/priority_report.md](reports/priority_report.md).
 
 Drone and team parameters are illustrative values based on published specifications; plans are model output, not records of a real operation.
 

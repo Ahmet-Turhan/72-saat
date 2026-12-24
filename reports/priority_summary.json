@@ -10,12 +10,16 @@
   "buildings_without_imagery": 9,
   "damaged_roads_removed": 135,
   "population": 12343,
-  "exp_damaged": 1148.0,
-  "exp_damaged_m2": 169465,
+  "exp_damaged": 1398.4,
+  "exp_damaged_m2": 205527,
   "damage_layer_available_utc": "2023-02-07T08:27:07+00:00",
   "top10_overlap_pre_vs_post": 0.6,
-  "kendall_tau_pre_vs_post": 0.8801,
-  "uncertainty_mean": 0.494
+  "kendall_tau_pre_vs_post": 0.874,
+  "mmi_range_buildings": [
+   8.63,
+   9.36
+  ],
+  "uncertainty_mean": 0.5429
  },
  "Antakya": {
   "event": "tr_2023_02_06",
@@ -28,12 +32,16 @@
   "buildings_without_imagery": 3848,
   "damaged_roads_removed": 205,
   "population": 283670,
-  "exp_damaged": 9827.2,
-  "exp_damaged_m2": 2449817,
+  "exp_damaged": 12443.3,
+  "exp_damaged_m2": 2871450,
   "damage_layer_available_utc": "2023-02-08T09:02:33+00:00",
-  "top10_overlap_pre_vs_post": 0.2,
-  "kendall_tau_pre_vs_post": 0.8817,
-  "uncertainty_mean": 0.6796
+  "top10_overlap_pre_vs_post": 0.1,
+  "kendall_tau_pre_vs_post": 0.8875,
+  "mmi_range_buildings": [
+   7.61,
+   9.08
+  ],
+  "uncertainty_mean": 0.7242
  },
  "Osmaniye": {
   "event": "tr_2023_02_06",
@@ -46,12 +54,16 @@
   "buildings_without_imagery": 4863,
   "damaged_roads_removed": 4,
   "population": 164518,
-  "exp_damaged": 7849.9,
-  "exp_damaged_m2": 1623260,
+  "exp_damaged": 10002.7,
+  "exp_damaged_m2": 1925596,
   "damage_layer_available_utc": "2023-02-08T09:02:25+00:00",
-  "top10_overlap_pre_vs_post": 0.4,
-  "kendall_tau_pre_vs_post": 0.8953,
-  "uncertainty_mean": 0.7588
+  "top10_overlap_pre_vs_post": 0.6,
+  "kendall_tau_pre_vs_post": 0.9043,
+  "mmi_range_buildings": [
+   7.23,
+   7.92
+  ],
+  "uncertainty_mean": 0.8055
  },
  "Kahramanmaras": {
   "event": "tr_2023_02_06",
@@ -64,12 +76,16 @@
   "buildings_without_imagery": 14023,
   "damaged_roads_removed": 227,
   "population": 198920,
-  "exp_damaged": 12335.0,
-  "exp_damaged_m2": 4000122,
+  "exp_damaged": 13734.8,
+  "exp_damaged_m2": 4265717,
   "damage_layer_available_utc": "2023-02-08T09:02:04+00:00",
-  "top10_overlap_pre_vs_post": 0.3,
-  "kendall_tau_pre_vs_post": 0.8761,
-  "uncertainty_mean": 0.9341
+  "top10_overlap_pre_vs_post": 0.4,
+  "kendall_tau_pre_vs_post": 0.8748,
+  "mmi_range_buildings": [
+   6.72,
+   8.41
+  ],
+  "uncertainty_mean": 0.9421
  },
  "Fethiye": {
   "event": "scenario_fethiye_1957",
