@@ -28,6 +28,7 @@ from build_pilot_map import BBOX, CACHE, OSM_DATE
 from saat72.api import roads
 
 USED = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "road", "track"}
+LEVEL = {**dict.fromkeys(["motorway", "trunk", "primary", "secondary"], 0), **dict.fromkeys(["tertiary", "unclassified"], 1)}      # diğerleri 2: sokak
 RADIUS_M, FAR_M = 400, 1500                        # yerleşim merkezinin çevresi; orada kavşak yoksa en yakın yol noktası
 
 
@@ -76,7 +77,7 @@ def main() -> None:
     xy, li = get_coordinates(g.geometry.to_numpy(), return_index=True)
     _, first, node = np.unique(np.round(xy * 1e7).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     node, pos = node.ravel(), xy[first]
-    track = cls.eq("track").to_numpy()
+    track, level = cls.eq("track").to_numpy(), cls.map(LEVEL).fillna(2).to_numpy(int)
     out_box = (pos[:, 0] < BBOX[0]) | (pos[:, 0] > BBOX[2]) | (pos[:, 1] < BBOX[1]) | (pos[:, 1] > BBOX[3])
 
     # yerleşim başına kavşaklar: önce en yakın araç yolu köşesi korunur
@@ -124,7 +125,7 @@ def main() -> None:
             c = simplify(LineString(pos[path]), 0.00008)
             c = np.round(get_coordinates(c) * 1e5).astype(int)
             flat = np.r_[c[:1], np.diff(c, axis=0)].ravel().tolist()
-            edges.append([no(s), no(cur), int(track[w]), int(max(by, key=by.get)), flat])
+            edges.append([no(s), no(cur), int(track[w]), int(max(by, key=by.get)), flat, int(level[w])])
 
     kept = np.array([v for v in ids if v != "out"])
     on_road = np.isin(kept, paved)

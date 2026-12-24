@@ -4,21 +4,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./pilot.css";
 import {
   FACILITIES, NEAR_KM, api, roadName, roadsOf, clock, dayClock, describe, differs, distText, hasDir, isOld, loadInfo, missing, nearby, nearest, nextShift, num, people, shapeOf, split, windText, windTo,
-  type Access, type Exit, type FacilityKey, type Forecast, type Hit, type Incident, type LogEntry, type LonLat, type MapInfo, type Near, type PlanItem, type Road, type Roads, type Wind, type WindIn,
+  type Access, type OwnWater, type Supply, waterApi, type Exit, type FacilityKey, type Forecast, type Hit, type Incident, type LogEntry, type LonLat, type MapInfo, type Near, type PlanItem, type Road, type Roads, type Wind, type WindIn,
 } from "./data";
 import { TaskBoard, UnitBoard, type Draft, type Item } from "./Board";
 import { Saved, Search, zoomFor } from "./Finder";
 import { Compass, Dir, WindFields } from "./Compass";
 import { ringAt, crosses, hectares, insertPoint, inside } from "./geo";
 import PilotMap, { MUGLA, tilt, type Pick } from "./PilotMap";
-import { Sheet } from "./Sheet";
+import { Sheet, fitSheet } from "./Sheet";
 import { COLORS, LAND, RINGS_KM, boundsOf, fireBounds, type Theme } from "./style";
-import { BY_SEA, proposeTasks } from "./tasks";
+import { Changes, applyChanges, planChanges, type Change } from "./Changes";
+import { OwnWaterList, WaterBox, WaterForm, WaysOut, type Route } from "./Supply";
+import { baseId, proposeTasks } from "./tasks";
 import { STATE, active, unitName } from "./units";
 
 type Tab = "durum" | "gorev" | "ekip" | "kayit";
 type Phase = "list" | "placing" | "confirm" | "open";
-type Tool = "ring" | "road" | null;  // açık olayda haritada yapılan iş
+type Tool = "ring" | "road" | "water" | null;  // açık olayda haritada yapılan iş
 type Air = { point: string; data: Forecast | null; old?: boolean } | null;  // data null: tahmin alınamadı ya da olay eski tarihli
 const NO_RING: LonLat[] = [];
 const PICK_ZOOM = 11;  // daha uzaktan yapılan işaret kilometrelerce şaşar: önce yakınlaştırılır
@@ -32,25 +34,12 @@ function Src({ k }: { k: "forecast" | "manual" }) {
   return <span className={`src src--${k}`}><span aria-hidden="true">{t[0]}</span> {t[1]}</span>;
 }
 
-/** Onaylı plan varsa o, yoksa öneriler. Öneride olup planda olmayan yeni iş (ör. rüzgâr değişince) eklenmez: plan görevlinindir. Yalnız yol görevleri eklenir (withRoadTasks), o da yeniden onayla. */
+/** Onaylı plan varsa o, yoksa öneriler. Öneride olup planda olmayan yeni iş (ör. rüzgâr değişince) kendiliğinden eklenmez, Changes ile gösterilir: plan görevlinindir. */
 const changedAfterPlan = (i: Incident) => { const k = i.log.map((e) => e.kind); return !!i.plan && k.slice(k.lastIndexOf("plan")).some((x) => x === "wind" || x === "perimeter" || x === "road"); };
-/** Yol durumuna bağlı görevleri listeye ekler, metnini günceller, gereği kalmayanı çıkarır. Elle değiştirilene ve işareti kaldırılana dokunmaz. */
-function withRoadTasks(items: Item[], tips: Item[]): Item[] {
-  let out = items;
-  for (const id of ["tekyol", "mahsur"]) {
-    const tip = tips.find((t) => t.id === id), had = out.find((t) => t.id === id);
-    if (tip && !had) { const k = out.findIndex((t) => t.id === "haber") + 1; out = [...out.slice(0, k), tip, ...out.slice(k)]; }
-    else if (had && !had.edited && tip && tip.title !== had.title) out = out.map((t) => (t === had ? { ...tip, state: had.state } : t));
-    else if (had && !had.edited && !tip && had.state === "ok") out = out.filter((t) => t !== had);
-  }
-  const bus = out.find((t) => t.id === "tahliye"), tip = tips.find((t) => t.id === "tahliye");   // araç girebiliyor mu değiştiyse
-  if (bus && !bus.edited && tip && bus.title.includes(BY_SEA) !== tip.title.includes(BY_SEA)) out = out.map((t) => (t === bus ? { ...tip, state: bus.state } : t));
-  return out;
-}
-function itemsOf(info: MapInfo, i: Incident, near: Near[], roads: Roads | null): Item[] {
-  const tips = proposeTasks(info, i, near, roads);
+function itemsOf(info: MapInfo, i: Incident, near: Near[], roads: Roads | null, supply: Supply | null): Item[] {
+  const tips = proposeTasks(info, i, near, roads, supply);
   if (!i.plan) return tips.map((t) => ({ ...t, state: "ok", edited: false }));
-  return i.plan.items!.map((p) => { const t = tips.find((x) => x.id === p.id); return { ...p, why: t?.why, units: t?.units, alt: p.edited ? undefined : t?.alt }; });
+  return i.plan.items!.map((p) => { const t = tips.find((x) => x.id === baseId(p.id)); return { ...p, why: t?.why, units: t?.units, alt: p.edited ? undefined : t?.alt }; });
 }
 
 export default function Pilot() {
@@ -118,15 +107,24 @@ export default function Pilot() {
     return () => { live = false; };
   }, [roadKey]);
   const roads = useMemo(() => (incident && access?.key === roadKey && access.data ? roadsOf(access.data, incident, near) : null), [access, roadKey, incident, near]);
+  // su, itfaiye, çıkış yolları: rüzgâra ve eklenen su noktalarına da bağlı
+  const [own, setOwn] = useState<OwnWater[]>([]), [route, setRoute] = useState<Route | null>(null), [spot, setSpot] = useState<LonLat | null>(null);
+  useEffect(() => { waterApi.list().then(setOwn).catch(() => null); }, []);
+  const [supplies, setSupplies] = useState<{ key: string; data: Supply | null } | null>(null);
+  const supplyKey = incident ? JSON.stringify([incident.id, incident.ring, incident.roads.map((r) => r.at), incident.wind && [incident.wind.from_deg, incident.wind.kmh], own.map((w) => w.id)]) : "";
   useEffect(() => {
-    if (!roads || !info || !incident || incident.closed) return;
-    const tips = itemsOf(info, { ...incident, plan: null }, near, roads);
-    if (!incident.plan && !dirty) return setItems(tips);
-    if (!dirty && !changedAfterPlan(incident)) return;
-    // elle düzenlenmiş ya da onaylanmış plana yalnız yol görevleri işlenir; yeniden onay istenir
-    const next = withRoadTasks(items, tips);
-    if (next !== items) { setItems(next); setDirty(true); }
-  }, [roads]); // eslint-disable-line react-hooks/exhaustive-deps
+    setRoute(null);  // eski yol yeni duruma uymayabilir
+    if (!supplyKey) return;
+    let live = true;
+    api.supply(JSON.parse(supplyKey)[0]).then((data) => live && setSupplies({ key: supplyKey, data })).catch(() => live && setSupplies({ key: supplyKey, data: null }));
+    return () => { live = false; };
+  }, [supplyKey]);
+  const supply = supplies?.key === supplyKey ? supplies.data : null;
+  const ready = access?.key === roadKey && supplies?.key === supplyKey;  // hesap bitmeden "gerekmiyor" denmez
+  const tips = useMemo(() => (info && incident && ready ? itemsOf(info, { ...incident, plan: null }, near, roads, supply) : null), [info, incident, near, roads, supply, ready]);
+  useEffect(() => { if (tips && incident && !incident.plan && !dirty) setItems(tips); }, [tips]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changes = useMemo(() => (tips && incident && !incident.closed && (dirty || changedAfterPlan(incident)) ? planChanges(items, tips, incident.progress) : []), [tips, incident, dirty, items]);
+  const applyThese = (c: Change[]) => { setItems(applyChanges(items, c, tips!)); setDirty(true); };
   const [single, setSingle] = useState<Access | null>(null), [showSingle, setShowSingle] = useState(false);
   useEffect(() => { api.single().then(setSingle).catch(() => null); }, []);
   const exits = useMemo(() => (incident ? roads && (roads.risk.length || roads.cut.length) ? roads : null : showSingle && single ? { risk: single.places, cut: [] } : null), [incident, roads, showSingle, single]);
@@ -160,6 +158,7 @@ export default function Pilot() {
       if (!busy) void addRoad({ id: `y${Date.now().toString(36)}`, at: road.at, name: road.name ?? `${nearest(info!, road.at)?.n[0]} yakınındaki yol`, closed: true });
       return;
     }
+    if (tool === "water") { setSpot(p); return; }
     if (phase !== "placing" || !info) return;
     if (!inside(info.province, p)) { setHint("Burası Muğla sınırı dışında. İl içinde bir yere dokunun."); return; }
     if (zoom < PICK_ZOOM) { setHint("Yakınlaştırdım. Şimdi tam yerine dokunun."); map?.easeTo({ center: p, zoom: 12.5, duration: 600 }); return; }
@@ -177,7 +176,7 @@ export default function Pilot() {
     } catch { setError("save"); return null; } finally { setBusy(false); }
   };
   const show = (i: Incident) => {
-    setCurrent(i.id); setItems(itemsOf(info!, i, nearby(info!, i, i.wind), null)); setDirty(false); setError(null); setTool(null); setRings([]); setTab("durum"); setDraftUnit(null); setPhase("open");
+    setCurrent(i.id); setItems(itemsOf(info!, i, nearby(info!, i, i.wind), null, null)); setDirty(false); setError(null); setTool(null); setRings([]); setTab("durum"); setDraftUnit(null); setPhase("open");
   };
   const toList = () => { setTool(null); setRings([]); setPhase("list"); setCurrent(null); setDraft(null); setHint(null); setError(null); map?.fitBounds(MUGLA, { duration: 600 }); };
   const start = async (startedAt: string, wind: WindIn) => {
@@ -187,7 +186,7 @@ export default function Pilot() {
   /** Durum kaydı (rüzgâr, sınır, yol): onaylanmamış ve düzeltilmemiş öneriler yenilenir, görevlinin düzelttiği işler ezilmez. */
   const update = async (b: Parameters<typeof api.add>[1]) => {
     const r = await save(() => api.add(incident!.id, b));
-    if (r && !r.plan && !dirty) setItems(itemsOf(info!, r, nearby(info!, r, r.wind), roads));
+    if (r && !r.plan && !dirty) setItems(itemsOf(info!, r, nearby(info!, r, r.wind), roads, supply));
     return !!r;
   };
   const changeWind = (wind: WindIn) => update({ kind: "wind", wind });
@@ -199,6 +198,8 @@ export default function Pilot() {
     if (await update({ kind: "perimeter", ring })) { setTool(null); setRings([]); }
   };
   const startTool = (t: Tool) => {
+    setSpot(null);
+    if (t === "water" || !incident) { if (t) view3d(false); setTool(t); setHint(null); setError(null); window.scrollTo({ top: 0 }); return; }
     if (t) view3d(false);  // eğik haritada nokta yanlış yere düşer
     // boş haritaya nokta dizmek yerine hazır bir çember açılır; görevli noktaları yangının kenarına çeker
     const at: LonLat = [incident!.lon, incident!.lat];
@@ -206,6 +207,10 @@ export default function Pilot() {
     setRings(t === "ring" ? [shape] : []);
     if (t === "ring") map?.fitBounds(boundsOf(shape), { padding: { top: 90, bottom: 170, left: 70, right: 90 }, maxZoom: 14.5, duration: 500 });  // noktalar parmakla tutulacak kadar ayrık dursun
     setTool(t); setHint(null); setError(null); window.scrollTo({ top: 0 }); };
+  const showRoute = (r: Route | null) => {
+    setRoute(r);
+    if (r && r.line.length) { view3d(false); map?.fitBounds(boundsOf(r.line), { padding: { top: 70, bottom: 80, left: 60, right: 110 }, maxZoom: 15, duration: 700 }); if (matchMedia("(max-width: 900px)").matches) window.scrollTo({ top: 0, behavior: "smooth" }); }
+  };
   const edit = (id: string, patch: Partial<Item>) => { setItems((v) => v.map((t) => (t.id === id ? { ...t, ...patch } : t))); setDirty(true); };
   const approve = async () => {
     const r = await save(() => api.add(incident!.id, { kind: "plan", items: items.map(({ id, title, who, state, edited }): PlanItem => ({ id, title, who, state, edited })) }));
@@ -223,7 +228,7 @@ export default function Pilot() {
       if (done) return;
       done = true;
       setShot(map.getCanvas().toDataURL("image/jpeg", 0.85));
-      setTimeout(() => { window.print(); setTheme(back); }, 150);
+      setTimeout(() => { fitSheet(); window.print(); setTheme(back); }, 150);
     };
     const ready = () => { if (map.getContainer().dataset.theme === "light") { map.once("idle", go); map.triggerRepaint(); } else if (!done) setTimeout(ready, 50); };
     setTheme("light");
@@ -247,7 +252,7 @@ export default function Pilot() {
       </header>
       <div className="pa">
         <div className={phase === "placing" || tool ? "pmapwrap pmapwrap--placing" : "pmapwrap"}>
-          <PilotMap theme={theme} info={info} sat={sat} showLand={showLand} shade={shade} facilities={facilities} fire={fire} others={others} ahead={front} relief={relief} exits={exits} pin={pin} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
+          <PilotMap theme={theme} info={info} sat={sat} showLand={showLand} shade={shade} facilities={facilities} fire={fire} others={others} ahead={front} relief={relief} exits={exits} route={route} own={own} pin={spot ? { name: "Yeni su noktası", at: spot } : pin} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
           <div className="prose"><div ref={rose}><Compass to={incident && hasDir(incident.wind) ? incident.wind.from_deg + 180 : null} size={84} /></div>
             {phase !== "placing" && !tool && <div className="p3d">
               <button type="button" aria-pressed={relief} aria-label={relief ? "Düz haritaya dön" : "Araziyi 3 boyutlu göster"} onClick={() => view3d(!relief)}>{relief ? "2D" : "3D"}</button>
@@ -263,7 +268,11 @@ export default function Pilot() {
             <p><strong>Yangının yerine dokunun.</strong> {hint ?? "Yaklaşık yer yeterli."}</p>
             <button className="pbtn" onClick={toList}>Vazgeç</button>
           </div>}
-          {tool && <div className="pplace" role="status">
+          {tool === "water" && <div className="pplace" role="status">
+            {spot ? <WaterForm key={spot.join()} at={spot} saved={(l) => { setOwn(l); startTool(null); }} cancel={() => startTool(null)} />
+              : <><p><strong>Su noktasının yerine dokunun.</strong> Hidrant, depo, havuz veya gölet.</p><button className="pbtn" onClick={() => startTool(null)}>Vazgeç</button></>}
+          </div>}
+          {tool && tool !== "water" && <div className="pplace" role="status">
             <p><strong>{tool === "ring" ? "Beyaz noktaları tutup yangının kenarına çekin." : "Kapalı yolun üstüne dokunun."}</strong> {error === "save" ? "Kayıt yapılamadı, yeniden deneyin." : hint ?? (tool === "ring" ? `Boş yere dokunursanız sınır oraya uzar. Yaklaşık ${num(Math.round(hectares(ring)))} hektar.` : "Kapanmanın olduğu yere yakın dokunun.")}</p>
             {tool === "ring" ? <><button className="pbtn" disabled={rings.length < 2} onClick={() => { setRings(rings.slice(0, -1)); setHint(null); }}>Geri al</button>
               <button className="pbtn" onClick={() => startTool(null)}>Vazgeç</button><button className="pbtn pbtn--main" disabled={rings.length < 2 || busy} onClick={saveRing}>Kaydet</button></>
@@ -279,23 +288,26 @@ export default function Pilot() {
               <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{t}</button>)}</nav>
             {tab === "durum" && <><Status key={incident.id} info={info} incident={incident} near={near} front={front} air={here} changeWind={changeWind} busy={busy} />
               <Exits roads={roads} failed={access?.key === roadKey && !access.data} near={near} />
+              <WaysOut supply={supply} near={near} wind={hasDir(incident.wind)} route={route} setRoute={showRoute} />
+              <WaterBox info={info} supply={supply} failed={supplies?.key === supplyKey && !supplies.data} route={route} setRoute={showRoute} add={incident.closed ? null : () => startTool("water")} />
               <Marks incident={incident} tool={tool} busy={busy} startTool={startTool} clearRing={() => update({ kind: "perimeter", ring: null })} addRoad={addRoad} />
               <Places list={near} /></>}
+            {tab === "gorev" && <Changes list={changes} apply={applyThese} />}
             {tab === "gorev" && <TaskBoard incident={incident} items={items} dirty={dirty} busy={busy} edit={edit} add={(t) => { setItems((v) => [...v, t]); setDirty(true); }} record={update} assign={(type, task) => { setDraftUnit({ type, task }); setTab("ekip"); }} />}
             {tab === "ekip" && <UnitBoard incident={incident} items={items} near={front.concat(near.filter((n) => !n.downwind))} busy={busy} draft={draftUnit} setDraft={setDraftUnit} record={update} />}
             {tab === "kayit" && <><Log log={incident.log} /><Technical info={info} />{!incident.closed && <button className="pbtn" disabled={busy} onClick={close}>Olayı kapat</button>}</>}
             {tab === "durum" && !incident.plan && !incident.closed ? <div className="papprove">{error === "save" && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}<button className="pbtn pbtn--main" onClick={() => setTab("gorev")}>Yapılacak görevlere geç</button></div>
-              : <Approve incident={incident} count={items.filter((t) => t.state === "ok").length} dirty={dirty} busy={busy} failed={error === "save"} approve={approve} print={print} />}
-          </> : <List info={info} single={single} showSingle={showSingle} setShowSingle={setShowSingle} onPlace={(e) => map?.flyTo({ center: e.at, zoom: 12, duration: 900 })} incidents={incidents} placing={phase === "placing"} onStart={() => { view3d(false); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />}
+              : <Approve incident={incident} count={items.filter((t) => t.state === "ok").length} dirty={dirty} busy={busy} failed={error === "save"} approve={approve} print={print} changes={changes.length} look={tab === "gorev" ? null : () => setTab("gorev")} />}
+          </> : <List info={info} own={own} setOwn={setOwn} onWater={() => startTool("water")} onOwn={(w) => map?.flyTo({ center: [w.lon, w.lat], zoom: 15, duration: 900 })} single={single} showSingle={showSingle} setShowSingle={setShowSingle} onPlace={(e) => map?.flyTo({ center: e.at, zoom: 12, duration: 900 })} incidents={incidents} placing={phase === "placing"} onStart={() => { view3d(false); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />}
         </aside>
       </div>
       {phase === "confirm" && draft && <Confirm where={describe(info, draft)} note={hint} air={here} busy={busy} failed={error === "save"} onStart={start} onCancel={toList} />}
-      {incident && <Sheet info={info} incident={incident} near={near} roads={roads} forecast={here?.data ?? null} shot={shot} sat={sat} />}
+      {incident && <Sheet info={info} incident={incident} near={near} roads={roads} supply={supply} forecast={here?.data ?? null} shot={shot} sat={sat} />}
     </div>
   );
 }
 
-function List({ info, incidents, placing, onStart, onOpen, single, showSingle, setShowSingle, onPlace }: { single: Access | null; showSingle: boolean; setShowSingle: (v: boolean) => void; onPlace: (e: Exit) => void; info: MapInfo; incidents: Incident[]; placing: boolean; onStart: () => void; onOpen: (i: Incident) => void }) {
+function List({ info, incidents, placing, onStart, onOpen, single, showSingle, setShowSingle, onPlace, own, setOwn, onWater, onOwn }: { own: OwnWater[]; setOwn: (l: OwnWater[]) => void; onWater: () => void; onOwn: (w: OwnWater) => void; single: Access | null; showSingle: boolean; setShowSingle: (v: boolean) => void; onPlace: (e: Exit) => void; info: MapInfo; incidents: Incident[]; placing: boolean; onStart: () => void; onOpen: (i: Incident) => void }) {
   const open = incidents.filter((i) => !i.closed), past = incidents.filter((i) => i.closed);
   const row = (i: Incident) => <li key={i.id}><button onClick={() => onOpen(i)}><strong>{describe(info, [i.lon, i.lat])}</strong>
     <span>Yangın tatbikatı, {dayClock(i.started_at)}{i.closed ? "" : i.plan ? ", plan onaylı" : ", plan onaylanmadı"}</span></button></li>;
@@ -306,6 +318,7 @@ function List({ info, incidents, placing, onStart, onOpen, single, showSingle, s
     <button className="pbtn pbtn--main" disabled={placing} onClick={onStart}>{placing ? "Haritada yeri seçin" : "Yangın bildir"}</button>
     {past.length > 0 && <details><summary>Kapanan olaylar ({past.length})</summary><ul className="pinc">{past.map(row)}</ul></details>}
     {single && <details onToggle={(e) => setShowSingle(e.currentTarget.open)}><summary>Tek çıkışlı yerleşimler ({single.places.length})</summary><SingleList info={info} single={single} shown={showSingle} onPlace={onPlace} /></details>}
+    <details><summary>Eklenen su noktaları ({own.length})</summary><p>Hidrant ve depo gibi açık haritada olmayan yerleri buraya ekleyin; olaylarda uzaklıkları hesaplanır.</p><OwnWaterList list={own} set={setOwn} go={onOwn} /><button className="pbtn pbtn--s" onClick={onWater}>+ Su noktası ekle</button></details>
     <details><summary>Eksik veriler ({missing(info).length})</summary><ul>{missing(info).map((m) => <li key={m}>{m}</li>)}</ul></details>
   </section>;
 }
@@ -428,11 +441,12 @@ function Status({ info, incident, near, front, air, changeWind, busy }: { info: 
 }
 
 /** Yan sütunun altına sabit: onay düğmesi kaydırmadan hep görünür. */
-function Approve({ incident, count, dirty, busy, failed, approve, print }: { incident: Incident; count: number; dirty: boolean; busy: boolean; failed: boolean; approve: () => void; print: () => void }) {
+function Approve({ incident, count, dirty, busy, failed, approve, print, changes, look }: { changes: number; look: (() => void) | null; incident: Incident; count: number; dirty: boolean; busy: boolean; failed: boolean; approve: () => void; print: () => void }) {
   const plan = incident.plan, stale = changedAfterPlan(incident);
   return <div className="papprove">
     {failed && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}
-    {stale && !incident.closed && <p className="pwarn">Durum, plan onaylandıktan sonra değişti (rüzgâr, sınır veya yol). Planı gözden geçirip yeniden onaylayın.</p>}
+    {stale && !incident.closed && <div className="pwarn"><p>Durum, plan onaylandıktan sonra değişti (rüzgâr, sınır veya yol). {changes ? `Görevlerde ${changes} değişiklik öneriliyor.` : "Planı gözden geçirip yeniden onaylayın."}</p>
+      {changes > 0 && look && <button className="plink" onClick={look}>Değişiklikleri gör</button>}</div>}
     {plan && !dirty && <p className="pok" role="status">✓ Plan saat {clock(plan.at)} onaylandı ve kaydedildi. Kimlik doğrulanmadı.</p>}
     <div className="papprove__row">
       {!incident.closed && (!plan || dirty || stale) && <button className="pbtn pbtn--main" disabled={!count || busy} onClick={approve}>{plan ? "Yeniden onayla" : `Planı onayla (${count} görev)`}</button>}

@@ -110,6 +110,10 @@ html, body, #root { height: 100%; }
 .pilot { --p-exit: #6b1fa0; } [data-theme="dark"] .pilot { --p-exit: #d9a6ff; }
 .pkey__exit { background: var(--p-exit); height: 5px !important; border-radius: 3px; align-self: center; }
 .psingle { display: grid; gap: 8px; } .psingle p { margin: 0; } .psingle ul { list-style: none; margin: 0; padding: 0; } .psingle li { display: grid; gap: 1px; padding: 6px 0; border-top: 1px solid var(--p-line); } .psingle li button { justify-self: start; } .psingle li span { font-size: 0.85rem; color: var(--p-ink2); }
+.psupply { display: grid; gap: 8px; border-top: 1px solid var(--p-line); padding-top: 14px; } .psupply p { margin: 0; } .psupply h3 { margin: 4px 0 0; font-size: 1rem; font-weight: 500; } .psupply > .pbtn { justify-self: start; }
+.proute { list-style: none; margin: 0; padding: 0; } .proute li { display: flex; justify-content: space-between; gap: 12px; align-items: start; padding: 8px 0; border-top: 1px solid var(--p-line); } .proute li > div { display: grid; gap: 1px; min-width: 0; } .proute li span { font-size: 0.9rem; color: var(--p-ink2); } .proute li > button { white-space: nowrap; min-height: 32px; } .proute div > button { justify-self: start; text-align: left; }
+.pchanges { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--p-exit); border-left-width: 6px; border-radius: 6px; background: var(--p-card); } .pchanges p { margin: 0; } .pchanges ul { list-style: none; margin: 0; padding: 0; } .pchanges li { display: flex; gap: 12px; justify-content: space-between; align-items: start; padding: 8px 0; border-top: 1px solid var(--p-line); } .pchanges li b { font-weight: 500; color: var(--p-exit); font-size: 0.9rem; } .pchanges > .pbtn { justify-self: start; }
+.pwaterf { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: end; } .pwaterf .pfield { flex: 1 1 180px; } .pwaterf :is(.perr, .pdialog__end) { flex-basis: 100%; margin: 0; }
 .pcard { background: var(--p-card); border: 1px solid var(--p-line); border-radius: 6px; padding: 10px 12px; }
 .ptasks h3 { margin: 6px 0 6px; font-size: 0.95rem; font-weight: 500; color: var(--p-ink2); } .ptasks progress { width: 100%; height: 10px; accent-color: var(--p-ok); }
 .ptasks ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .ptasks li.pcard { display: grid; grid-template-columns: 24px 1fr; gap: 10px; } .ptasks li.punit { grid-template-columns: 1fr; }
@@ -135,18 +139,21 @@ html, body, #root { height: 100%; }
   .papprove { bottom: 0; margin: 0 -14px -14px; padding: 10px 14px; }
 }
 
-.psheet { display: none; }
+/* Form ekranda görünmez; yazdırmadan önce boyu ölçülüp tek sayfaya sığdırılır (Sheet.tsx fitSheet) */
+.psheet { display: none; } .psheet--measure { display: block; position: absolute; left: -9999px; top: 0; visibility: hidden; }
+.psheet { color: #000; font-size: 9pt; line-height: 1.3; } .psheet p, .psheet h1 { max-width: none; } .psheet h1 { font-size: 15.5pt; } .psheet h2 { font-size: 10.5pt; margin-block: 7px 3px; } .psheet small { font-size: 8pt; color: #333; }
+.psheet header { display: flex; justify-content: space-between; align-items: end; gap: 10mm; border-bottom: 2.5pt solid #000; padding-bottom: 5px; } .psheet__kind { font-size: 10pt; } .psheet__mode { flex: none; display: grid; text-align: center; border: 1.5pt solid #000; padding: 3px 10px; font-size: 8.5pt; } .psheet__mode strong { font-size: 12pt; letter-spacing: .06em; }
+.psheet__facts { display: grid; grid-template-columns: 1fr 1fr; margin: 7px 0 0; border: 1px solid #777; } .psheet__facts div { padding: 3px 8px; } .psheet__facts div:nth-child(even) { border-left: 1px solid #777; } .psheet__facts div:nth-child(n+3) { border-top: 1px solid #777; } .psheet__facts dt { font-size: 8pt; color: #333; } .psheet__facts dd { margin: 0; font-size: 11pt; font-weight: 500; }
+.psheet__alert { margin: 6px 0 0; padding: 4px 8px 4px 22px; border-left: 4pt solid #000; }
+.psheet__mid { display: grid; grid-template-columns: 108mm 1fr; gap: 5mm; margin-top: 7px; } .psheet__mid h2 { margin-top: 0; } .psheet figure { position: relative; margin: 0; } .psheet figure img { display: block; width: 100%; height: 58mm; object-fit: cover; border: 1px solid #000; } .psheet figure svg { position: absolute; top: 4px; right: 4px; } .psheet figcaption { font-size: 8pt; margin-top: 2px; }
+.psheet table { width: 100%; border-collapse: collapse; } .psheet__mid td { padding: 2.5px 3px; border-top: 1px solid #aaa; vertical-align: top; font-size: 9pt; }
+.psheet__tasks th, .psheet__tasks td { border: 1px solid #888; padding: 2px 6px; text-align: start; vertical-align: top; } .psheet__tasks thead th { font-size: 8.5pt; background: #e4e4e4; print-color-adjust: exact; } .psheet__tasks th:last-child:not([colspan]) { width: 40mm; } .psheet__tasks td:nth-last-child(2) { white-space: nowrap; } .psheet__phase th { background: #f3f3f3; font-weight: 500; print-color-adjust: exact; } .psheet tr { break-inside: avoid; }
+.psheet__sign { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-top: 8px; break-inside: avoid; } .psheet__sign p { border-top: 1px solid #000; margin-top: 8mm; padding-top: 2px; font-size: 8.5pt; } .psheet__foot { font-size: 7pt; color: #333; margin-top: 4px; }
+.psheet .psheet__reach dd { font-size: 9pt; font-weight: 400; }
 @media print {
   @page { size: A4; margin: 9mm 11mm; }
   :root, :root[data-theme="dark"] { color-scheme: light; background: #fff; }
   html, body, #root { height: auto; background: #fff; }
   .pilot { display: block; height: auto; min-height: 0; border: 0 !important; } .pilot > :not(.psheet) { display: none !important; }
-  .psheet { display: block; color: #000; font-size: 9pt; line-height: 1.3; } .psheet p, .psheet h1 { max-width: none; } .psheet h1 { font-size: 15.5pt; } .psheet h2 { font-size: 10.5pt; margin-block: 7px 3px; } .psheet small { font-size: 8pt; color: #333; }
-  .psheet header { display: flex; justify-content: space-between; align-items: end; gap: 10mm; border-bottom: 2.5pt solid #000; padding-bottom: 5px; } .psheet__kind { font-size: 10pt; } .psheet__mode { flex: none; display: grid; text-align: center; border: 1.5pt solid #000; padding: 3px 10px; font-size: 8.5pt; } .psheet__mode strong { font-size: 12pt; letter-spacing: .06em; }
-  .psheet__facts { display: grid; grid-template-columns: 1fr 1fr; margin: 7px 0 0; border: 1px solid #777; } .psheet__facts div { padding: 3px 8px; } .psheet__facts div:nth-child(even) { border-left: 1px solid #777; } .psheet__facts div:nth-child(n+3) { border-top: 1px solid #777; } .psheet__facts dt { font-size: 8pt; color: #333; } .psheet__facts dd { margin: 0; font-size: 11pt; font-weight: 500; }
-  .psheet__alert { margin: 6px 0 0; padding: 4px 8px 4px 22px; border-left: 4pt solid #000; }
-  .psheet__mid { display: grid; grid-template-columns: 108mm 1fr; gap: 5mm; margin-top: 7px; } .psheet__mid h2 { margin-top: 0; } .psheet figure { position: relative; margin: 0; } .psheet figure img { display: block; width: 100%; height: 58mm; object-fit: cover; border: 1px solid #000; } .psheet figure svg { position: absolute; top: 4px; right: 4px; } .psheet figcaption { font-size: 8pt; margin-top: 2px; }
-  .psheet table { width: 100%; border-collapse: collapse; } .psheet__mid td { padding: 2.5px 3px; border-top: 1px solid #aaa; vertical-align: top; font-size: 9pt; }
-  .psheet__tasks th, .psheet__tasks td { border: 1px solid #888; padding: 2px 6px; text-align: start; vertical-align: top; } .psheet__tasks thead th { font-size: 8.5pt; background: #e4e4e4; print-color-adjust: exact; } .psheet__tasks th:last-child:not([colspan]) { width: 40mm; } .psheet__tasks td:nth-last-child(2) { white-space: nowrap; } .psheet__phase th { background: #f3f3f3; font-weight: 500; print-color-adjust: exact; } .psheet tr { break-inside: avoid; }
-  .psheet__sign { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-top: 8px; break-inside: avoid; } .psheet__sign p { border-top: 1px solid #000; margin-top: 8mm; padding-top: 2px; font-size: 8.5pt; } .psheet__foot { font-size: 7pt; color: #333; margin-top: 4px; }
+  .psheet { display: block; }
 }

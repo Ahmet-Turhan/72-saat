@@ -1,5 +1,5 @@
 // Önerilen görevler: yalnız belediyenin yapabileceği işler. Söndürme orman idaresinin, tahliye kararı kaymakamlığındır.
-import { distText, monthName, num, people, roadName, split, type FacilityKey, type Roads, type Incident, type LonLat, type MapInfo, type Near, shapeOf, hasDir } from "./data";
+import { distText, monthName, num, people, roadName, split, via, waterName, busTrips, type FacilityKey, type Roads, type Incident, type LonLat, type MapInfo, type Near, type Supply, shapeOf, hasDir } from "./data";
 import { center, distanceTo, inside, kmBearing, windArea } from "./geo";
 import type { Owner } from "./units";
 
@@ -7,7 +7,9 @@ export const PHASES = ["İlk 15 dakika", "İlk saat", "Sonrası"];
 export interface Task { id: string; title: string; why: string; alt?: string; who: Owner; units?: string[] }
 /** Görevin zaman grubu; elle eklenen görev "İlk saat" altında durur. */
 const PHASE: Record<string, number> = { haber: 0, mahsur: 0, tekyol: 0, ruzgar: 0, muhtar: 0, itfaiye: 0, hava: 0, bakim: 2, hayvan: 2, lojistik: 2, elektrik: 2 };
-export const phaseOf = (id: string) => PHASE[id] ?? 1;
+/** Başlamış bir görevin yeni hâli ayrı satır olur ("muhtar-2"): eskisinin kaydı bozulmaz. */
+export const baseId = (id: string) => id.replace(/^([a-z]+)-\d$/, "$1");
+export const phaseOf = (id: string) => PHASE[baseId(id)] ?? 1;
 
 const OLUDENIZ: LonLat = [29.14025, 36.57089];
 type Spot = { name: string; km: number; approx: boolean };
@@ -22,11 +24,11 @@ function atRisk(info: MapInfo, i: Incident): string[] {
     .sort((a, b) => kmBearing(center(shapeOf(i)), [a[1], a[2]]).km - kmBearing(center(shapeOf(i)), [b[1], b[2]]).km).map(([n]) => n!);
 }
 
-export const BY_SEA = "deniz veya hava yoluyla";
 const list = (n: string[]) => `${n.slice(0, 3).join(", ")}${n.length > 3 ? ` ve ${n.length - 3} yer daha` : ""}`;
-export function proposeTasks(info: MapInfo, i: Incident, near: Near[], roads: Roads | null): Task[] {
+export function proposeTasks(info: MapInfo, i: Incident, near: Near[], roads: Roads | null, supply: Supply | null): Task[] {
   const shape = shapeOf(i), front = near.filter((n) => n.downwind), a = front[0] ?? near[0], b = front[1] ?? near.find((n) => n !== a);
   const stuck = !!a && !!roads?.cut.some((e) => e.at[0] === a.at[0] && e.at[1] === a.at[1]);   // araç giremeyen yere otobüs önerilmez
+  const way = a && supply?.ways.find((w) => w.at[0] === a.at[0] && w.at[1] === a.at[1] && w.km != null), trips = a && busTrips(a), engine = supply?.stations[0], water = supply?.water[0];
   const station = closest(info, "fire_station", shape), pond = closest(info, "pond", shape), risk = atRisk(info, i);
   const t: Task[] = [{
     id: "haber", who: "Nöbetçi görevli", title: "112'yi ve orman idaresini ara, yangının yerini doğrulat",
@@ -45,12 +47,12 @@ export function proposeTasks(info: MapInfo, i: Incident, near: Near[], roads: Ro
     why: `${a.name}: ${distText(a)}${a.downwind ? ", rüzgâr yönünde" : ""}. Muhtarlığa verilmiş tanker varsa sevkinden muhtar sorumlu.` });
   t.push({
     id: "itfaiye", who: "Nöbetçi görevli", units: ["engine"], title: `Büyükşehir İtfaiyesi'nden ${a ? `${a.name} evlerini koruyacak` : "destek için"} araç iste`,
-    why: `İtfaiye Büyükşehir'e bağlı, evlerin çevresini korur. ${station ? `En yakın kayıt: ${station.name}, kuş uçuşu ${num(station.km)} km${station.approx ? " (yeri yaklaşık)" : ""}.` : ""}` }, {
+    why: `İtfaiye Büyükşehir'e bağlı, evlerin çevresini korur. ${engine ? `En yakın istasyon: ${engine.name}, açık yoldan ${num(engine.km)} km${engine.approx ? " (yeri yaklaşık)" : ""}.` : station ? `En yakın kayıt: ${station.name}, kuş uçuşu ${num(station.km)} km${station.approx ? " (yeri yaklaşık)" : ""}.` : ""}` }, {
     id: "hava", who: "Nöbetçi görevli", units: ["heli", "plane", "drone"], title: "Orman idaresine hava desteği gerekip gerekmediğini sor, yanıtı kaydet",
     why: `Uçak ve helikopteri orman idaresi görevlendirir; belediye ister ve takip eder. ${pond ? `En yakın göl veya gölet kaydı ${num(pond.km)} km uzakta${pond.name === "adsız" ? "" : ` (${pond.name})`}; su almaya uygun mu, orman idaresi bilir.` : ""}` });
   if (a) t.push({
-    id: "tahliye", who: "Ulaşım", units: ["bus"], title: stuck ? `Kaymakamlığa ${a.name} için ${BY_SEA} taşıma gerekebileceğini bildir, otobüsleri yol açılana kadar hazır beklet` : `Kaymakamlığa bilgi ver, ${a.name} için otobüsleri hazır beklet`,
-    why: `${stuck ? "Haritaya göre araç yolu kapalı. " : ""}${a.name} çevresinde bir gecede ${people(a)}${a.guests ? ` (${monthName(i.started_at)} ayı; ${split(a)})` : ""}. Tahliye kararı kaymakamlığındır.` }, {
+    id: "tahliye", who: "Ulaşım", units: ["bus"], title: stuck ? `Kaymakamlığa ${a.name} için deniz veya hava yoluyla taşıma gerekebileceğini bildir, otobüsleri yol açılana kadar hazır beklet` : `Kaymakamlığa bilgi ver, ${a.name} için otobüsleri hazır beklet`,
+    why: `${stuck ? "Haritaya göre araç yolu kapalı. " : ""}${a.name} çevresinde bir gecede ${people(a)}${a.guests ? ` (${monthName(i.started_at)} ayı; ${split(a)})` : ""}. ${trips ? `Herkes otobüsle taşınırsa en çok ${num(trips)} sefer (45 kişilik). ` : ""}${way ? `Haritaya göre çıkış ${way.to} yönüne, ${num(way.km!)} km${via(way.roads)}. ` : ""}Tahliye kararı kaymakamlığındır.` }, {
     id: "oncelikli", who: "Sosyal Hizmetler", units: ["access", "ambulance"], title: `${a.name} için yaşlı, engelli ve hastaların taşınmasını hazırla`,
     why: "Kendi başına çıkamayacak kişiler en uzun süreyi ister. Kimlerin yardıma ihtiyacı olduğunu muhtar bilir; ekrana kişi adı yazılmaz." });
   if (risk.length) t.push({
@@ -58,12 +60,12 @@ export function proposeTasks(info: MapInfo, i: Incident, near: Near[], roads: Ro
     why: "Haritada kayıtlı, rüzgârın ittiği yönde ve 5 km içinde olanlar. Kayıtlar eksik olabilir." });
   t.push({
     id: "toplanma", who: "Zabıta", units: ["patrol"], title: "Toplanma yerini belirle ve aç",
-    why: "Toplanma yeri listesi sistemde yok. Rüzgârın itmediği tarafta, yola yakın bir yer seçilmeli.", alt: "Kapalı spor salonunu hazırla" }, {
+    why: "Toplanma yeri listesi sistemde yok. Rüzgârın itmediği tarafta, yola yakın bir yer seçilmeli." + (way ? ` Haritaya göre bu tarafa en yakın büyük yerleşim ${way.to}.` : ""), alt: "Kapalı spor salonunu hazırla" }, {
     id: "yol", who: "Zabıta", units: ["patrol", "traffic"], title: i.roads.length ? "Kapalı yolları duyur, trafiği açık yola yönlendirmek için kolluğa destek öner" : "Ana yolu açık tut, trafiği yönlendirmek için kolluğa destek öner",
     why: kmBearing([i.lon, i.lat], OLUDENIZ).km <= 8 ? "Bu bölgenin ulaşımı tek ana yola bağlı (Muğla İRAP, 2021). Yol tıkanırsa ne ekip girebilir ne insanlar çıkabilir."
       : "Yol tıkanırsa ne ekip girebilir ne insanlar çıkabilir.", alt: "Yol kenarı park araçlarını çektir" }, {
     id: "su", who: "Fen İşleri", units: ["tanker"], title: `Su tankerlerini doldur${a ? `, ${a.name} girişinde beklet` : ""}`,
-    why: "Tankerin yangına nerede gireceğini orman idaresi söyler; dolu ve yakında beklemesi zaman kazandırır." }, {
+    why: "Tankerin yangına nerede gireceğini orman idaresi söyler; dolu ve yakında beklemesi zaman kazandırır." + (water ? ` Haritadaki en yakın su: ${waterName(info, water)}, yoldan ${num(water.km)} km. Su alınıp alınamayacağı doğrulanmalı.` : "") }, {
     id: "duyuru", who: "Basın", units: ["speaker"], title: "Kaymakamlığın onayladığı bilgiyi halka duyur",
     why: "Doğrulanmamış bilgi paniğe ve yol tıkanmasına yol açar. Duyuru metni önce kaymakamlığa onaylatılır." }, {
     id: "hayvan", who: "Veteriner İşleri", units: ["animal"], title: "Hayvanların taşınacağı yeri ve aracı hazırla",

@@ -39,6 +39,8 @@ export interface MapState {
   theme: Theme; info: MapInfo; sat: boolean; showLand: boolean; shade: boolean; facilities: Set<FacilityKey>;
   fire: { point: LonLat; shape: LonLat[]; drawn: boolean; wind: Wind | null; roads: Road[] } | null; others: LonLat[]; draft: LonLat[];
   exits: { risk: Exit[]; cut: Exit[] } | null;  // tek çıkış yolları ve yolsuz kalan yerler
+  route: { line: LonLat[]; label: string } | null;  // seçilen su, itfaiye ya da çıkış yolu
+  own: { name: string; lon: number; lat: number }[];  // elle eklenen su noktaları
   pin: { name: string; at: LonLat } | null;  // aranıp bulunan yer
   ahead: { name: string; at: LonLat }[];  // rüzgârın ittiği yöndeki yerler, yakından uzağa
 }
@@ -52,6 +54,7 @@ const USE: Record<Theme, Record<string, string>> = {
   light: { work: "#dcd2df", closed: "#e2c8c8", park: "#cbe0ae", pitch: "#a6ce8c", beach: "#f7e6a6", bina: "#bfa9a0", "bina-c": "#8b776e", sera: "#e2f0f0", "sera-c": "#93bcc0" },
   dark: { work: "#4a4350", closed: "#553b3b", park: "#35502f", pitch: "#3f6636", beach: "#6b6038", bina: "#7d6e73", "bina-c": "#a5959b", sera: "#48626a", "sera-c": "#6b8a92" },
 };
+const ROUTE: Record<Theme, string> = { light: "#0b5fa5", dark: "#7cc4ff" };
 const EXIT: Record<Theme, string> = { light: "#6b1fa0", dark: "#d9a6ff" };  // yangın kırmızısından ve ana yol sarısından ayrı
 /** Tesis katmanı açıkken aynı yer ikinci kez yazılmaz. */
 const SAME: Partial<Record<FacilityKey, string[]>> = { fire_station: ["İtfaiye", "İtfaiye (yeri yaklaşık)"], hospital: ["Hastane", "Sağlık ocağı, klinik"], school: ["Okul"] };
@@ -170,6 +173,14 @@ export function buildStyle(s: MapState): StyleSpecification {
   if (s.exits) add(
     { id: "cut", type: "circle", source: "exits", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 17, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": EXIT[s.sat ? "dark" : s.theme], "circle-stroke-width": 4 } },
     { id: "cut-t", type: "symbol", source: "exits-text", filter: ["==", ["geometry-type"], "Point"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-offset": [0, 1.7], "text-anchor": "top" }, paint: { "text-color": EXIT[s.sat ? "dark" : s.theme], "text-halo-color": halo, "text-halo-width": 2.4 } });
+  if (s.route) add(
+    { id: "route-c", type: "line", source: "route", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": halo, "line-width": 10 } },
+    { id: "route", type: "line", source: "route", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ROUTE[s.sat ? "dark" : s.theme], "line-width": 5.5 } },
+    { id: "route-pt", type: "circle", source: "route", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 7, "circle-color": ROUTE[s.sat ? "dark" : s.theme], "circle-stroke-color": halo, "circle-stroke-width": 2.5 } },
+    { id: "route-t", type: "symbol", source: "route-text", filter: ["has", "label"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-offset": [0, 0.9], "text-anchor": "top", "text-allow-overlap": true }, paint: { "text-color": ROUTE[s.sat ? "dark" : s.theme], "text-halo-color": halo, "text-halo-width": 2.4 } });
+  if (s.own.length) add(
+    { id: "own", type: "circle", source: "own", minzoom: 9, paint: { "circle-radius": 6, "circle-color": ROUTE[s.sat ? "dark" : s.theme], "circle-stroke-color": halo, "circle-stroke-width": 2 } },
+    { id: "own-t", type: "symbol", source: "own-text", minzoom: 12, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-offset": [0, 0.8], "text-anchor": "top" }, paint: { "text-color": ROUTE[s.sat ? "dark" : s.theme], "text-halo-color": halo, "text-halo-width": 2 } });
   if (s.pin) add({ id: "pin", type: "circle", source: "pin", paint: { "circle-radius": 10, "circle-color": c.point, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } },
     { id: "pin-name", type: "symbol", source: "pin-text", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 15, "text-offset": [0, 1.3], "text-anchor": "top", "text-allow-overlap": true }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2.6 } });
 
@@ -192,6 +203,8 @@ export function buildStyle(s: MapState): StyleSpecification {
   if (s.exits) sources.exits = { type: "geojson", data: fc([
     ...s.exits.risk.flatMap((e) => e.road!.lines).map((c): GeoJSON.Feature => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: c } })),
     ...s.exits.cut.map((e) => pt(e.at[0], e.at[1], { label: `${e.name}: araç yolu kapalı` }))]) };
+  if (s.route) sources.route = { type: "geojson", data: fc([{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: s.route.line } }, pt(...s.route.line.at(-1)!, { label: s.route.label })]) };
+  if (s.own.length) sources.own = { type: "geojson", data: fc(s.own.map((w) => pt(w.lon, w.lat, { name: w.name }))) };
   if (s.pin) sources.pin = { type: "geojson", data: fc([pt(s.pin.at[0], s.pin.at[1], { name: s.pin.name })]) };
   if (s.others.length) sources.others = { type: "geojson", data: fc(s.others.map(([x, y]) => pt(x, y, {}))) };
   if (s.fire?.drawn) sources.area = { type: "geojson", data: fc([poly([[...s.fire.shape, s.fire.shape[0]]])]) };
@@ -202,7 +215,7 @@ export function buildStyle(s: MapState): StyleSpecification {
   for (const f of FACILITIES) if (s.facilities.has(f.key)) sources[`p-${f.key}`] = { type: "geojson", data: fc(s.info.facilities[f.key].map(([n, x, y, a]) => pt(x, y, { name: `${n ?? f.label}${a ? " (yeri yaklaşık)" : ""}`, ...(a && { approx: 1 }) }))) };
   if (s.fire && !s.fire.drawn) sources.ign = { type: "geojson", data: fc([pt(s.fire.point[0], s.fire.point[1], {})]) };
   // yazılar ayrı kaynakta: yazı tipi geç gelirse rüzgâr yönü, kapalı yol ve tesis işaretleri beklemez
-  for (const k of Object.keys(sources)) if (k === "wind" || k === "closed" || k === "ahead" || k === "pin" || k === "exits" || k.startsWith("p-")) sources[`${k}-text`] = sources[k];
+  for (const k of Object.keys(sources)) if (k === "wind" || k === "closed" || k === "ahead" || k === "pin" || k === "route" || k === "own" || k === "exits" || k.startsWith("p-")) sources[`${k}-text`] = sources[k];
   return { version: 8, glyphs: `${location.origin}/pilot/yazi/{fontstack}/{range}.pbf`, sources, layers,
     ...(s.relief && { terrain: { source: "relief", exaggeration: 1 }, sky: s.theme === "light" ? { "sky-color": "#a9cbe4", "horizon-color": "#e6eef2", "fog-color": "#e6eef2", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.9 } : { "sky-color": "#0d1a24", "horizon-color": "#22303a", "fog-color": "#22303a", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.9 } }) };
 }

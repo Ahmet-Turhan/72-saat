@@ -272,6 +272,21 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Alternative considered:** driving-time routing (OSMnx, OR-Tools). Rejected here: speeds and road condition are unknown, and an arrival time must not be shown. Connectivity needs no speed. The calculation uses only the standard library on the server and takes about 0.6 s per change.
 - **Dirt roads** (`track`) never count as an exit, but the screen says when one exists. Private and closed roads, footpaths and roads under construction are left out.
 - **Closures:** a closed point blocks the road within 80 m of it, and the opposite carriageway of the same road within 30 m. Every road that touches the drawn fire boundary counts as closed.
-- **Tasks after approval:** if a closure changes the situation after the plan was approved, only the road tasks are updated and the plan must be approved again. A task that the operator edited or unticked is not touched.
+- **Tasks after approval:** see D-039.
 - **Checks:** on 150 random networks the result equals an independent maximum-flow calculation. On the real network, closing the reported road of 45 randomly chosen single-exit settlements cut off all 45.
 - **Limits:** the result is only as complete as OpenStreetMap; a missing road gives a false single exit, a wrongly connected one hides a real one. Width, surface, slope and load limits are unknown. Two roads that run close together count as two exits although one fire can close both. Nothing has been verified in the field.
+
+## D-038 Pilot: water, fire stations and ways out over open roads
+- **What:** the closest point a vehicle can reach near the fire; from there the nearest water points and fire stations by road; for settlements in the danger area a road out to the nearest large settlement. Distances in km only: speed, width, surface and one-way rules are unknown, so no travel time is shown.
+- **Method:** shortest path (Dijkstra) on the same road graph as D-037, without closed roads and roads touching the fire boundary. Local streets count 1.5 times and minor roads 1.15 times their length, so that a tanker is sent over larger roads (own choice).
+- **Water:** ponds, lakes and reservoirs from 1,000 m², pools from 100 m², hydrants and tanks from OpenStreetMap, at the point of the shore nearest to a road and at most 300 m from it. Left out: pools marked private, storage tanks without "water" as content (they may hold fuel), old cisterns, rivers and streams (dry in summer). Whether water is there and may be taken is unknown, and the screen says so.
+- **Own water points:** the operator can add hydrants, tanks, pools and ponds; they are stored in the server database and marked "added by hand". The official hydrant list is not open data, and this is the place to enter it. A removed point is marked, not erased.
+- **Danger area:** the painted 5 km wind sector plus 1 km around the fire. Roads inside count 5 times their length, so the route leaves the area quickly but does not take an extreme detour. The destination has at least 2,000 residents, is at least 5 km from the fire and not straight downwind (30 degrees to each side, up to 15 km). All of these are own choices, not official values. A first version excluded everything up to 30 km downwind; it sent Kayaköy 24 km around instead of 7 km to Ovacık and was changed.
+- **Limits of use:** the evacuation order belongs to the district governor; the screen calls this preparation. The destination is not an assembly area. The number of bus trips assumes that everybody takes a 45-seat bus and is an upper value.
+- **Checks:** on 60 random networks all distances equal NetworkX, and the drawn line has the written length.
+- **Speed:** 0.3 to 1.2 s per change on the development laptop; the network is loaded when the server starts.
+
+## D-039 Pilot: what changed since the plan was approved
+- **What:** after a change of wind, boundary or roads the tasks page lists the differences between the approved plan and the new proposals: new, changed, no longer needed. The operator applies them one by one or all at once and approves the plan again. This replaces the automatic update of road tasks from D-037, because the operator should see what changes.
+- **Rules:** tasks that were edited, added or unticked by the operator are not touched. A task that has already started keeps its record; its new version becomes a separate line.
+- **Printed form:** shrinks by up to 20% so that it stays on one page; a longer form continues on a second page.

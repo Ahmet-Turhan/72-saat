@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from functools import cache
 from pathlib import Path
+from threading import Thread
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -24,6 +27,7 @@ from saat72.api import (
     roads,
     saved,
     search,
+    supply,
     weather,
 )
 
@@ -32,7 +36,15 @@ DATA = Path(os.environ.get("SAAT72_PANEL_DATA", ROOT / "data/panel"))
 WEB = Path(os.environ.get("SAAT72_WEB_DIST", ROOT / "web/dist"))
 LAYERS = {"cells", "buildings", "timeline", "simulation", "fire"}
 
-app = FastAPI(title="72 saat – decision support API", version="0.1.0")
+
+
+@asynccontextmanager
+async def _start(_: FastAPI) -> AsyncIterator[None]:
+    Thread(target=supply.warm_up, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="72 saat – decision support API", version="0.1.0", lifespan=_start)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.include_router(basemap.router)
 app.include_router(incidents.router)
@@ -40,6 +52,7 @@ app.include_router(weather.router)
 app.include_router(search.router)
 app.include_router(saved.router)
 app.include_router(roads.router)
+app.include_router(supply.router)
 
 
 @cache

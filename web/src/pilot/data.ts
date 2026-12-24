@@ -60,6 +60,24 @@ export function roadsOf(a: Access, i: Pick<Incident, "ring" | "lon" | "lat" | "w
   const risk = area ? one.filter((e) => e.road!.lines.some(hit)) : [];
   return { osm_date: a.osm_date, cut: list.filter((e) => e.state === "cut"), risk, one: one.filter((e) => !risk.includes(e)), none: list.filter((e) => e.state === "none") };
 }
+/** Açık yollar üzerinden uzaklıklar (sunucu, supply.py); süre yoktur. `line`: haritada gösterilecek yol. */
+interface Reach { km: number; roads: string[]; line: LonLat[]; at: LonLat }
+export type WaterKind = "lake" | "pool" | "hydrant" | "tank";
+export interface Water extends Reach { kind: WaterKind; name: string | null; m2: number | null; manual: boolean; off_m: number }
+export interface Station extends Reach { name: string; approx: boolean }
+export interface WayOut { name: string; at: LonLat; to: string | null; km: number | null; danger_km: number | null; roads: string[]; line: LonLat[] }
+export interface Supply { osm_date: string; approach: { at: LonLat; km: number; road: string | null } | null; water: Water[]; stations: Station[]; ways: WayOut[] }
+export interface OwnWater { id: number; name: string; kind: WaterKind; lon: number; lat: number }
+export const WATER: Record<WaterKind, string> = { lake: "Göl veya gölet", pool: "Yüzme havuzu", hydrant: "Hidrant", tank: "Su deposu" };
+export const waterName = (info: MapInfo, w: Water) => (w.name ? (w.manual || w.kind === "lake" ? w.name : `${WATER[w.kind]} (${w.name})`) : `${WATER[w.kind]}, ${nearest(info, w.at)?.n[0]} yakınında`);
+export const via = (roads: string[]) => (roads.length ? ` (${roads.join(", ")})` : "");
+export const waterApi = {
+  list: () => call<OwnWater[]>("/api/water"),
+  add: (w: Omit<OwnWater, "id">) => call<OwnWater[]>("/api/water", w),
+  remove: (id: number) => call<OwnWater[]>(`/api/water/${id}`, undefined, "DELETE"),
+};
+/** Herkes otobüse binerse kaç sefer: üst tahmin, 45 kişilik otobüs. */
+export const busTrips = ({ pop, guests }: Near) => (pop == null && !guests ? null : Math.ceil(((pop ?? 0) + (guests?.[1] ?? 0)) / 45));
 export const roadName = (e: Exit) => e.road?.name ?? "adı haritada yok";
 export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
 export const api = {
@@ -67,6 +85,7 @@ export const api = {
   open: (b: { mode: "drill"; lon: number; lat: number; started_at: string; wind: WindIn }) => call<Incident>("/api/incidents", b),
   add: (id: number, b: Entry) => call<Incident>(`/api/incidents/${id}/log`, b),
   access: (id: number) => call<Access>(`/api/incidents/${id}/access`),
+  supply: (id: number) => call<Supply>(`/api/incidents/${id}/supply`),
   single: () => call<Access>("/api/roads/single"),
   weather: ([x, y]: LonLat) => call<Forecast>(`/api/weather?lon=${x.toFixed(4)}&lat=${y.toFixed(4)}`),
 };
@@ -149,6 +168,7 @@ export const FACILITIES: LayerInfo[] = [
 export const missing = (i: MapInfo): string[] => [
   `Hidrant: Muğla genelinde ${i.facilities.hydrant.length} kayıt. Asıl liste Büyükşehir İtfaiyesi'nde.`,
   `İtfaiye: ${i.facilities.fire_station.length} istasyon var, ${i.facilities.fire_station.filter((f) => f[3]).length} tanesinin yeri yaklaşık (adresi açık veride yok).`,
+  "Su: havuz ve göletler açık haritadan. Suyun bulunup bulunmadığı ve alınabilirliği bilinmiyor. Dere ve çaylar listede yok.",
   "Toplanma yerleri: güvenilir liste yok.",
   "Kapı numaraları: açık adres listesi yok. Çoğu ev numarayla bulunamaz, sokağı bulunur.",
   "İşletme adları: açık kaynaklardan derlendi, resmî liste değil. Bir kısmının yeri hatalı olabilir.",

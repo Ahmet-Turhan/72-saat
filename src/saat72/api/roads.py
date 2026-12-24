@@ -15,6 +15,7 @@ import math
 from functools import lru_cache
 from itertools import pairwise
 from pathlib import Path
+from threading import Lock
 
 from fastapi import APIRouter
 
@@ -28,12 +29,19 @@ SNAP_KM = 0.08                                      # işaretlenen nokta yola en
 AROUND_KM = 16                                      # olayın çevresinde bildirilen yerleşimler (ekran 15 km gösterir)
 
 Pt = tuple[float, float]
+_LOCK = Lock()
 router = APIRouter(prefix="/api", tags=["roads"])
 
 
-@lru_cache(1)
 def network() -> dict:
-    """nodes sayısı, edges [a, b, toprak mı, ad no, çizgi], names, places [ad, boylam, enlem, kavşaklar], out (veri alanının dışına çıkan düğüm)."""
+    """Yol ağı; aynı anda gelen ilk istekler beklesin, dosya bir kez okunsun."""
+    with _LOCK:
+        return _network()
+
+
+@lru_cache(1)
+def _network() -> dict:
+    """nodes sayısı, edges [a, b, toprak mı, ad no, çizgi, sınıf (0 ana, 1 tali, 2 sokak)], names, places [ad, boylam, enlem, kavşaklar], out (veri alanının dışına çıkan düğüm)."""
     d = json.loads(gzip.decompress(FILE.read_bytes()))
     for e in d["edges"]:                            # çizgi: ilk nokta ve farklar, 1e-5 derece
         x = y = 0
