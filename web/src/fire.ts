@@ -83,6 +83,9 @@ export const snapIndex = (d: FireData, t: number) => Math.max(0, Math.min(d.time
 
 export const burntBy = (c: FireCell, t: number) => c.first_h != null && c.first_h <= t;
 
+/** EFFIS son sınırı ve dNBR yangın sonrasının bilgisidir: yalnız son karar anından itibaren gösterilir. */
+export const afterEvent = (d: FireData, t: number) => t >= d.times[d.times.length - 1];
+
 /** Hava araçları yalnız gün ışığında atış yapar. */
 export function isDaylight(d: FireData, t: number): boolean {
   const u = new Date(Date.parse(d.meta.origin_utc) + t * 3600e3);

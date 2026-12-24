@@ -7,7 +7,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { palette, ramp, withAlpha } from "./colors";
 import type { LngLat } from "./data";
-import { burntBy, isDaylight, snapIndex, sortiesAt, type AirMethod, type FireCell, type FireData } from "./fire";
+import { afterEvent, burntBy, isDaylight, snapIndex, sortiesAt, type AirMethod, type FireCell, type FireData } from "./fire";
 import { fmt, t as tr, type Key, type Lang } from "./i18n";
 import Timeline from "./Timeline";
 
@@ -43,7 +43,7 @@ export default function FireWork({ data, lang, time, setTime }: Props) {
               <button key={k} type="button" className="seg__btn" aria-pressed={method === k} onClick={() => setMethod(k)}>{tr(lang, k === "priority" ? "airPriority" : "airThreat")}</button>
             ))}
           </div>
-          <FireLegend layer={layer} lang={lang} scenario={!!data.meta.scenario} />
+          <FireLegend layer={layer} lang={lang} scenario={!!data.meta.scenario} perimeter={!data.meta.scenario && afterEvent(data, time)} />
         </div>
       </div>
       <aside className="side">
@@ -101,7 +101,7 @@ function FireMap({ data, time, snap, layer, sorties, selected, onSelect, lang }:
         updateTriggers: { getFillColor: [snap, layer, time], getLineColor: [selected], getLineWidth: [selected] },
       }),
       new PathLayer<LngLat[]>({
-        id: "effis", data: data.perimeter, getPath: (p) => [...p, p[0]], getColor: withAlpha(pal.ink, 150),
+        id: "effis", data: afterEvent(data, time) ? data.perimeter : [], getPath: (p) => [...p, p[0]], getColor: withAlpha(pal.ink, 150),
         getWidth: 1.5, widthUnits: "pixels",
       }),
       new ScatterplotLayer<{ p: LngLat; h: number }>({
@@ -238,9 +238,9 @@ function FireCellDetail({ data, c, snap, time, lang, onClose }: { data: FireData
         <dt>{tr(lang, "population")}</dt><dd className="measured">{fmt(lang, c.population, 0)}</dd>
         <dt>{tr(lang, "buildingsN")}</dt><dd className="measured">{c.n_buildings}</dd>
         <dt>{tr(lang, "roadDist")}</dt><dd className="measured">{fmt(lang, c.road_m, 0)} m</dd>
-        <dt>{tr(lang, "fireFirst")}</dt><dd className="measured">{c.first_h != null ? `T+${fmt(lang, c.first_h, 1)}` : "–"}</dd>
-        <dt>{tr(lang, "fireEffis")}</dt><dd className="measured">{c.effis_frac != null ? `${Math.round(100 * c.effis_frac)}%` : "–"}</dd>
-        <dt>{tr(lang, "fireDnbr")}</dt><dd className="measured">{c.dnbr_frac != null ? `${Math.round(100 * c.dnbr_frac)}%` : "–"}</dd>
+        <dt>{tr(lang, "fireFirst")}</dt><dd className="measured">{burnt ? `T+${fmt(lang, c.first_h, 1)}` : "–"}</dd>
+        {afterEvent(data, time) && <><dt>{tr(lang, "fireEffis")}</dt><dd className="measured">{c.effis_frac != null ? `${Math.round(100 * c.effis_frac)}%` : "–"}</dd>
+        <dt>{tr(lang, "fireDnbr")}</dt><dd className="measured">{c.dnbr_frac != null ? `${Math.round(100 * c.dnbr_frac)}%` : "–"}</dd></>}
       </dl>
     </section>
   );
@@ -319,12 +319,12 @@ function FireValidationPanel({ data, lang }: { data: FireData; lang: Lang }) {
           <tr><td>{tr(lang, "vDnbr")}</td><td className="num measured">{fmt(lang, v.dnbr_f1, 2)}</td></tr>
         </tbody>
       </table>
-      <p className="muted small">{tr(lang, "fireCheckNote")}</p>
+      <p className="muted small">{tr(lang, "fireCheckAfter")} {tr(lang, "fireCheckNote")}</p>
     </section>
   );
 }
 
-function FireLegend({ layer, lang, scenario }: { layer: FireLayer; lang: Lang; scenario: boolean }) {
+function FireLegend({ layer, lang, scenario, perimeter }: { layer: FireLayer; lang: Lang; scenario: boolean; perimeter: boolean }) {
   return (
     <div className="legend" aria-label="legend">
       <div className="legend__row"><span>{tr(lang, layer === "priority" ? "lPriority" : "lThreat")}</span><span className="muted small">{tr(lang, "low")}</span><span className="legend__ramp" /><span className="muted small">{tr(lang, "high")}</span></div>
@@ -332,7 +332,7 @@ function FireLegend({ layer, lang, scenario }: { layer: FireLayer; lang: Lang; s
         <span className="legend__item"><span className="swatch swatch--burnt" />{tr(lang, "burnt")}</span>
         <span className="legend__item"><span className="swatch swatch--fire" />{tr(lang, scenario ? "scFront" : "hotspots")}</span>
         <span className="legend__item"><span className="swatch swatch--water" />{tr(lang, "waterPts")}</span>
-        {!scenario && <span className="legend__item"><span className="swatch swatch--perimeter" />{tr(lang, "effisLine")}</span>}
+        {perimeter && <span className="legend__item"><span className="swatch swatch--perimeter" />{tr(lang, "effisLine")}</span>}
       </div>
     </div>
   );
