@@ -42,6 +42,10 @@ CREATE TRIGGER IF NOT EXISTS log_no_update BEFORE UPDATE ON log BEGIN SELECT RAI
 CREATE TRIGGER IF NOT EXISTS log_no_delete BEFORE DELETE ON log BEGIN SELECT RAISE(ABORT, 'log is append-only'); END;
 """
 Role = Literal["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Basın", "Muhtar"]
+# İşi yapacak birim ya da kurum: belediye görevlendirir, dış kurumdan yalnız istenir
+Owner = Literal["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Sosyal Hizmetler", "Veteriner İşleri", "Basın", "Muhtar",
+                "Büyükşehir İtfaiyesi", "Orman idaresi", "112 Sağlık", "Emniyet veya Jandarma", "Sahil Güvenlik", "AFAD", "Elektrik dağıtım"]
+Id = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,40}$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 router = APIRouter(prefix="/api/incidents", tags=["incidents"])
 
@@ -75,9 +79,9 @@ class NewIncident(_In):
 
 
 class PlanItem(_In):
-    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,40}$")]
+    id: Id
     title: Text
-    who: Role
+    who: Owner
     state: Literal["ok", "off"]
     edited: bool = False
 
@@ -93,6 +97,23 @@ class Road(_In):
     closed: bool
 
 
+class Unit(_In):
+    """Görevlendirilen ya da dış kurumdan istenen ekip/araç. Aynı `id` ile gelen son kayıt geçerlidir."""
+    id: Id
+    type: Id                                       # araç türü (web/src/pilot/units.ts)
+    owner: Owner
+    count: Annotated[int, Field(ge=1, le=99)]
+    place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    task: Id | None = None                         # hangi görev için
+    state: Literal["asked", "ready", "enroute", "onscene", "done", "cancelled"]
+
+
+class Progress(_In):
+    """Onaylı plandaki görevin durumu."""
+    id: Id
+    state: Literal["todo", "doing", "done"]
+
+
 def _crosses(ring: list[Point]) -> bool:
     """Sınır kendini kesiyor mu? Komşu olmayan kenar çiftleri denenir (en çok 200 köşe)."""
     side = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -103,20 +124,22 @@ def _crosses(ring: list[Point]) -> bool:
 
 
 class NewEntry(_In):
-    """Günlüğe eklenebilen kayıtlar: rüzgâr, yangın sınırı, yol kapatma/açma, plan onayı, kapatma."""
-    kind: Literal["wind", "perimeter", "road", "plan", "close"]
+    """Günlüğe eklenebilen kayıtlar: rüzgâr, yangın sınırı, yol kapatma/açma, plan onayı, ekip/araç, görev durumu, kapatma."""
+    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close"]
     role: Role = "Nöbetçi görevli"
     wind: Wind | Literal["forecast"] | None = None
     ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None
     road: Road | None = None
+    unit: Unit | None = None
+    task: Progress | None = None
     items: Annotated[list[PlanItem], Field(max_length=30)] | None = None
 
     @model_validator(mode="after")
     def _payload(self) -> NewEntry:
         if self.kind == "plan" and not any(i.state == "ok" for i in self.items or []):
             raise ValueError("a plan needs at least one approved task")
-        if self.kind == "road" and self.road is None:
-            raise ValueError("road is missing")
+        if self.kind in ("road", "unit", "task") and getattr(self, self.kind) is None:
+            raise ValueError(f"{self.kind} is missing")
         if self.kind == "perimeter" and self.ring and _crosses(self.ring):
             raise ValueError("perimeter crosses itself")
         return self
@@ -150,8 +173,10 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
             **json.loads(r["data"])} for r in con.execute("SELECT * FROM log WHERE incident_id = ? ORDER BY id", (iid,))]
     last = lambda *kinds: next((e for e in reversed(log) if e["kind"] in kinds), None)
     roads = {e["road"]["id"]: e["road"] for e in log if e["kind"] == "road"}
+    newest = lambda kind: {e[kind]["id"]: {**e[kind], "at": e["at"]} for e in log if e["kind"] == kind}
     return {**dict(row), "wind": last("open", "wind")["wind"], "ring": (last("perimeter") or {}).get("ring"),
-            "roads": [r for r in roads.values() if r["closed"]], "plan": last("plan"), "closed": last("close") is not None, "log": log}
+            "roads": [r for r in roads.values() if r["closed"]], "plan": last("plan"), "units": list(newest("unit").values()),
+            "progress": newest("task"), "closed": last("close") is not None, "log": log}
 
 
 def _wind_of(w: Wind | str | None, lon: float, lat: float) -> dict | None:
@@ -196,10 +221,14 @@ def add_entry(iid: int, body: NewEntry) -> dict:
         wind = _wind_of(body.wind, i["lon"], i["lat"])
     with _db() as con:
         con.execute("BEGIN IMMEDIATE")             # aynı anda iki masadan yazılırsa kapanmış olaya kayıt düşmesin
-        if _read(con, iid)["closed"]:
+        now = _read(con, iid)
+        if now["closed"]:
             raise HTTPException(409, "incident is closed")
+        if body.task and body.task.id not in {i["id"] for i in (now["plan"] or {}).get("items", []) if i["state"] == "ok"}:
+            raise HTTPException(409, "task is not in the approved plan")
         data = {"wind": {"wind": wind}, "close": {}, "perimeter": {"ring": body.ring},
                 "road": {"road": body.road.model_dump() if body.road else None},
-                "plan": {"items": [i.model_dump() for i in body.items or []]}}[body.kind]
+                "plan": {"items": [i.model_dump() for i in body.items or []]},
+                "unit": {"unit": body.unit.model_dump() if body.unit else None}, "task": {"task": body.task.model_dump() if body.task else None}}[body.kind]
         _add(con, iid, body.role, body.kind, data)
         return _read(con, iid)

@@ -34,6 +34,7 @@ CRS = "EPSG:32635"
 OUT = ROOT / "web/public/pilot"
 PBF = ROOT / "data/raw/osm/turkey-261219.osm.pbf"
 CACHE = ROOT / "data/processed/pilot"
+STATIONS = ROOT / "data/reference/mugla_fire_stations.csv"      # resmî liste (Büyükşehir 2023 faaliyet raporu); yeri bilinmeyenler yerleşim merkezine konur
 STAYS = ROOT / "data/reference/mugla_overnight_stays_2025.csv"
 # konaklama türü → otele göre kaba büyüklük (varsayım; scripts/check_visitors.py ilçe toplamlarıyla sınar)
 STAY = {"hotel": 1, "motel": 0.4, "guest_house": 0.25, "hostel": 0.3, "apartment": 0.25, "chalet": 0.1, "camp_site": 0, "caravan_site": 0}
@@ -138,13 +139,14 @@ def rings(g, tol: float) -> list:
 
 def facilities(p: gpd.GeoDataFrame, m: gpd.GeoDataFrame, area) -> dict:
     tags, out = p.other_tags.fillna(""), {}
-    for key, kinds in (("hospital", ["hospital", "clinic"]), ("school", ["school"]), ("fire_station", ["fire_station"])):
+    for key, kinds in (("hospital", ["hospital", "clinic"]), ("school", ["school"])):
         a = p[tags.str.contains("|".join(f'"amenity"=>"{k}"' for k in kinds))][["name", "geometry"]]
         b = m[m.amenity.isin(kinds)][["name", "geometry"]].copy()
         b["geometry"] = b.representative_point()
         out[key] = pd.concat([a, b])
     out["hydrant"] = p[tags.str.contains('"emergency"=>"fire_hydrant"')][["name", "geometry"]]
     out["water_tank"] = p[tags.str.contains("water_tank|storage_tank|water_tower")][["name", "geometry"]]
+    out["lookout"] = p[tags.str.contains('"emergency"=>"fire_lookout"')][["name", "geometry"]]
     pond = m[((m.natural == "water") | (m.landuse == "reservoir")) & (m.area >= 2000)][["name", "geometry"]].copy()
     pond["geometry"] = pond.representative_point()     # 2000 m² altı süs havuzu sayılır
     out["pond"] = pond
@@ -153,6 +155,8 @@ def facilities(p: gpd.GeoDataFrame, m: gpd.GeoDataFrame, area) -> dict:
         g = gpd.GeoDataFrame(v, crs=CRS)
         g = g[g.within(area)].to_crs(4326)
         res[k] = [[None if pd.isna(n) else n, round(q.x, 5), round(q.y, 5)] for n, q in zip(g["name"], g.geometry, strict=True)]
+    fs = pd.read_csv(STATIONS)
+    res["fire_station"] = [[r.name, r.lon, r.lat] + ([] if r.position.startswith("osm") else [1]) for r in fs.itertuples(index=False)]   # 1: yeri yaklaşık
     return res
 
 
@@ -173,12 +177,14 @@ def build_info() -> None:
     pl["pop"] = assign_nearest(np.c_[pl.geometry.x, pl.geometry.y], pl.place.to_numpy(), pts, pop)
     vis, guests = visitors(pl, accommodation(p, dist))
     ll = pl.to_crs(4326).geometry
+    sp = p[(p.place == "locality") & p.name.notna() & p.within(near)].to_crs(4326)     # mevki adları: yalnız haritada yazı
     places = [[n, k, round(g.x, 5), round(g.y, 5), None if pd.isna(d) else d, round(q) if q >= 20 else None, [round(v) for v in e] if e[1] >= 20 else None]
               for n, k, g, d, q, e in zip(pl["name"], pl.place, ll, pl.district, pl["pop"], guests, strict=True)]
     data = {"osm_date": OSM_DATE, "landcover_date": WC_DATE, "visitors": vis, "province": rings(prov, 60),
             "districts": [{"name": n, "rings": rings(g, 60)} for n, g in zip(dist["name"], dist.geometry, strict=True)],
             "boundaries": [{"name": n, "rings": rings(g, 15)} for n, g in zip(hood["name"], hood.geometry, strict=True)],
-            "facilities": facilities(p, m, prov), "places": places}
+            "facilities": facilities(p, m, prov), "places": places,
+            "spots": [[n, round(g.x, 5), round(g.y, 5)] for n, g in zip(sp["name"], sp.geometry, strict=True)]}
     f = OUT / "harita.json"
     f.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     inside = gpd.GeoSeries(gpd.points_from_xy(*pts.T), crs=CRS).within(prov).to_numpy()

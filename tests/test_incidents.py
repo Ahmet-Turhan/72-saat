@@ -126,3 +126,18 @@ def test_weather_source_parsing_and_cache(client, monkeypatch):
     client.get("/api/weather", params={"lon": 29.0765, "lat": 36.5735})
     assert len(calls) == 1 and "29.08" in calls[0] and "29.0765" not in calls[0]
     assert client.get("/api/weather", params={"lon": 10, "lat": 36.5}).status_code == 422
+
+
+def test_units_and_task_progress_follow_the_last_entry(client):
+    url = f"/api/incidents/{client.post('/api/incidents', json=FIRE).json()['id']}/log"
+    unit = {"id": "e1", "type": "heli", "owner": "Orman idaresi", "count": 1, "place": "Kayaköy", "task": "hava", "state": "asked"}
+    client.post(url, json={"kind": "unit", "unit": unit})
+    r = client.post(url, json={"kind": "unit", "unit": {**unit, "state": "enroute"}}).json()
+    assert [(u["id"], u["state"]) for u in r["units"]] == [("e1", "enroute")] and r["units"][0]["at"]
+    assert [e["unit"]["state"] for e in r["log"] if e["kind"] == "unit"] == ["asked", "enroute"]     # önceki durum günlükte kalır
+    done = {"kind": "task", "task": {"id": "haber", "state": "done"}}
+    assert client.post(url, json=done).status_code == 409                                             # plan onaylanmadan iş bitmiş sayılmaz
+    client.post(url, json={"kind": "plan", "items": [{**ITEM, "who": "Büyükşehir İtfaiyesi"}]})
+    assert client.post(url, json=done).json()["progress"]["haber"]["state"] == "done"
+    for bad in ({"kind": "unit"}, {"kind": "task"}, {"kind": "unit", "unit": {**unit, "count": 0}}, {"kind": "unit", "unit": {**unit, "owner": "Ali Veli"}}):
+        assert client.post(url, json=bad).status_code == 422

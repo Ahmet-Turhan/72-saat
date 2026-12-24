@@ -1,0 +1,36 @@
+// Yalnız yazdırmada görünen form: onaylanmış son plan basılır, ekrandaki taslak değil.
+import { Compass, Dir } from "./Compass";
+import { clock, dayClock, describe, dirIn, hasDir, monthName, nextShift, num, people, split, windText, windTo, type Forecast, type Incident, type MapInfo, type Near } from "./data";
+import { hectares } from "./geo";
+import { PHASES, phaseOf } from "./tasks";
+import { STATE, unitName } from "./units";
+
+export function Sheet({ info, incident, near, forecast, shot, sat }: { info: MapInfo; incident: Incident; near: Near[]; forecast: Forecast | null; shot: string | null; sat: boolean }) {
+  const { plan, wind: w, units, progress, ring, roads } = incident, a = near[0], next = nextShift(w, forecast), front = near.filter((n) => n.downwind), to = hasDir(w) ? w.from_deg + 180 : null;
+  const tasks = plan?.items!.filter((t) => t.state === "ok") ?? [];
+  return <article className="psheet">
+    <header><div><p className="psheet__kind">Orman yangını durum ve görev formu</p><h1>Yangın {describe(info, [incident.lon, incident.lat])}</h1></div>
+      <p className="psheet__mode"><strong>TATBİKAT</strong>gerçek olay değil</p></header>
+    <dl className="psheet__facts">
+      <div><dt>Kayıt no ve başlangıç</dt><dd>{incident.id} · {dayClock(incident.started_at)}</dd></div>
+      <div><dt>Rüzgâr</dt><dd>{windText(w)}</dd><small>{w && (w.source === "forecast" ? `hava tahmini, saat ${clock(w.valid_at!)}` : "elle girildi")}</small></div>
+      <div><dt>Rüzgârın yangını ittiği yön</dt><dd>{to == null ? "bilinmiyor" : windTo(w!)}</dd><small>{to != null && (front.length ? `önünde ${front.slice(0, 3).map((n) => n.name).join(", ")}` : "15 km içinde yerleşim yok")}</small></div>
+      <div><dt>En yakın yerleşim</dt><dd>{a ? `${a.name}, ${a.km ? `${num(a.km)} km ${dirIn(a.deg)}` : "sınırın içinde"}` : "15 km içinde yok"}</dd><small>{a && `${people(a)}${split(a) ? ` (${split(a)})` : ""}`}</small></div>
+    </dl>
+    {(next || roads.length > 0 || ring) && <ul className="psheet__alert">
+      {next && <li><strong>Saat {clock(next.valid_at)} civarında rüzgâr değişebilir:</strong> {windText(next)} (tahmin).</li>}
+      {roads.length > 0 && <li><strong>Kapalı yollar:</strong> {roads.map((r) => r.name ?? "adsız yol").join(", ")}.</li>}
+      {ring && <li>Elle çizilen yangın alanı yaklaşık {num(Math.round(hectares(ring)))} hektar.</li>}</ul>}
+    <div className="psheet__mid">
+      <figure>{shot && <img src={shot} alt="Olay haritası" />}<Compass to={to} size={58} /><figcaption>Boyalı dilim rüzgârın ittiği yöndür, yayılma tahmini değildir.</figcaption></figure>
+      <div><h2>Yakındaki yerleşimler</h2><table><tbody>{near.slice(0, 6).map((n) => <tr key={`${n.name}${n.km}`}><td><Dir deg={n.deg} /></td><td><strong>{n.name}</strong>{n.downwind && <small> rüzgâr yönünde</small>}<br />{n.km ? `${num(n.km)} km ${dirIn(n.deg)}` : "sınırın içinde"}, {people(n)}</td></tr>)}</tbody></table></div>
+    </div>
+    <h2>Görevler</h2>
+    <table className="psheet__tasks"><thead><tr><th>No</th><th>Görev</th><th>Kim</th><th>Durum / saat</th></tr></thead>
+      {PHASES.map((name, p) => { const list = tasks.filter((t) => phaseOf(t.id) === p); return list.length > 0 && <tbody key={name}><tr className="psheet__phase"><th colSpan={4}>{name}</th></tr>
+        {list.map((t) => { const s = progress[t.id]; return <tr key={t.id}><td>{tasks.indexOf(t) + 1}</td><td>{t.title}</td><td>{t.who}</td><td>{s && s.state !== "todo" && `${s.state === "done" ? "Bitti" : "Başladı"} ${clock(s.at)}`}</td></tr>; })}</tbody>; })}</table>
+    {units.length > 0 && <><h2>Ekip ve araçlar</h2><table className="psheet__tasks"><thead><tr><th>Ekip veya araç</th><th>Kurum</th><th>Yer</th><th>Durum / saat</th></tr></thead><tbody>{units.map((u) => <tr key={u.id}><td>{unitName(u)}</td><td>{u.owner}</td><td>{u.place}</td><td>{STATE[u.state]} {clock(u.at!)}</td></tr>)}</tbody></table></>}
+    <div className="psheet__sign"><p>Hazırlayan (görev, imza)</p><p>Teslim alan (görev, imza, saat)</p></div>
+    <p className="psheet__foot">Prototip, operasyonel kullanım için değildir. Plan onayı: {plan ? `${dayClock(plan.at)}, ${plan.role}, kimlik doğrulanmadı` : "yok"}. Tahliye kararı kaymakamlığın, söndürme yönetimi orman idaresinindir. Kişi sayıları tahmindir: yerleşik nüfus ve {monthName(incident.started_at)} ayında tesislerde konaklayanlar; ikinci konut, günübirlikçi ve kayıtsız kiralık ev dahil değil. Kaynaklar: Meta HRSL; Kültür ve Turizm Bakanlığı {info.visitors.year}; © OpenStreetMap (ODbL); ESA WorldCover 2021; Mapzen/AWS; Open-Meteo{sat ? "; Sentinel-2 cloudless 2024 EOX (CC BY-NC-SA 4.0)" : ""}.</p>
+  </article>;
+}

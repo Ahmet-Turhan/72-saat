@@ -1,26 +1,32 @@
 // Pilot ekranın verisi: harita bilgisi (scripts/build_pilot_map.py), olay kayıtları (/api/incidents) ve rüzgâr (/api/weather).
 import { center, distanceTo, inside, kmBearing, windArea } from "./geo";
+import type { Owner, Unit } from "./units";
 export type LonLat = [number, number];
-export type FacilityKey = "hospital" | "school" | "fire_station" | "hydrant" | "water_tank" | "pond";
+export type FacilityKey = "hospital" | "school" | "fire_station" | "lookout" | "hydrant" | "water_tank" | "pond";
 /** [ad, tür, boylam, enlem, ilçe, yaklaşık yerleşik nüfus, en yoğun ayda bir gecede konaklayan (en az, en çok)] */
 export type Place = [string, string, number, number, string | null, number | null, [number, number] | null];
 interface Area { name: string; rings: LonLat[][] }
 export interface MapInfo {
   osm_date: string; landcover_date: string; province: LonLat[][]; districts: Area[]; boundaries: Area[];
   visitors: { year: number; months: number[]; peak: number; districts: Record<string, number> };  // months: en yoğun aya oran
-  places: Place[]; facilities: Record<FacilityKey, [string | null, number, number][]>;
+  places: Place[]; spots: [string, number, number][];  // mevki adları: yalnız haritada yazı
+  facilities: Record<FacilityKey, [string | null, number, number, 1?][]>;  // sondaki 1: yeri yaklaşık
 }
 export interface Wind { from_deg: number; kmh: number; source?: "manual" | "forecast"; gust_kmh?: number | null; valid_at?: string; provider?: string }
 /** Kaydedilecek rüzgâr: elle değer, "forecast" (değeri sunucu alır) ya da bilinmiyor. */
 export type WindIn = { from_deg: number; kmh: number } | "forecast" | null;
 export interface Forecast { provider: string; fetched_at: string; now: Wind & { valid_at: string }; hours: (Wind & { valid_at: string })[] }
 export interface Road { id: string; at: LonLat; name: string | null; closed: boolean }
-export interface PlanItem { id: string; title: string; who: string; state: "ok" | "off"; edited: boolean }
-export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "close"; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
+export interface PlanItem { id: string; title: string; who: Owner; state: "ok" | "off"; edited: boolean }
+export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close"; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
 export interface Incident {
   id: number; mode: "drill"; lon: number; lat: number; started_at: string; created_at: string;
-  wind: Wind | null; ring: LonLat[] | null; roads: Road[]; plan: LogEntry | null; closed: boolean; log: LogEntry[];
+  wind: Wind | null; ring: LonLat[] | null; roads: Road[]; plan: LogEntry | null; closed: boolean;
+  units: Unit[]; progress: Record<string, { id: string; state: "todo" | "doing" | "done"; at: string }>; log: LogEntry[];
 }
+
+/** Günlüğe eklenen kayıt. */
+export type Entry = { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" };
 
 async function call<T>(url: string, body?: object): Promise<T> {
   const r = await fetch(url, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -31,7 +37,7 @@ export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
   open: (b: { mode: "drill"; lon: number; lat: number; started_at: string; wind: WindIn }) => call<Incident>("/api/incidents", b),
-  add: (id: number, b: { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "close" }) => call<Incident>(`/api/incidents/${id}/log`, b),
+  add: (id: number, b: Entry) => call<Incident>(`/api/incidents/${id}/log`, b),
   weather: ([x, y]: LonLat) => call<Forecast>(`/api/weather?lon=${x.toFixed(4)}&lat=${y.toFixed(4)}`),
 };
 
@@ -62,7 +68,9 @@ export const windFrom = (w: Wind) => `${FROM[sector(w.from_deg)]} (${LOCAL[secto
 export const windTo = (w: Wind) => TO[sector(w.from_deg + 180)];
 export const WIND_OPTIONS = DIRS.map((_, i) => ({ deg: i * 45, label: `${FROM[i]} (${LOCAL[i]})` }));
 
-export interface Near { name: string; district: string | null; pop: number | null; guests: [number, number] | null; km: number; deg: number; downwind: boolean }
+export const windText = (w: Wind | null) => (!w ? "bilinmiyor" : (w.kmh >= CALM_KMH ? `${windFrom(w)}, ${num(Math.round(w.kmh))} km/sa` : `çok hafif (${num(Math.round(w.kmh))} km/sa), yönü belirsiz`) + (w.gust_kmh && w.gust_kmh >= w.kmh + 10 ? `, esinti ${num(Math.round(w.gust_kmh))}` : ""));
+
+export interface Near { name: string; at: LonLat; district: string | null; pop: number | null; guests: [number, number] | null; km: number; deg: number; downwind: boolean }
 /** Rüzgârın ittiği yön ±45°; rüzgâr bilinmiyorsa hiçbir yer işaretlenmez. */
 export const NEAR_KM = 15;
 /** Olayın çevresindeki yerleşimler, yakından uzağa. Konaklayan sayısı olayın ayına göre ölçeklenir; 20 kişiden azı yazılmaz. */
@@ -73,7 +81,7 @@ export function nearby(info: MapInfo, i: Pick<Incident, "ring" | "lon" | "lat" |
   return info.places
     // mahalleleri ayrı gösterilen ilçe merkezi adı (nüfussuz) listede yinelenmez
     .filter(([, kind, , , , pop]) => pop != null || !(kind === "town" || kind === "city"))
-    .map(([name, , x, y, district, pop, vis]) => ({ name, district, pop, guests: guests(vis), km: distanceTo(shape, [x, y]), deg: kmBearing(c, [x, y]).deg, downwind: !!ahead && inside(ahead, [x, y]) }))
+    .map(([name, , x, y, district, pop, vis]) => ({ name, at: [x, y] as LonLat, district, pop, guests: guests(vis), km: distanceTo(shape, [x, y]), deg: kmBearing(c, [x, y]).deg, downwind: !!ahead && inside(ahead, [x, y]) }))
     .filter((n) => n.km <= NEAR_KM).sort((a, b) => a.km - b.km);
 }
 export const shapeOf = (i: Pick<Incident, "ring" | "lon" | "lat">): LonLat[] => i.ring ?? [[i.lon, i.lat]];
@@ -99,46 +107,18 @@ export function describe(info: MapInfo, p: LonLat): string {
   return best.km < 0.3 ? `${full} merkezinde` : `${full} merkezinin ${num(best.km)} km ${dirIn(best.deg)}`;
 }
 
-// ---------- önerilen işler: yalnız belediyenin yapabileceği işler ----------
-export interface Task { id: string; title: string; why: string; alt: string; who: string }
-export const DUTIES = ["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Basın", "Muhtar"];
-const OLUDENIZ: LonLat = [29.14025, 36.57089];
-export function proposeTasks(i: Incident, near: Near[]): Task[] {
-  const p: LonLat = [i.lon, i.lat], wind = i.wind;
-  const [a, b] = near, t: Task[] = [{
-    id: "haber", who: "Nöbetçi görevli", title: "112'yi ve orman idaresini ara, yangının yerini doğrulat",
-    why: "Orman yangınını orman idaresi yönetir. Haberin onlara ulaştığından emin olmadan başka iş başlamaz.",
-    alt: "Hatlar meşgulse kaymakamlık üzerinden ilet" }];
-  if (!wind) t.push({
-    id: "ruzgar", who: "Nöbetçi görevli", title: "Rüzgârın yönünü ve hızını öğren, ekrana gir",
-    why: "Rüzgâr girilmeden hangi yerleşimlerin rüzgâr yönünde kaldığı gösterilemez.", alt: "Muhtardan dumanın gittiği yönü sor" });
-  if (a) t.push({
-    id: "muhtar", who: "Nöbetçi görevli", title: `${a.name} muhtarını ara, mahalle tankerini hazır tutmasını iste`,
-    why: `Yangına en yakın yerleşim ${a.name} (${distText(a)}). Muhtarlığa verilmiş tanker varsa sevkinden muhtar sorumlu.`,
-    alt: b ? `${b.name} muhtarını ara, tankerini desteğe hazırlat` : "En yakın itfaiye grubundan su desteği iste" }, {
-    id: "tahliye", who: "Ulaşım", title: `Kaymakamlığa bilgi ver, ${a.name} için otobüs hazır beklet`,
-    why: `${a.name} çevresinde bir gecede ${people(a)}${a.guests ? ` (${monthName(i.started_at)} ayı; ${split(a)})` : ""}. Tahliye kararı kaymakamlığındır.`,
-    alt: "Yalnız yaşlı, engelli ve araçsız kişiler için küçük araç hazırla" });
-  t.push({
-    id: "toplanma", who: "Zabıta", title: "Toplanma yerini belirle ve aç",
-    why: "Toplanma yeri listesi sistemde yok. Rüzgârın tersinde, yola yakın bir yer seçilmeli.", alt: "Kapalı spor salonunu hazırla" }, {
-    id: "yol", who: "Zabıta", title: i.roads.length ? "Kapalı yolları duyur, trafiği açık yola yönlendirmek için kolluğa destek öner" : "Ana yolu açık tut, trafiği yönlendirmek için kolluğa destek öner",
-    why: kmBearing(p, OLUDENIZ).km <= 8 ? "Bu bölgenin ulaşımı tek ana yola bağlı (Muğla İRAP, 2021). Yol tıkanırsa ne ekip girebilir ne insanlar çıkabilir."
-      : "Yol tıkanırsa ne ekip girebilir ne insanlar çıkabilir.", alt: "Yol kenarı park araçlarını çektir" });
-  return t;
-}
-
 export interface LayerInfo { key: FacilityKey; label: string; letter: string; note?: string }
 export const FACILITIES: LayerInfo[] = [
   { key: "hospital", label: "Hastane ve sağlık ocağı", letter: "H" },
   { key: "school", label: "Okul", letter: "O" },
-  { key: "fire_station", label: "İtfaiye", letter: "İ", note: "eksik" },
+  { key: "fire_station", label: "İtfaiye", letter: "İ", note: "içi boş olanların yeri yaklaşık" },
+  { key: "lookout", label: "Yangın gözetleme kulesi", letter: "K" },
   { key: "pond", label: "Göl, gölet, baraj", letter: "S" },
   { key: "water_tank", label: "Su deposu", letter: "D", note: "eksik" },
 ];
 export const missing = (i: MapInfo): string[] => [
   `Hidrant: Muğla genelinde ${i.facilities.hydrant.length} kayıt. Asıl liste Büyükşehir İtfaiyesi'nde.`,
-  `İtfaiye istasyonu: ${i.facilities.fire_station.length} kayıt, Fethiye'de hiç yok. Belediyeden istenecek.`,
+  `İtfaiye: ${i.facilities.fire_station.length} istasyon var, ${i.facilities.fire_station.filter((f) => f[3]).length} tanesinin yeri yaklaşık (adresi açık veride yok).`,
   "Toplanma yerleri: güvenilir liste yok.",
   `Mahalle sınırı: ${i.boundaries.length} mahallede var, diğerleri yalnız adıyla görünür.`,
   "İkinci konut, günübirlikçi ve kayıtsız kiralık ev: açık veri yok, kişi sayılarına dahil değil.",

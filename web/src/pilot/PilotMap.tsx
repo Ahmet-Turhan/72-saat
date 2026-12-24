@@ -1,10 +1,10 @@
-import { Map as MlMap, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl";
+import { Map as MlMap, type GeoJSONSource, type MapMouseEvent, type MapTouchEvent, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import type { LonLat } from "./data";
 import { nearestOnLine } from "./geo";
-import { buildStyle, registerLand, type MapState } from "./style";
+import { buildStyle, draftShape, registerLand, type MapState } from "./style";
 
 setWorkerUrl(workerUrl);
 registerLand();
@@ -21,12 +21,38 @@ function readPick(m: MlMap, at: LonLat, { x, y }: { x: number; y: number }): Pic
   return { at, zoom: m.getZoom(), loaded, water: seen([[x, y], [x, y]], ["water"]).length > 0, road: hit ? { at: hit.at, name: [hit.p.ref, hit.p.name].filter(Boolean).join(" ") || null } : null };
 }
 
-interface Props extends MapState { onPick: (p: Pick) => void; onReady: (m: MlMap | null) => void }
+/** Sınır noktasını basılı tutup çekme: fare ve parmak. Kenar ortası çekilirse oraya yeni nokta eklenir. */
+function dragPoints(m: MlMap, now: () => LonLat[], done: (r: LonLat[]) => void) {
+  const grab = ({ x, y }: { x: number; y: number }, r: number) => (m.getLayer("draft-pt") ? m.queryRenderedFeatures([[x - r, y - r], [x + r, y + r]], { layers: ["draft-pt"] }) : [])
+    .sort((a, b) => Number(a.properties.mid) - Number(b.properties.mid))[0];  // köşe, kenar ortasından önce gelir
+  const start = (e: MapMouseEvent | MapTouchEvent) => {
+    const touch = e.type === "touchstart";
+    if (touch && (e as MapTouchEvent).points.length > 1) return;
+    const f = grab(e.point, touch ? 22 : 12);
+    if (!f) return;
+    e.preventDefault();  // harita kaymasın
+    let ring = [...now()], moved = false;
+    const i = f.properties.i + (f.properties.mid ? 1 : 0);
+    const move = (ev: MapMouseEvent | MapTouchEvent) => {
+      const at: LonLat = [ev.lngLat.lng, ev.lngLat.lat];
+      ring = f.properties.mid && !moved ? [...ring.slice(0, i), at, ...ring.slice(i)] : ring.map((q, k) => (k === i ? at : q));
+      moved = true;
+      (m.getSource("draft") as GeoJSONSource | undefined)?.setData(draftShape(ring));
+    };
+    const end = () => { m.off("mousemove", move); m.off("touchmove", move); removeEventListener("mouseup", end); removeEventListener("touchend", end); if (moved) done(ring); };
+    m.on("mousemove", move); m.on("touchmove", move); addEventListener("mouseup", end); addEventListener("touchend", end);
+  };
+  m.on("mousedown", start); m.on("touchstart", start);
+  m.on("mousemove", (e) => { m.getCanvas().style.cursor = grab(e.point, 12) ? "grab" : ""; });
+  return (p: { x: number; y: number }) => !!grab(p, 12);
+}
+
+interface Props extends MapState { onRing: (r: LonLat[]) => void; onPick: (p: Pick) => void; onReady: (m: MlMap | null) => void }
 
 export default function PilotMap(p: Props) {
   const box = useRef<HTMLDivElement>(null), map = useRef<MlMap | null>(null);
-  const pick = useRef(p.onPick);
-  pick.current = p.onPick;
+  const live = useRef(p);
+  live.current = p;
 
   useEffect(() => {
     if (!box.current) return;
@@ -34,9 +60,12 @@ export default function PilotMap(p: Props) {
       container: box.current, style: buildStyle(p), bounds: MUGLA, minZoom: 6, maxPitch: 0,
       attributionControl: { compact: true }, canvasContextAttributes: { preserveDrawingBuffer: true },  // çıktıya harita görüntüsü için
     });
+    // harita hep kuzeye bakar: pusula ve yön adları şaşmaz
+    m.dragRotate.disable(); m.touchZoomRotate.disableRotation(); m.keyboard.disableRotation();
+    const onPoint = dragPoints(m, () => live.current.draft, (r) => live.current.onRing(r));
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.addControl(new ScaleControl({ unit: "metric" }), "bottom-right");
-    m.on("click", (e) => pick.current(readPick(m, [e.lngLat.lng, e.lngLat.lat], e.point)));
+    m.on("click", (e) => { if (!onPoint(e.point)) live.current.onPick(readPick(m, [e.lngLat.lng, e.lngLat.lat], e.point)); });
     const ro = new ResizeObserver(() => m.resize());
     ro.observe(box.current);
     map.current = m;
@@ -47,7 +76,7 @@ export default function PilotMap(p: Props) {
   useEffect(() => {
     map.current?.setStyle(buildStyle(p), { diff: true });
     if (box.current) box.current.dataset.theme = p.theme;  // çıktı alınırken açık temanın uygulandığı buradan anlaşılır
-  }, [p.theme, p.info, p.sat, p.showLand, p.shade, p.facilities, p.fire, p.others, p.draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.theme, p.info, p.sat, p.showLand, p.shade, p.facilities, p.fire, p.others, p.draft, p.ahead]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // sınıf adı sabit kalmalı: harita kütüphanesi kendi sınıfını bu öğeye ekler
   return <div ref={box} className="pmap" role="application" aria-label="Muğla haritası" />;

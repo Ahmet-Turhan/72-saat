@@ -55,6 +55,11 @@ export function nearestOnLine(line: LonLat[], p: LonLat): { at: LonLat; km: numb
   }
   return best;
 }
+/** Yeni noktayı sınırın en yakın kenarına ekler: boş yere dokununca sınır oraya uzar. */
+export function insertPoint(ring: LonLat[], p: LonLat): LonLat[] {
+  const d = ring.map((a, i) => nearestOnLine([a, ring[(i + 1) % ring.length]], p).km), i = d.indexOf(Math.min(...d));
+  return [...ring.slice(0, i + 1), p, ...ring.slice(i + 1)];
+}
 /** Yerin yangına uzaklığı: sınır çizildiyse sınırdan, yoksa işaretlenen noktadan. İçerideyse 0. */
 export function distanceTo(shape: LonLat[], p: LonLat): number {
   if (shape.length < 3) return kmBearing(shape[0], p).km;

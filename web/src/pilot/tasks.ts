@@ -1,0 +1,65 @@
+// Önerilen görevler: yalnız belediyenin yapabileceği işler. Söndürme orman idaresinin, tahliye kararı kaymakamlığındır.
+import { distText, monthName, num, people, split, type FacilityKey, type Incident, type LonLat, type MapInfo, type Near, shapeOf, hasDir } from "./data";
+import { center, distanceTo, inside, kmBearing, windArea } from "./geo";
+import type { Owner } from "./units";
+
+export const PHASES = ["İlk 15 dakika", "İlk saat", "Sonrası"];
+export interface Task { id: string; title: string; why: string; alt?: string; who: Owner; units?: string[] }
+/** Görevin zaman grubu; elle eklenen görev "İlk saat" altında durur. */
+const PHASE: Record<string, number> = { haber: 0, ruzgar: 0, muhtar: 0, itfaiye: 0, hava: 0, bakim: 2, hayvan: 2, lojistik: 2, elektrik: 2 };
+export const phaseOf = (id: string) => PHASE[id] ?? 1;
+
+const OLUDENIZ: LonLat = [29.14025, 36.57089];
+type Spot = { name: string; km: number; approx: boolean };
+function closest(info: MapInfo, key: FacilityKey, shape: LonLat[]): Spot | null {
+  return info.facilities[key].map(([n, x, y, a]) => ({ name: n ?? "adsız", km: distanceTo(shape, [x, y]), approx: !!a })).sort((a, b) => a.km - b.km)[0] ?? null;
+}
+/** Rüzgârın ittiği yönde, 5 km içindeki okul ve sağlık yerleri. */
+function atRisk(info: MapInfo, i: Incident): string[] {
+  if (!hasDir(i.wind)) return [];
+  const area = [windArea(shapeOf(i), i.wind.from_deg + 180, 5)];
+  return [...info.facilities.hospital, ...info.facilities.school].filter(([n, x, y]) => n && inside(area, [x, y]))
+    .sort((a, b) => kmBearing(center(shapeOf(i)), [a[1], a[2]]).km - kmBearing(center(shapeOf(i)), [b[1], b[2]]).km).map(([n]) => n!);
+}
+
+export function proposeTasks(info: MapInfo, i: Incident, near: Near[]): Task[] {
+  const shape = shapeOf(i), front = near.filter((n) => n.downwind), a = front[0] ?? near[0], b = front[1] ?? near.find((n) => n !== a);
+  const station = closest(info, "fire_station", shape), pond = closest(info, "pond", shape), risk = atRisk(info, i);
+  const t: Task[] = [{
+    id: "haber", who: "Nöbetçi görevli", title: "112'yi ve orman idaresini ara, yangının yerini doğrulat",
+    why: "Orman yangınını orman idaresi yönetir. Haberin onlara ulaştığından emin olmadan başka iş başlamaz.", alt: "Hatlar meşgulse kaymakamlık üzerinden ilet" }];
+  if (!i.wind) t.push({
+    id: "ruzgar", who: "Nöbetçi görevli", title: "Rüzgârın yönünü ve hızını öğren, ekrana gir",
+    why: "Rüzgâr girilmeden hangi yerleşimlerin rüzgâr yönünde kaldığı gösterilemez.", alt: "Muhtardan dumanın gittiği yönü sor" });
+  if (a) t.push({
+    id: "muhtar", who: "Nöbetçi görevli", title: `${a.name}${b ? ` ve ${b.name}` : ""} muhtarını ara, mahalle tankerini hazır tutmasını iste`,
+    why: `${a.name}: ${distText(a)}${a.downwind ? ", rüzgâr yönünde" : ""}. Muhtarlığa verilmiş tanker varsa sevkinden muhtar sorumlu.` });
+  t.push({
+    id: "itfaiye", who: "Nöbetçi görevli", units: ["engine"], title: `Büyükşehir İtfaiyesi'nden ${a ? `${a.name} evlerini koruyacak` : "destek için"} araç iste`,
+    why: `İtfaiye Büyükşehir'e bağlı, evlerin çevresini korur. ${station ? `En yakın kayıt: ${station.name}, kuş uçuşu ${num(station.km)} km${station.approx ? " (yeri yaklaşık)" : ""}.` : ""}` }, {
+    id: "hava", who: "Nöbetçi görevli", units: ["heli", "plane", "drone"], title: "Orman idaresine hava desteği gerekip gerekmediğini sor, yanıtı kaydet",
+    why: `Uçak ve helikopteri orman idaresi görevlendirir; belediye ister ve takip eder. ${pond ? `En yakın göl veya gölet kaydı ${num(pond.km)} km uzakta${pond.name === "adsız" ? "" : ` (${pond.name})`}; su almaya uygun mu, orman idaresi bilir.` : ""}` });
+  if (a) t.push({
+    id: "tahliye", who: "Ulaşım", units: ["bus"], title: `Kaymakamlığa bilgi ver, ${a.name} için otobüsleri hazır beklet`,
+    why: `${a.name} çevresinde bir gecede ${people(a)}${a.guests ? ` (${monthName(i.started_at)} ayı; ${split(a)})` : ""}. Tahliye kararı kaymakamlığındır.` }, {
+    id: "oncelikli", who: "Sosyal Hizmetler", units: ["access", "ambulance"], title: `${a.name} için yaşlı, engelli ve hastaların taşınmasını hazırla`,
+    why: "Kendi başına çıkamayacak kişiler en uzun süreyi ister. Kimlerin yardıma ihtiyacı olduğunu muhtar bilir; ekrana kişi adı yazılmaz." });
+  if (risk.length) t.push({
+    id: "kurum", who: "Nöbetçi görevli", title: `Rüzgâr yönündeki okul ve sağlık yerlerine haber ver: ${risk.slice(0, 3).join(", ")}${risk.length > 3 ? ` ve ${risk.length - 3} yer daha` : ""}`,
+    why: "Haritada kayıtlı, rüzgârın ittiği yönde ve 5 km içinde olanlar. Kayıtlar eksik olabilir." });
+  t.push({
+    id: "toplanma", who: "Zabıta", units: ["patrol"], title: "Toplanma yerini belirle ve aç",
+    why: "Toplanma yeri listesi sistemde yok. Rüzgârın itmediği tarafta, yola yakın bir yer seçilmeli.", alt: "Kapalı spor salonunu hazırla" }, {
+    id: "yol", who: "Zabıta", units: ["patrol", "traffic"], title: i.roads.length ? "Kapalı yolları duyur, trafiği açık yola yönlendirmek için kolluğa destek öner" : "Ana yolu açık tut, trafiği yönlendirmek için kolluğa destek öner",
+    why: kmBearing([i.lon, i.lat], OLUDENIZ).km <= 8 ? "Bu bölgenin ulaşımı tek ana yola bağlı (Muğla İRAP, 2021). Yol tıkanırsa ne ekip girebilir ne insanlar çıkabilir."
+      : "Yol tıkanırsa ne ekip girebilir ne insanlar çıkabilir.", alt: "Yol kenarı park araçlarını çektir" }, {
+    id: "su", who: "Fen İşleri", units: ["tanker"], title: `Su tankerlerini doldur${a ? `, ${a.name} girişinde beklet` : ""}`,
+    why: "Tankerin yangına nerede gireceğini orman idaresi söyler; dolu ve yakında beklemesi zaman kazandırır." }, {
+    id: "duyuru", who: "Basın", units: ["speaker"], title: "Kaymakamlığın onayladığı bilgiyi halka duyur",
+    why: "Doğrulanmamış bilgi paniğe ve yol tıkanmasına yol açar. Duyuru metni önce kaymakamlığa onaylatılır." }, {
+    id: "hayvan", who: "Veteriner İşleri", units: ["animal"], title: "Hayvanların taşınacağı yeri ve aracı hazırla",
+    why: "Hayvanı olan kişi onu bırakıp çıkmak istemeyebilir." }, {
+    id: "lojistik", who: "Sosyal Hizmetler", units: ["supply"], title: "Ekiplere ve toplanma yerine su, yemek ve yakıt gönder",
+    why: "Söndürme saatler, bazen günler sürer." });
+  return t;
+}
