@@ -72,13 +72,13 @@ Docker yeterli. GPU, hesap veya API anahtarı gerekmez.
 ```bash
 git clone https://github.com/Ahmet-Turhan/72-saat.git
 cd 72-saat
-python scripts/demo_data.py get     # demo veri paketini (~7 MB) indirir, SHA-256 ile doğrular
+python scripts/demo_data.py get     # demo veri paketini (~42 MB) indirir, SHA-256 ile doğrular
 docker compose up --build
 ```
 
 Tarayıcıda <http://127.0.0.1:8000> adresini aç. Faydalı adresler: `?view=field` (ekip lideri / İHA operatörü görünümü), `?lang=en`, `?area=Antakya&t=60`.
 
-Altlık harita [OpenFreeMap](https://openfreemap.org)'ten gelir; internet yoksa veri katmanları boş zemin üzerinde çalışmaya devam eder.
+Altlık harita [OpenFreeMap](https://openfreemap.org)'ten gelir; internet yoksa veri katmanları boş zemin üzerinde çalışmaya devam eder. Muğla başlangıç sayfası kendi internetsiz haritasıyla gelir (demo paketindeki `altlik.db`); yalnız uydu görüntüsü ve rüzgâr tahmini internet ister.
 
 Geliştirme, veri kaynakları ve lisanslar için İngilizce README'ye ve [data/SOURCES.md](data/SOURCES.md) dosyasına bakın.
 

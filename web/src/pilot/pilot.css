@@ -70,7 +70,7 @@ html, body, #root { height: 100%; }
 .papprove { position: sticky; bottom: -18px; z-index: 3; margin: 0 -18px -18px; padding: 12px 18px 14px; display: grid; gap: 8px; background: var(--p-card); border-top: 1px solid var(--p-line2); } .papprove__row { display: flex; flex-wrap: wrap; gap: 10px; } .papprove .pbtn { flex: 1; }
 .plog ol { list-style: none; margin: 4px 0 0; padding: 0; } .plog li { display: grid; grid-template-columns: 52px 1fr; padding: 6px 0; border-top: 1px solid var(--p-line); font-size: 0.925rem; } .plog small { grid-column: 2; color: var(--p-ink2); }
 .psum { display: grid; gap: 10px; } .psum__lead { font-size: 1.1rem; } .psum__lead strong { font-weight: 500; }
-.pfacts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .pfacts dt { font-size: 0.875rem; color: var(--p-ink2); } .pfacts dd { margin: 0; font-weight: 500; }
+.pfacts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .pfacts dt { font-size: 0.875rem; color: var(--p-ink2); } .pfacts dd { margin: 0; font-weight: 500; } .pfacts small { display: block; color: var(--p-ink2); }
 .pnote { font-size: 0.875rem; color: var(--p-ink2); } .pwarn { background: var(--p-warn); padding: 10px 12px; border-radius: 4px; }
 
 .ptasks { display: grid; gap: 10px; } .ptasks__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

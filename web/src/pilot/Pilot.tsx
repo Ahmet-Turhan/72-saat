@@ -3,7 +3,7 @@ import type { Map as MlMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./pilot.css";
 import {
-  DUTIES, FACILITIES, CALM_KMH, NEAR_KM, WIND_OPTIONS, api, clock, dayClock, describe, differs, distText, hasDir, loadInfo, missing, nearby, nearest, nextShift, num, people, proposeTasks, shapeOf, windFrom, windTo,
+  DUTIES, FACILITIES, CALM_KMH, NEAR_KM, WIND_OPTIONS, api, clock, dayClock, describe, differs, distText, hasDir, isOld, loadInfo, missing, monthName, nearby, nearest, nextShift, num, people, proposeTasks, shapeOf, split, windFrom, windTo,
   type FacilityKey, type Forecast, type Incident, type LogEntry, type LonLat, type MapInfo, type Near, type PlanItem, type Road, type Task, type Wind, type WindIn,
 } from "./data";
 import { crosses, hectares, inside } from "./geo";
@@ -13,7 +13,7 @@ import { COLORS, LAND, RINGS_KM, fireBounds, type Theme } from "./style";
 interface Item extends Omit<Task, "why" | "alt"> { why?: string; alt?: string; state: "ok" | "off"; edited: boolean }
 type Phase = "list" | "placing" | "confirm" | "open";
 type Tool = "ring" | "road" | null;  // açık olayda haritada yapılan iş
-type Air = { point: string; data: Forecast | null } | null;  // data null: tahmin alınamadı
+type Air = { point: string; data: Forecast | null; old?: boolean } | null;  // data null: tahmin alınamadı ya da olay eski tarihli
 const PICK_ZOOM = 11;  // daha uzaktan yapılan işaret kilometrelerce şaşar: önce yakınlaştırılır
 
 const q = () => new URLSearchParams(location.search);
@@ -63,7 +63,7 @@ export default function Pilot() {
   }, [theme]);
 
   const incident = phase === "open" ? incidents.find((i) => i.id === current) ?? null : null;
-  const near = useMemo(() => (info && incident ? nearby(info, shapeOf(incident), incident.wind) : []), [info, incident]);
+  const near = useMemo(() => (info && incident ? nearby(info, incident, incident.wind) : []), [info, incident]);
   const fire = useMemo(() => {
     const point: LonLat | null = incident ? [incident.lon, incident.lat] : phase === "confirm" ? draft : null;
     return point && { point, shape: incident ? shapeOf(incident) : [point], drawn: !!incident?.ring, wind: incident?.wind ?? null, roads: incident?.roads ?? [] };
@@ -88,7 +88,7 @@ export default function Pilot() {
     const t = setInterval(load, 600_000);
     return () => { live = false; clearInterval(t); };
   }, [airKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const here = air?.point === airKey ? air : null;
+  const here: Air = incident && isOld(incident.started_at) ? { point: airKey, data: null, old: true } : air?.point === airKey ? air : null;
 
   const onPick = useCallback(({ at: p, zoom, loaded, water, road }: Pick) => {
     if (tool === "ring") { setRing((r) => (r.length < 200 ? [...r, p] : r)); setHint(null); return; }
@@ -114,7 +114,7 @@ export default function Pilot() {
     } catch { setError("save"); return null; } finally { setBusy(false); }
   };
   const show = (i: Incident) => {
-    setCurrent(i.id); setItems(itemsOf(i, nearby(info!, shapeOf(i), i.wind))); setDirty(false); setError(null); setTool(null); setRing([]); setPhase("open");
+    setCurrent(i.id); setItems(itemsOf(i, nearby(info!, i, i.wind))); setDirty(false); setError(null); setTool(null); setRing([]); setPhase("open");
   };
   const toList = () => { setTool(null); setRing([]); setPhase("list"); setCurrent(null); setDraft(null); setHint(null); setError(null); map?.fitBounds(MUGLA, { duration: 600 }); };
   const start = async (startedAt: string, wind: WindIn) => {
@@ -124,7 +124,7 @@ export default function Pilot() {
   /** Durum kaydı (rüzgâr, sınır, yol): onaylanmamış ve düzeltilmemiş öneriler yenilenir, görevlinin düzelttiği işler ezilmez. */
   const update = async (b: Parameters<typeof api.add>[1]) => {
     const r = await save(() => api.add(incident!.id, b));
-    if (r && !r.plan && !dirty) setItems(itemsOf(r, nearby(info!, shapeOf(r), r.wind)));
+    if (r && !r.plan && !dirty) setItems(itemsOf(r, nearby(info!, r, r.wind)));
     return !!r;
   };
   const changeWind = (wind: WindIn) => update({ kind: "wind", wind });
@@ -255,7 +255,7 @@ type WindMode = "forecast" | "manual" | "none";
 function WindChoice({ air, mode, setMode, w, setW }: { air: Air; mode: WindMode; setMode: (m: WindMode) => void; w: { deg: string; kmh: string }; setW: (w: { deg: string; kmh: string }) => void }) {
   const opt = (m: WindMode, label: React.ReactNode, off = false) => <label className="pradio"><input type="radio" name="ruzgar" disabled={off} checked={mode === m} onChange={() => setMode(m)} /><span>{label}</span></label>;
   return <fieldset><legend>Rüzgâr</legend>
-    {opt("forecast", !air ? "Hava tahmini alınıyor…" : air.data ? <>Hava tahmini: {windText(air.data.now)}</> : "Hava tahmini alınamadı", !!air && !air.data)}
+    {opt("forecast", !air ? "Hava tahmini alınıyor…" : air.data ? <>Hava tahmini: {windText(air.data.now)}</> : air.old ? "Hava tahmini yalnız güncel olaylarda kullanılır" : "Hava tahmini alınamadı", !!air && !air.data)}
     {opt("manual", "Elle gireceğim")}
     {mode === "manual" && <WindFields {...w} set={(deg, kmh) => setW({ deg, kmh })} />}
     {opt("none", "Bilmiyorum")}
@@ -263,11 +263,12 @@ function WindChoice({ air, mode, setMode, w, setW }: { air: Air; mode: WindMode;
 }
 const chosen = (m: WindMode, w: { deg: string; kmh: string }): WindIn => (m === "forecast" ? "forecast" : m === "manual" ? windOf(w.deg, w.kmh) : null);
 
-function Confirm({ where, note, air, busy, failed, onStart, onCancel }: { where: string; note: string | null; air: Air; busy: boolean; failed: boolean; onStart: (at: string, w: WindIn) => void; onCancel: () => void }) {
+function Confirm({ where, note, air: live, busy, failed, onStart, onCancel }: { where: string; note: string | null; air: Air; busy: boolean; failed: boolean; onStart: (at: string, w: WindIn) => void; onCancel: () => void }) {
   const [at, setAt] = useState(() => localInput(new Date()));
   const [w, setW] = useState({ deg: "", kmh: "" });
   const [picked, setPicked] = useState<WindMode | null>(null);
-  const mode = picked ?? (air && !air.data ? "none" : "forecast");  // görevli seçmediyse tahmin; alınamıyorsa bilinmiyor
+  const old = !!at && isOld(at), air: Air = old ? { point: "", data: null, old } : live;
+  const mode = picked && !(old && picked === "forecast") ? picked : air && !air.data ? "none" : "forecast";  // görevli seçmediyse tahmin; alınamıyorsa bilinmiyor
   return <div className="pdialog" role="dialog" aria-modal="true" aria-labelledby="cf-h" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
     <form onSubmit={(e) => { e.preventDefault(); onStart(at, chosen(mode, w)); }}>
       <h2 id="cf-h">Yangın {where}</h2>
@@ -289,9 +290,9 @@ const ahead = (near: Near[]) => near.filter((p) => p.downwind).slice(0, 3).map((
 /** Rüzgâr değişimi uyarısı: kayıttaki rüzgâr artık tahmine uymuyorsa ya da önümüzdeki 12 saatte belirgin değişecekse. */
 function WindAhead({ info, incident, air, changeWind, busy }: { info: MapInfo; incident: Incident; air: Air; changeWind: (w: WindIn) => Promise<boolean>; busy: boolean }) {
   if (incident.closed || !air) return null;
-  if (!air.data) return <p className="pnote">Hava tahmini şu an alınamıyor. Rüzgârı sahadan öğrenip elle girin.</p>;
+  if (!air.data) return <p className="pnote">{air.old ? "Olay eski tarihli: güncel hava tahmini uygulanmıyor." : "Hava tahmini şu an alınamıyor. Rüzgârı sahadan öğrenip elle girin."}</p>;
   const { now, hours, provider } = air.data, w = incident.wind, stale = !!w && differs(w, now), next = nextShift(stale || !w ? now : w, air.data);
-  const to = next && hasDir(next) ? nearby(info, shapeOf(incident), next).filter((p) => p.downwind).slice(0, 3).map((p) => p.name).join(", ") : "";
+  const to = next && hasDir(next) ? nearby(info, incident, next).filter((p) => p.downwind).slice(0, 3).map((p) => p.name).join(", ") : "";
   return <>
     {(stale || !w) && <div className="pwarn"><p>{w ? "Tahmine göre rüzgâr şu an kayıttakinden farklı" : "Hava tahmini var"}: {windText(now)}. <Src k="forecast" /></p><button className="plink" disabled={busy} onClick={() => changeWind("forecast")}>Tahmini kaydet</button></div>}
     {next && <div className="pwarn"><p><strong>Saat {clock(next.valid_at)} civarında rüzgâr değişebilir:</strong> {windText(next)}.{hasDir(next) && ` Yangını ${windTo(next)} iter${to ? `; o yönde ${to}` : ""}.`} <Src k="forecast" /></p></div>}
@@ -319,7 +320,7 @@ function Summary({ info, incident, near, air, changeWind, busy }: { info: MapInf
     <h1 id="sum-h">{title(incident, near)}</h1>
     <p className="psum__lead">Yangın {describe(info, [incident.lon, incident.lat])}. Başlangıç: {dayClock(incident.started_at)}. {hasDir(w) && <>Rüzgârın ittiği yönde: <strong>{ahead(near) || `${NEAR_KM} km içinde yerleşim yok`}</strong>.</>}</p>
     <dl className="pfacts">
-      {near[0] && <div><dt>{near[0].name} çevresinde yaşayan</dt><dd>{people(near[0].pop)}</dd>{near[0].pop != null && <Src k="forecast" />}</div>}
+      {near[0] && <div><dt>{near[0].name} çevresinde bir gecede{near[0].guests && ` (${monthName(incident.started_at)})`}</dt><dd>{people(near[0])}</dd>{split(near[0]) && <small>{split(near[0])}</small>}{(near[0].pop != null || near[0].guests) && <Src k="forecast" />}</div>}
       <div><dt>Rüzgâr</dt><dd>{windText(w)}</dd>{w && <Src k={windSrc(w)} />}
         {!incident.closed && !form && <button className="plink" onClick={() => { setPicked(null); setForm({ deg: w ? String(Math.round(w.from_deg / 45) * 45 % 360) : "", kmh: w ? String(Math.round(w.kmh)) : "" }); }}>{w ? "Rüzgârı değiştir" : "Rüzgârı gir"}</button>}</div>
     </dl>
@@ -374,7 +375,7 @@ const PLACES_H = "Yakındaki yerleşimler, en yakından uzağa";
 function Places({ list }: { list: Near[] }) {
   return <section aria-labelledby="pl-h"><h2 id="pl-h">{PLACES_H}</h2>
     <ol className="pplaces">{list.slice(0, 8).map((p) => <li key={`${p.name}${p.km}`}><strong>{p.name}</strong><span>{distText(p)}</span>
-      <span>{people(p.pop)}</span>{p.downwind && <b className="pdown">➤ rüzgâr yönünde</b>}</li>)}</ol></section>;
+      <span>{people(p)}</span>{p.downwind && <b className="pdown">➤ rüzgâr yönünde</b>}</li>)}</ol></section>;
 }
 
 const logText = (e: LogEntry) => ({
@@ -389,7 +390,8 @@ function Log({ log }: { log: LogEntry[] }) {
 function Technical({ info }: { info: MapInfo }) {
   return <details className="ptech"><summary>Kaynaklar ve varsayımlar</summary><ul>
     <li>Boyalı dilim bir yayılma tahmini değildir: rüzgârın ittiği yönün iki yanında 45'er derecelik açıdır.</li>
-    <li>Nüfus: Meta HRSL tahmini, en yakın yerleşim adına toplandı. Resmî mahalle nüfusu değildir, turistleri içermez.</li>
+    <li>Nüfus: Meta HRSL tahmini, en yakın yerleşim adına toplandı. Resmî mahalle nüfusu değildir.</li>
+    <li>Konaklayan: Kültür ve Turizm Bakanlığı {info.visitors.year} geceleme sayıları. İlçe toplamı ve ay dağılımı resmîdir ({info.visitors.year} Ağustos ayında Fethiye'de gecede ortalama {num(Math.round(info.visitors.districts.Fethiye / 1000) * 1000)} kişi, ilçenin yıllık payına göre). Mahallelere dağılım, haritadaki konaklama yerlerinden üç ayrı yöntemle tahmin edilir; en küçük ve en büyük sonuca %25 pay eklenir.</li>
     <li>Mesafe, haritadaki yerleşim merkezine ölçülür; dış mahalle evleri daha yakın olabilir. Sınır çizildiyse mesafe sınırdan ölçülür.</li>
     <li>Rüzgâr tahmini: Open-Meteo (CC BY 4.0), yerden 10 m yükseklik. Sunucu yalnız yaklaşık konumu gönderir.</li>
     <li>Yollar ve yer adları: OpenStreetMap ({info.osm_date}). Arazi örtüsü: ESA WorldCover ({info.landcover_date}).</li>
@@ -422,7 +424,7 @@ function Sheet({ info, incident, near, air, shot, sat }: { info: MapInfo; incide
   return <article className="psheet">
     <p className="psheet__mode">TATBİKAT: gerçek olay değil · prototip, operasyonel kullanım için değildir</p>
     <h1>Yangın {describe(info, [incident.lon, incident.lat])}</h1>
-    <p>Kayıt no {incident.id}. Başlangıç {dayClock(incident.started_at)}. Rüzgâr: {windText(w)}{w && (w.source === "forecast" ? ` (tahmin, saat ${clock(w.valid_at!)})` : " (elle girildi)")}. {a && <>En yakın yerleşim: {a.name}, {distText(a)}, {people(a.pop)}.</>}</p>
+    <p>Kayıt no {incident.id}. Başlangıç {dayClock(incident.started_at)}. Rüzgâr: {windText(w)}{w && (w.source === "forecast" ? ` (tahmin, saat ${clock(w.valid_at!)})` : " (elle girildi)")}. {a && <>En yakın yerleşim: {a.name}, {distText(a)}, {people(a)}{split(a) && ` (${split(a)})`}.</>}</p>
     {next && <p><strong>Saat {clock(next.valid_at)} civarında rüzgâr değişebilir:</strong> {windText(next)} (tahmin).</p>}
     {(incident.ring || incident.roads.length > 0) && <p>{incident.ring && `Çizilen yangın alanı yaklaşık ${num(Math.round(hectares(incident.ring)))} hektar (elle girildi). `}{incident.roads.length > 0 && <strong>Kapalı yollar: {incident.roads.map((r) => r.name ?? "adsız yol").join(", ")}.</strong>}</p>}
     {shot && <img src={shot} alt="Olay haritası" />}
@@ -430,7 +432,7 @@ function Sheet({ info, incident, near, air, shot, sat }: { info: MapInfo; incide
     <h2>Yapılacaklar</h2>
     <table><thead><tr><th>İş</th><th>Kim</th><th>Yapıldı (saat)</th></tr></thead><tbody>{plan?.items!.filter((t) => t.state === "ok").map((t) => <tr key={t.id}><td>{t.title}</td><td>{t.who}</td><td /></tr>)}</tbody></table>
     <h2>{PLACES_H}</h2>
-    <p>{near.slice(0, 8).map((p) => `${p.name} (${distText(p)}, ${people(p.pop)})`).join("; ")}</p>
-    <p className="psheet__foot">Kişi sayıları yerleşik nüfus tahminidir, yazın birkaç katı olabilir. Onay: {plan ? dayClock(plan.at) : "yok"}, {plan?.role ?? ""}, kimlik doğrulanmadı. Tahliye kararı kaymakamlığın, söndürme yönetimi orman idaresinindir. Harita: © OpenStreetMap (ODbL), ESA WorldCover 2021, Mapzen/AWS. Rüzgâr tahmini: Open-Meteo{sat ? ", Sentinel-2 cloudless 2024 EOX (CC BY-NC-SA 4.0)" : ""}.</p>
+    <p>{near.slice(0, 8).map((p) => `${p.name} (${distText(p)}, ${people(p)})`).join("; ")}</p>
+    <p className="psheet__foot">Kişi sayıları tahmindir: yerleşik nüfus ve {monthName(incident.started_at)} ayında turizm tesislerinde konaklayanlar; ikinci konut, günübirlikçi ve kayıtsız kiralık ev dahil değil (Meta HRSL; Kültür ve Turizm Bakanlığı {info.visitors.year}). Onay: {plan ? dayClock(plan.at) : "yok"}, {plan?.role ?? ""}, kimlik doğrulanmadı. Tahliye kararı kaymakamlığın, söndürme yönetimi orman idaresinindir. Harita: © OpenStreetMap (ODbL), ESA WorldCover 2021, Mapzen/AWS. Rüzgâr tahmini: Open-Meteo{sat ? ", Sentinel-2 cloudless 2024 EOX (CC BY-NC-SA 4.0)" : ""}.</p>
   </article>;
 }

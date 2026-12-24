@@ -4,12 +4,14 @@
 - web/public/pilot/arazi/{z}/{x}/{y}.png: ESA WorldCover 2021 sınıf karoları (piksel = sınıf no; renk ekranda verilir)
 
 Nüfus: Meta HRSL (30 m) pikselleri en yakın yerleşim adına toplanır; mahallenin resmî nüfusu değildir, turisti içermez.
+Konaklayan: Kültür ve Turizm Bakanlığı 2025 geceleme sayıları (ilçe, ay) haritadaki konaklama yerlerine dağıtılır.
 Kullanım: python -I scripts/build_pilot_map.py [--only harita|arazi]
 """
 
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -32,6 +34,10 @@ CRS = "EPSG:32635"
 OUT = ROOT / "web/public/pilot"
 PBF = ROOT / "data/raw/osm/turkey-261219.osm.pbf"
 CACHE = ROOT / "data/processed/pilot"
+STAYS = ROOT / "data/reference/mugla_overnight_stays_2025.csv"
+# konaklama türü → otele göre kaba büyüklük (varsayım; scripts/check_visitors.py ilçe toplamlarıyla sınar)
+STAY = {"hotel": 1, "motel": 0.4, "guest_house": 0.25, "hostel": 0.3, "apartment": 0.25, "chalet": 0.1, "camp_site": 0, "caravan_site": 0}
+MARGIN = 0.25                      # ilçe sınamasında büyük ilçelerin çoğunda sapma bu kadar (reports/visitor_shares.csv)
 OSM_DATE, WC_DATE = "2026-12-19", "2021"
 WC = "/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E027_Map.tif"
 HRSL = "/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/v1.5/cog_globallat_30_lon_20_general-v1.5.2.tif"
@@ -53,17 +59,21 @@ def _layer(layer: str) -> gpd.GeoDataFrame:
 
 def population_points() -> tuple[np.ndarray, np.ndarray]:
     """Nüfuslu HRSL pikselleri: UTM koordinat ve kişi sayısı."""
+    f = CACHE / "hrsl_points.npz"                 # uzaktan okuma yavaş: bir kez alınır
+    if f.exists():
+        return tuple(np.load(f)[k] for k in ("xy", "n"))
     with rasterio.open(HRSL) as src:
         win = window_from_bounds(*BBOX, src.transform).round_offsets().round_lengths()
         a, tr = src.read(1, window=win), src.window_transform(win)
     r, c = np.nonzero(np.nan_to_num(a) > 0)
     x, y = rasterio.transform.xy(tr, r, c)
     pts = gpd.GeoSeries(gpd.points_from_xy(x, y), crs=4326).to_crs(CRS)
+    np.savez_compressed(f, xy=np.c_[pts.x, pts.y], n=a[r, c])
     return np.c_[pts.x, pts.y], a[r, c]
 
 
-def assign_population(xy: np.ndarray, kinds: np.ndarray, pts: np.ndarray, pop: np.ndarray, max_m: float = 2500) -> np.ndarray:
-    """Pikselleri en yakın yerleşime toplar. Mahalleleri haritada olan şehir ve ilçe merkezi adı ayrıca pay almaz."""
+def assign_nearest(xy: np.ndarray, kinds: np.ndarray, pts: np.ndarray, val: np.ndarray, max_m: float = 2500) -> np.ndarray:
+    """Noktaların değerini en yakın yerleşime toplar. Mahalleleri haritada olan şehir ve ilçe merkezi adı ayrıca pay almaz."""
     big, small = np.isin(kinds, ["city", "town"]), np.isin(kinds, ["suburb", "quarter", "neighbourhood"])
     use = ~big
     if big.any() and small.any():
@@ -73,7 +83,41 @@ def assign_population(xy: np.ndarray, kinds: np.ndarray, pts: np.ndarray, pop: n
     idx = np.flatnonzero(use)
     d, near = cKDTree(xy[idx]).query(pts)
     ok = d <= max_m
-    return np.bincount(idx[near[ok]], weights=pop[ok], minlength=len(xy))
+    return np.bincount(idx[near[ok]], weights=val[ok], minlength=len(xy))
+
+
+def accommodation(p: gpd.GeoDataFrame, dist: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Haritadaki konaklama yerleri ve üç ayrı büyüklük varsayımı: hepsi eşit, türüne göre, alanına göre."""
+    f = CACHE / "mugla_stay.gpkg"
+    if not f.exists():
+        pyogrio.read_dataframe(PBF, layer="multipolygons", bbox=BBOX, where=f"tourism IN {tuple(STAY)} OR leisure = 'resort'").to_file(f)
+    a = pyogrio.read_dataframe(f).to_crs(CRS)
+    a["geometry"] = a.make_valid()
+    a = a.assign(tourism=a.tourism.fillna("hotel"), m2=a.area.clip(upper=60_000))
+    q = p.assign(tourism=p.other_tags.fillna("").str.extract(r'"tourism"=>"([^"]*)"')[0])
+    q = q[q.tourism.isin(STAY) & ~q.within(a.union_all().buffer(20))]     # aynı otel hem nokta hem alan olabilir
+    a["geometry"] = a.representative_point()
+    s = pd.concat([q[["tourism", "geometry"]], a[["tourism", "m2", "geometry"]]], ignore_index=True)
+    s["by_type"] = s.tourism.map(STAY)
+    s = s[s.by_type > 0]                                                   # kamp yerlerinin çoğu adsız doğa kampı: sayılmaz
+    s["equal"], s["by_area"] = 1.0, s.m2.fillna(a[a.tourism == "hotel"].m2.median() * s.by_type)
+    return gpd.sjoin(gpd.GeoDataFrame(s, crs=CRS), dist, predicate="within").rename(columns={"name": "district"})
+
+
+def visitors(pl: gpd.GeoDataFrame, stay: gpd.GeoDataFrame) -> tuple[dict, np.ndarray]:
+    """Bir gecede konaklayan: ilçe toplamı ve ay dağılımı resmî, ilçe içindeki dağılım tahmin (en az ve en çok)."""
+    t = pd.read_csv(STAYS, dtype={"period": str})
+    year, month = t[(t.scope == "district")].set_index("name").nights, t[t.period.str.len() == 7].nights.to_numpy()
+    per_night = month / np.array([calendar.monthrange(2025, k + 1)[1] for k in range(12)])
+    est = []
+    for k in ("equal", "by_type", "by_area"):
+        w = stay[k] / stay.groupby("district")[k].transform("sum") * stay.district.map(year / year.sum()).fillna(0)
+        est.append(assign_nearest(np.c_[pl.geometry.x, pl.geometry.y], pl.place.to_numpy(), np.c_[stay.geometry.x, stay.geometry.y], w.to_numpy()))
+    share = np.array([year.get(d, 0) for d in stay.district.unique()]).sum() / year.sum()
+    print("konaklama yeri", len(stay), "| bir yerleşime bağlanan pay", [round(float(e.sum() / share), 2) for e in est])
+    peak = per_night.max()
+    return ({"year": 2025, "months": [round(float(v / peak), 3) for v in per_night], "peak": round(float(peak)),
+             "districts": {d: round(float(v / year.sum() * peak)) for d, v in year.items()}}, np.array([np.min(est, 0) * (1 - MARGIN), np.max(est, 0) * (1 + MARGIN)]).T * peak)
 
 
 def drop_near_duplicates(a: gpd.GeoDataFrame, within_m: float = 3000) -> gpd.GeoDataFrame:
@@ -126,11 +170,12 @@ def build_info() -> None:
     pl["name"] = pl.name.str.replace(r"\s+(Mah\.|Mahallesi)$", "", regex=True)
     pl = drop_near_duplicates(pl)
     pl["district"] = gpd.sjoin(pl[["geometry"]], dist, how="left", predicate="within").groupby(level=0)["name"].first()
-    pl["pop"] = assign_population(np.c_[pl.geometry.x, pl.geometry.y], pl.place.to_numpy(), pts, pop)
+    pl["pop"] = assign_nearest(np.c_[pl.geometry.x, pl.geometry.y], pl.place.to_numpy(), pts, pop)
+    vis, guests = visitors(pl, accommodation(p, dist))
     ll = pl.to_crs(4326).geometry
-    places = [[n, k, round(g.x, 5), round(g.y, 5), None if pd.isna(d) else d, round(q) if q >= 20 else None]
-              for n, k, g, d, q in zip(pl["name"], pl.place, ll, pl.district, pl["pop"], strict=True)]
-    data = {"osm_date": OSM_DATE, "landcover_date": WC_DATE, "province": rings(prov, 60),
+    places = [[n, k, round(g.x, 5), round(g.y, 5), None if pd.isna(d) else d, round(q) if q >= 20 else None, [round(v) for v in e] if e[1] >= 20 else None]
+              for n, k, g, d, q, e in zip(pl["name"], pl.place, ll, pl.district, pl["pop"], guests, strict=True)]
+    data = {"osm_date": OSM_DATE, "landcover_date": WC_DATE, "visitors": vis, "province": rings(prov, 60),
             "districts": [{"name": n, "rings": rings(g, 60)} for n, g in zip(dist["name"], dist.geometry, strict=True)],
             "boundaries": [{"name": n, "rings": rings(g, 15)} for n, g in zip(hood["name"], hood.geometry, strict=True)],
             "facilities": facilities(p, m, prov), "places": places}
