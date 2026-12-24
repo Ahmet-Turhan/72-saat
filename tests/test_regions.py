@@ -17,6 +17,8 @@ def test_configured_areas():
     assert [n for n, x in a.items() if x.headline] == ["Islahiye", "Antakya", "Osmaniye"]
     for x in a.values():
         assert x.event.hazard == "earthquake" and len(x.event.shaking) == 2
+    assert a["Islahiye"].label == a["Islahiye"].label_tr == "İslahiye" and a["Antakya"].label == "Antakya"
+    assert areas("wildfire")["MilasNorth"].label_tr == "Milas kuzeyi"
     # senaryo: görüntü ve EMS yok, sarsıntı 1957 ShakeMap Atlas ızgaralarından
     f = a["Fethiye"]
     assert f.role == "scenario" and f.imagery is None and f.ems_aoi is None

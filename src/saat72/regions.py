@@ -38,6 +38,8 @@ class Area:
     population_url: str = ""
     reference: dict | None = field(default=None, hash=False)
     scenario: dict | None = field(default=None, hash=False)  # senaryo parametreleri (ör. tutuşma noktası, rüzgâr)
+    label: str = ""  # panelde ve raporda görünen ad
+    label_tr: str = ""
 
     @property
     def headline(self) -> bool:
@@ -80,7 +82,8 @@ def _load(path: str, mtime: float) -> tuple[dict, dict[str, Area]]:
                            boundary=v["boundary"], crs_setting=v.get("crs", d.get("crs", "auto")),
                            ems_aoi=v.get("ems_aoi"), imagery=v.get("imagery"),
                            population_url=v.get("population_url", d.get("population_url", "")),
-                           reference=v.get("reference"), scenario=v.get("scenario"))
+                           reference=v.get("reference"), scenario=v.get("scenario"),
+                           label=v.get("label", name), label_tr=v.get("label_tr", v.get("label", name)))
     return events, areas
 
 

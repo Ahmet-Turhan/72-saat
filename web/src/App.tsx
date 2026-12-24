@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AreaData, AreaMeta } from "./data";
-import { downloadReport, droneStates, fetchArea, fetchAreas, indexPlan, teamStates } from "./data";
+import { areaLabel, downloadReport, droneStates, fetchArea, fetchAreas, indexPlan, teamStates } from "./data";
 import { fetchFire, type FireData, type FireMeta } from "./fire";
 import FireWork from "./FireView";
 import FieldView, { unitCells, type Unit } from "./FieldView";
@@ -103,7 +103,7 @@ export default function App() {
         <nav className="seg" aria-label={tr(lang, "area")}>
           {areas.state === "ok" && areas.value.map((a) => (
             <button key={a.name} type="button" className="seg__btn" aria-pressed={a.name === areaName} onClick={() => setAreaName(a.name)}>
-              {a.name}{a.hazard === "wildfire" ? <span className="seg__note"> {tr(lang, a.role === "scenario" ? "wildfireScenario" : "wildfire")}</span>
+              {areaLabel(a, lang)}{a.hazard === "wildfire" ? <span className="seg__note"> {tr(lang, a.role === "scenario" ? "wildfireScenario" : "wildfire")}</span>
                 : a.role !== "headline" && <span className="seg__note"> {tr(lang, a.role as Key)}</span>}
             </button>
           ))}

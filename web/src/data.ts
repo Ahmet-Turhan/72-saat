@@ -3,7 +3,7 @@
 export type LngLat = [number, number];
 
 export interface AreaMeta {
-  name: string; role: "headline" | "hard_case" | "scenario"; hazard: string; event: string; event_tr?: string | null; origin_utc: string;
+  name: string; label?: string; label_tr?: string; role: "headline" | "hard_case" | "scenario"; hazard: string; event: string; event_tr?: string | null; origin_utc: string;
   bbox: [number, number, number, number]; damage_layer_h: number; damage_layer_utc: string; horizon_h: number;
   drones_from_h: number; teams_from_h: number; drones: number; teams: number; launch_points: number;
   endurance_min: number; usable_share: number; cells: number; buildings: number; buildings_total: number;
@@ -37,6 +37,9 @@ async function getJson<T>(url: string): Promise<T> {
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json() as Promise<T>;
 }
+
+/** Bölgenin görünen adı; eski veri paketinde yoksa teknik ad. */
+export const areaLabel = (a: AreaMeta, lang: string) => (lang === "tr" ? a.label_tr : undefined) ?? a.label ?? a.name;
 
 export const fetchAreas = () => getJson<AreaMeta[]>("/api/areas");
 

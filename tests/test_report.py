@@ -67,6 +67,16 @@ def test_cell_and_unit_status_at_time(data):
     assert report.summarize(*data, 0.0)["drones"][0]["status"] == "waiting"
 
 
+def test_label_and_local_time(data):
+    assert report.summarize(*data, 0.0)["label"] == {"en": "A", "tr": "A"}   # eski veri paketi
+    data[0] |= {"label": "Milas north", "label_tr": "Milas kuzeyi"}
+    r = report.summarize(*data, 0.0)
+    assert r["label"] == {"en": "Milas north", "tr": "Milas kuzeyi"}
+    # yerel gün UTC'den farklı olabilir
+    assert report._when(report.summarize(*data, 21.0)["utc"], report.T["tr"]) == \
+        "2023-02-07 01:17 Türkiye saati, 2023-02-06 22:17 UTC"
+
+
 def test_simulation_summary(data):
     s = report.summarize(*data, 0.0)["simulation"]
     assert (s["runs"], s["better"], s["optimized"]["median"], s["baseline"]["team_median"]) == (4, 0.75, 2.5, 9.5)

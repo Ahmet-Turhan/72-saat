@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from statistics import median
+from zoneinfo import ZoneInfo
 
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
@@ -22,7 +23,7 @@ CLASS_KEYS = ["no_damage", "minor", "major", "destroyed"]
 
 T = {
     "tr": {
-        "title": "72 saat – durum raporu", "at": "Rapor anı", "event": "Olay",
+        "title": "72 saat – durum raporu", "local": "Türkiye saati", "at": "Rapor anı", "event": "Olay",
         "prototype": "Karar destek prototipi. Operasyonel kullanım için değildir; planlar önceden hesaplanmıştır.",
         "scenario_tag": "TATBİKAT SENARYOSU",
         "scenario": "Gerçek bir olay değil. Sarsıntı, 1957 Fethiye depremlerinin USGS model haritasından; bina, nüfus ve "
@@ -37,7 +38,7 @@ T = {
         "map": "Öncelik haritası", "map_note": f"Numaralar ilk {MAP_N} hücrenin sırasıdır.",
         "low": "düşük", "high": "yüksek", "launch": "kalkış noktası",
         "damage": "Bina hasarı", "damage_wait": "Uydu hasar katmanı bu anda henüz yok; T+{h} saatte devreye girer "
-                                             "({utc}). Bu ana kadar bina hasarı bilinmiyor.",
+                                             "({when}). Bu ana kadar bina hasarı bilinmiyor.",
         "damage_scenario": "Senaryoda uydu görüntüsü ve hasar katmanı yok.",
         "no_damage": "hasarsız", "minor": "az hasarlı", "major": "ağır hasarlı", "destroyed": "yıkılmış",
         "no_image": "görüntü yok",
@@ -63,7 +64,7 @@ T = {
         "sources_scenario": "Veri: USGS, Meta HRSL, Microsoft, OpenStreetMap", "hours": "sa", "page": "Sayfa",
     },
     "en": {
-        "title": "72 hours – situation report", "at": "Report time", "event": "Event",
+        "title": "72 hours – situation report", "local": "Türkiye time", "at": "Report time", "event": "Event",
         "prototype": "Decision support prototype. Not for operational use; plans are precomputed.",
         "scenario_tag": "DRILL SCENARIO",
         "scenario": "Not a real event. Shaking comes from the USGS model map of the 1957 Fethiye earthquakes; buildings, "
@@ -78,7 +79,7 @@ T = {
         "map": "Priority map", "map_note": f"Numbers give the rank of the top {MAP_N} cells.",
         "low": "low", "high": "high", "launch": "launch point",
         "damage": "Building damage", "damage_wait": "There is no satellite damage layer yet at this time; it arrives at "
-                                                    "T+{h} hours ({utc}). Building damage is unknown until then.",
+                                                    "T+{h} hours ({when}). Building damage is unknown until then.",
         "damage_scenario": "A scenario has no satellite imagery and no damage layer.",
         "no_damage": "no damage", "minor": "minor", "major": "major", "destroyed": "destroyed", "no_image": "no imagery",
         "flagged": "Buildings called damaged (by the decision threshold): {n}. This is computed separately from the classes.",
@@ -193,7 +194,9 @@ def summarize(meta: dict, cells: dict, buildings: dict, timeline: dict, simulati
     by = {k: [[x for x in plan[p] if x[k] == i] for i in range(meta[m])]
           for k, p, m in (("drone", "flights", "drones"), ("team", "trips", "teams"))}
     return {
-        "name": meta["name"], "role": meta["role"], "event": {"en": meta["event"], "tr": meta.get("event_tr") or meta["event"]},
+        # eski veri paketinde görünen ad yok: teknik ad kullanılır
+        "label": {"en": meta.get("label") or meta["name"], "tr": meta.get("label_tr") or meta.get("label") or meta["name"]},
+        "role": meta["role"], "event": {"en": meta["event"], "tr": meta.get("event_tr") or meta["event"]},
         "t": t, "utc": datetime.fromisoformat(meta["origin_utc"]) + timedelta(hours=t),
         "post": post, "damage_layer_h": layer_h,
         "damage_layer_utc": datetime.fromisoformat(meta["damage_layer_utc"]) if layer_h is not None else None,
@@ -226,8 +229,8 @@ def _num(lang: str, v: float | None, nd: int = 0) -> str:
     return s.translate(str.maketrans(",.", ".,")) if lang == "tr" else s
 
 
-def _utc(d: datetime) -> str:
-    return f"{d:%Y-%m-%d %H:%M} UTC"
+def _when(d: datetime, s: dict) -> str:
+    return f"{d.astimezone(ZoneInfo('Europe/Istanbul')):%Y-%m-%d %H:%M} {s['local']}, {d:%Y-%m-%d %H:%M} UTC"
 
 
 class _Pdf(FPDF):
@@ -389,7 +392,7 @@ def _damage(pdf: _Pdf, r: dict, s: dict, lang: str) -> None:
         if r["damage_layer_h"] is None:
             pdf.text_block(s["damage_scenario"])
         else:
-            pdf.text_block(s["damage_wait"].format(h=_num(lang, r["damage_layer_h"], 1), utc=_utc(r["damage_layer_utc"])))
+            pdf.text_block(s["damage_wait"].format(h=_num(lang, r["damage_layer_h"], 1), when=_when(r["damage_layer_utc"], s)))
         return
     d = r["damage"]
     data = [*d["counts"].items(), ("no_image", d["no_image"])]
@@ -482,12 +485,12 @@ def render(r: dict, lang: str) -> bytes:
     """Özet → A4 PDF."""
     s = T[lang]
     at = f"T+{_num(lang, r['t'], 1)}"
-    pdf = _Pdf(f"{s['title']}, {r['name']}, {at}", s["page"])
-    pdf.set_title(f"{s['title']}: {r['name']} {at}")
+    pdf = _Pdf(f"{s['title']}, {r['label'][lang]}, {at}", s["page"])
+    pdf.set_title(f"{s['title']}: {r['label'][lang]} {at}")
     pdf.set_lang(lang)
     pdf.add_page()
     pdf.text_block(s["title"], 9.5, MUTED, after=0.5)
-    pdf.text_block(r["name"], 22, style="B", after=1)
+    pdf.text_block(r["label"][lang], 22, style="B", after=1)
     if r["role"] == "scenario":
         pdf.set_fill_color(*AMBER)
         pdf.set_text_color(255, 255, 255)
@@ -497,7 +500,7 @@ def render(r: dict, lang: str) -> bytes:
         pdf.ln(1.5)
         pdf.text_block(s["scenario"])
     pdf.text_block(f"{s['event']}: {r['event'][lang]}", after=0.5)
-    pdf.text_block(f"{s['at']}: {at} ({_utc(r['utc'])})", style="B", after=0.5)
+    pdf.text_block(f"{s['at']}: {at} ({_when(r['utc'], s)})", style="B", after=0.5)
     pdf.text_block(s["basis_post" if r["post"] else "basis_pre"], after=0.5)
     if r["role"] == "hard_case":
         pdf.text_block(s["hard_case"], after=0.5)
