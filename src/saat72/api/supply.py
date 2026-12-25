@@ -212,8 +212,17 @@ def _from_fire(shape: tuple[Pt, ...], p: Pt) -> float:
 
 
 def _danger(shape: tuple[Pt, ...], to_deg: float | None):
+    """Nokta tehlikeli alanda mı; kutuların dışındaki noktalar ayrıntılı hesaba girmez."""
     area = wind_area(shape, to_deg, WIND_KM) if to_deg is not None else None
-    return lambda p: bool(area and _inside(area, p)) or _from_fire(shape, p) <= AROUND_KM
+    grow = AROUND_KM / (KM * 0.78)                  # derece; 0,78 < cos(37,7°)
+    x0, y0, x1, y1 = roads._box(list(shape))
+    ax0, ay0, ax1, ay1 = roads._box(area) if area else (0, 0, 0, 0)
+
+    def bad(p: Pt) -> bool:
+        if area and ax0 <= p[0] <= ax1 and ay0 <= p[1] <= ay1 and _inside(area, p):
+            return True
+        return x0 - grow <= p[0] <= x1 + grow and y0 - grow <= p[1] <= y1 + grow and _from_fire(shape, p) <= AROUND_KM
+    return bad
 
 
 def _share(line: list[Pt], bad) -> float:

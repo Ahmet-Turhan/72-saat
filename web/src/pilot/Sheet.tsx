@@ -5,6 +5,7 @@ import { hectares } from "./geo";
 import { PHASES, phaseOf } from "./tasks";
 import { STATE, unitName } from "./units";
 
+const where = (n: Near) => (n.km === 0 ? "sınırın içinde" : n.km < 0.1 ? "hemen yanında" : `${num(n.km)} km ${dirIn(n.deg)}`);
 const W_MM = 188, H_PX = 1036;  // A4 eksi kenar boşlukları (pilot.css @page), biraz pay ile
 /** Uzun formu tek sayfaya sığacak kadar küçültür; okunurluk için en çok %20. Daha uzunsa ikinci sayfaya geçer. */
 export function fitSheet(): void {
@@ -26,7 +27,7 @@ export function Sheet({ info, incident, near, roads: exits, supply, forecast, sh
       <div><dt>Kayıt no ve başlangıç</dt><dd>{incident.id} · {dayClock(incident.started_at)}</dd></div>
       <div><dt>Rüzgâr</dt><dd>{windText(w)}</dd><small>{w && (w.source === "forecast" ? `hava tahmini, saat ${clock(w.valid_at!)}` : "elle girildi")}</small></div>
       <div><dt>Rüzgârın yangını ittiği yön</dt><dd>{to == null ? "bilinmiyor" : windTo(w!)}</dd><small>{to != null && (front.length ? `önünde ${front.slice(0, 3).map((n) => n.name).join(", ")}` : "15 km içinde yerleşim yok")}</small></div>
-      <div><dt>En yakın yerleşim</dt><dd>{a ? `${a.name}, ${a.km ? `${num(a.km)} km ${dirIn(a.deg)}` : "sınırın içinde"}` : "15 km içinde yok"}</dd><small>{a && `${people(a)}${split(a) ? ` (${split(a)})` : ""}`}</small></div>
+      <div><dt>En yakın yerleşim</dt><dd>{a ? `${a.name}, ${where(a)}` : "15 km içinde yok"}</dd><small>{a && `${people(a)}${split(a) ? ` (${split(a)})` : ""}`}</small></div>
     </dl>
     {(next || roads.length > 0 || ring || !!exits?.cut.length || !!exits?.risk.length) && <ul className="psheet__alert">
       {next && <li><strong>Saat {clock(next.valid_at)} civarında rüzgâr değişebilir:</strong> {windText(next)} (tahmin).</li>}
@@ -36,7 +37,7 @@ export function Sheet({ info, incident, near, roads: exits, supply, forecast, sh
       {ring && <li>Elle çizilen yangın alanı yaklaşık {num(Math.round(hectares(ring)))} hektar.</li>}</ul>}
     <div className="psheet__mid">
       <figure>{shot && <img src={shot} alt="Olay haritası" />}<Compass to={to} size={58} /><figcaption>Boyalı dilim rüzgârın ittiği yöndür, yayılma tahmini değildir.</figcaption></figure>
-      <div><h2>Yakındaki yerleşimler</h2><table><tbody>{near.slice(0, 6).map((n) => <tr key={`${n.name}${n.km}`}><td><Dir deg={n.deg} /></td><td><strong>{n.name}</strong>{n.downwind && <small> rüzgâr yönünde</small>}<br />{n.km ? `${num(n.km)} km ${dirIn(n.deg)}` : "sınırın içinde"}, {people(n)}</td></tr>)}</tbody></table></div>
+      <div><h2>Yakındaki yerleşimler</h2><table><tbody>{near.slice(0, 6).map((n) => <tr key={`${n.name}${n.km}`}><td><Dir deg={n.deg} /></td><td><strong>{n.name}</strong>{n.downwind && <small> rüzgâr yönünde</small>}<br />{where(n)}, {people(n)}</td></tr>)}</tbody></table></div>
     </div>
     {supply && <dl className="psheet__facts psheet__reach">
       <div><dt>En yakın su ve itfaiye (açık yoldan)</dt>{supply.water.slice(0, 2).map((x) => <dd key={x.at.join()}>{waterName(info, x)}: {num(x.km)} km</dd>)}{supply.stations.slice(0, 1).map((x) => <dd key={x.name}>{x.name}: {num(x.km)} km{x.approx ? " (yeri yaklaşık)" : ""}</dd>)}

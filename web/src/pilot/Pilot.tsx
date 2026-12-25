@@ -176,9 +176,9 @@ export default function Pilot() {
     } catch { setError("save"); return null; } finally { setBusy(false); }
   };
   const show = (i: Incident) => {
-    setCurrent(i.id); setItems(itemsOf(info!, i, nearby(info!, i, i.wind), null, null)); setDirty(false); setError(null); setTool(null); setRings([]); setTab("durum"); setDraftUnit(null); setPhase("open");
+    setCurrent(i.id); setItems(itemsOf(info!, i, nearby(info!, i, i.wind), null, null)); setDirty(false); setError(null); setTool(null); setSpot(null); setRings([]); setTab("durum"); setDraftUnit(null); setPhase("open");
   };
-  const toList = () => { setTool(null); setRings([]); setPhase("list"); setCurrent(null); setDraft(null); setHint(null); setError(null); map?.fitBounds(MUGLA, { duration: 600 }); };
+  const toList = () => { setTool(null); setSpot(null); setRings([]); setPhase("list"); setCurrent(null); setDraft(null); setHint(null); setError(null); map?.fitBounds(MUGLA, { duration: 600 }); };
   const start = async (startedAt: string, wind: WindIn) => {
     const r = await save(() => api.open({ mode: "drill", lon: draft![0], lat: draft![1], started_at: new Date(startedAt).toISOString(), wind }));
     if (r) show(r);
@@ -221,7 +221,7 @@ export default function Pilot() {
   const print = () => {
     if (!map) return;
     const back = theme;
-    setFound(null); view3d(false);
+    setFound(null); setRoute(null); view3d(false);
     let done = false;
     map.fitBounds(fireBounds({ shape: shapeOf(incident!), wind: incident!.wind }, front.map((n) => n.at)), { padding: 30, duration: 0 });
     const go = () => {
@@ -287,18 +287,18 @@ export default function Pilot() {
             <nav className="ptabs" aria-label="Olay bölümleri">{([["durum", "Durum"], ["gorev", `Görevler${items.length ? ` (${items.filter((t) => t.state === "ok").length})` : ""}`], ["ekip", `Ekipler${incident.units.some(active) ? ` (${incident.units.filter(active).length})` : ""}`], ["kayit", "Kayıtlar"]] as [Tab, string][]).map(([k, t]) =>
               <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{t}</button>)}</nav>
             {tab === "durum" && <><Status key={incident.id} info={info} incident={incident} near={near} front={front} air={here} changeWind={changeWind} busy={busy} />
+              <Marks incident={incident} tool={tool} busy={busy} startTool={startTool} clearRing={() => update({ kind: "perimeter", ring: null })} addRoad={addRoad} />
               <Exits roads={roads} failed={access?.key === roadKey && !access.data} near={near} />
               <WaysOut supply={supply} near={near} wind={hasDir(incident.wind)} route={route} setRoute={showRoute} />
               <WaterBox info={info} supply={supply} failed={supplies?.key === supplyKey && !supplies.data} route={route} setRoute={showRoute} add={incident.closed ? null : () => startTool("water")} />
-              <Marks incident={incident} tool={tool} busy={busy} startTool={startTool} clearRing={() => update({ kind: "perimeter", ring: null })} addRoad={addRoad} />
               <Places list={near} /></>}
             {tab === "gorev" && <Changes list={changes} apply={applyThese} />}
             {tab === "gorev" && <TaskBoard incident={incident} items={items} dirty={dirty} busy={busy} edit={edit} add={(t) => { setItems((v) => [...v, t]); setDirty(true); }} record={update} assign={(type, task) => { setDraftUnit({ type, task }); setTab("ekip"); }} />}
             {tab === "ekip" && <UnitBoard incident={incident} items={items} near={front.concat(near.filter((n) => !n.downwind))} busy={busy} draft={draftUnit} setDraft={setDraftUnit} record={update} />}
             {tab === "kayit" && <><Log log={incident.log} /><Technical info={info} />{!incident.closed && <button className="pbtn" disabled={busy} onClick={close}>Olayı kapat</button>}</>}
             {tab === "durum" && !incident.plan && !incident.closed ? <div className="papprove">{error === "save" && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}<button className="pbtn pbtn--main" onClick={() => setTab("gorev")}>Yapılacak görevlere geç</button></div>
-              : <Approve incident={incident} count={items.filter((t) => t.state === "ok").length} dirty={dirty} busy={busy} failed={error === "save"} approve={approve} print={print} changes={changes.length} look={tab === "gorev" ? null : () => setTab("gorev")} />}
-          </> : <List info={info} own={own} setOwn={setOwn} onWater={() => startTool("water")} onOwn={(w) => map?.flyTo({ center: [w.lon, w.lat], zoom: 15, duration: 900 })} single={single} showSingle={showSingle} setShowSingle={setShowSingle} onPlace={(e) => map?.flyTo({ center: e.at, zoom: 12, duration: 900 })} incidents={incidents} placing={phase === "placing"} onStart={() => { view3d(false); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />}
+              : <Approve incident={incident} count={items.filter((t) => t.state === "ok").length} dirty={dirty} busy={busy} failed={error === "save"} approve={approve} print={print} ready={ready} changes={changes.length} look={tab === "gorev" ? null : () => setTab("gorev")} />}
+          </> : <List info={info} own={own} setOwn={setOwn} onWater={() => startTool("water")} onOwn={(w) => map?.flyTo({ center: [w.lon, w.lat], zoom: 15, duration: 900 })} single={single} showSingle={showSingle} setShowSingle={setShowSingle} onPlace={(e) => map?.flyTo({ center: e.at, zoom: 12, duration: 900 })} incidents={incidents} placing={phase === "placing"} onStart={() => { view3d(false); setTool(null); setSpot(null); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />}
         </aside>
       </div>
       {phase === "confirm" && draft && <Confirm where={describe(info, draft)} note={hint} air={here} busy={busy} failed={error === "save"} onStart={start} onCancel={toList} />}
@@ -427,10 +427,11 @@ function Status({ info, incident, near, front, air, changeWind, busy }: { info: 
     <p>Yangın {describe(info, [incident.lon, incident.lat])}. Başlangıç: {dayClock(incident.started_at)}.</p>
     {known && <h2>{front.length ? "Bu yöndeki yerleşimler" : `Bu yönde ${NEAR_KM} km içinde yerleşim yok`}</h2>}
     {known && front.length > 0 && <><ol className="pfront">{front.map((n, k) => <li key={`${n.name}${n.km}`}><b>{k + 1}</b><div><strong>{n.name}</strong><span>{distText(n)}</span></div><span>{people(n)}</span></li>)}</ol>
-      <p className="pnote">Numaralar haritadakiyle aynı ve uzaklık sırasıdır. Yangının ne zaman varacağı bilinmiyor. Yangın yana ve rüzgâra karşı da ilerleyebilir.</p></>}
+      <p className="pnote">Numaralar haritadakiyle aynı ve uzaklık sırasıdır. Yangının ne zaman varacağı bilinmiyor. Yangın yana ve rüzgâra karşı da ilerleyebilir. Duman da kabaca rüzgârın ittiği yöne gider.</p></>}
     {!(known && front.includes(a)) && a && <p>En yakın yerleşim: <strong>{a.name}</strong>, {distText(a)}, {people(a)}.</p>}
     <div className="pwindnow"><h2>Rüzgâr</h2><p><strong>{windText(w)}</strong> {w && <Src k={w.source === "forecast" ? "forecast" : "manual"} />}</p>
       {w && w.source !== "forecast" && <p className="pnote">Bu değeri bir görevli girdi, hava tahmini değil.</p>}
+      {air?.data?.now.humidity != null && <p>Sıcaklık {num(Math.round(air.data.now.temp_c!))} °C, nem %{num(Math.round(air.data.now.humidity))} <Src k="forecast" /></p>}
       {w?.source === "forecast" && air?.data && <WindSource f={air.data} />}
       {!incident.closed && !form && <button className="pbtn pbtn--s" onClick={openForm}>{w ? "Rüzgârı değiştir" : "Rüzgârı gir"}</button>}
       {form && <form className="pwind" onSubmit={async (e) => { e.preventDefault(); if (mode === "manual" && form.deg === "") return; if (await changeWind(chosen(mode, form))) setForm(null); }}>
@@ -441,7 +442,7 @@ function Status({ info, incident, near, front, air, changeWind, busy }: { info: 
 }
 
 /** Yan sütunun altına sabit: onay düğmesi kaydırmadan hep görünür. */
-function Approve({ incident, count, dirty, busy, failed, approve, print, changes, look }: { changes: number; look: (() => void) | null; incident: Incident; count: number; dirty: boolean; busy: boolean; failed: boolean; approve: () => void; print: () => void }) {
+function Approve({ incident, count, dirty, busy, failed, approve, print, changes, look, ready }: { ready: boolean; changes: number; look: (() => void) | null; incident: Incident; count: number; dirty: boolean; busy: boolean; failed: boolean; approve: () => void; print: () => void }) {
   const plan = incident.plan, stale = changedAfterPlan(incident);
   return <div className="papprove">
     {failed && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}
@@ -449,7 +450,7 @@ function Approve({ incident, count, dirty, busy, failed, approve, print, changes
       {changes > 0 && look && <button className="plink" onClick={look}>Değişiklikleri gör</button>}</div>}
     {plan && !dirty && <p className="pok" role="status">✓ Plan saat {clock(plan.at)} onaylandı ve kaydedildi. Kimlik doğrulanmadı.</p>}
     <div className="papprove__row">
-      {!incident.closed && (!plan || dirty || stale) && <button className="pbtn pbtn--main" disabled={!count || busy} onClick={approve}>{plan ? "Yeniden onayla" : `Planı onayla (${count} görev)`}</button>}
+      {!incident.closed && (!plan || dirty || stale) && <button className="pbtn pbtn--main" disabled={!count || busy || !ready} onClick={approve}>{!ready ? "Yollar hesaplanıyor…" : plan ? "Yeniden onayla" : `Planı onayla (${count} görev)`}</button>}
       {plan && !dirty && <button className={stale ? "pbtn" : "pbtn pbtn--main"} onClick={print}>Raporu yazdır</button>}
     </div>
   </div>;

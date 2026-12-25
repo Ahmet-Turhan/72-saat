@@ -116,13 +116,13 @@ def test_weather_source_parsing_and_cache(client, monkeypatch):
             h = {"time": ["2026-12-24T18:00", "2026-12-24T19:00", "2026-12-24T20:00"], "wind_speed_10m": [5, None, 30.44],
                  "wind_direction_10m": [340, 9, 360], "wind_gusts_10m": [30, 31, None]}
             return incidents.json.dumps({"current": {"time": "2026-12-24T18:30", "wind_speed_10m": 5.1, "wind_direction_10m": 356,
-                                                     "wind_gusts_10m": 36.4}, "hourly": h}).encode()
+                                                     "wind_gusts_10m": 36.4, "temperature_2m": 18.4}, "hourly": h}).encode()
 
     monkeypatch.setattr(weather.urllib.request, "urlopen", Reply)
     monkeypatch.setattr(weather, "_cache", {})
     r = client.get("/api/weather", params={"lon": 29.0765, "lat": 36.5735}).json()
-    assert r["now"] == {"from_deg": 356, "kmh": 5.1, "gust_kmh": 36.4, "valid_at": "2026-12-24T18:30:00+00:00"}
-    assert r["hours"] == [{"from_deg": 0, "kmh": 30.4, "gust_kmh": None, "valid_at": "2026-12-24T20:00:00+00:00"}]   # eksik saat atlanır
+    assert r["now"] == {"from_deg": 356, "kmh": 5.1, "gust_kmh": 36.4, "temp_c": 18.4, "humidity": None, "valid_at": "2026-12-24T18:30:00+00:00"}
+    assert r["hours"] == [{"from_deg": 0, "kmh": 30.4, "gust_kmh": None, "temp_c": None, "humidity": None, "valid_at": "2026-12-24T20:00:00+00:00"}]   # eksik saat atlanır
     client.get("/api/weather", params={"lon": 29.0765, "lat": 36.5735})
     assert len(calls) == 1 and "29.08" in calls[0] and "29.0765" not in calls[0]
     assert client.get("/api/weather", params={"lon": 10, "lat": 36.5}).status_code == 422

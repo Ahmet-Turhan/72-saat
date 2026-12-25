@@ -12,7 +12,7 @@ export interface MapInfo {
   places: Place[]; spots: [string, number, number][];  // mevki adları: yalnız haritada yazı
   facilities: Record<FacilityKey, [string | null, number, number, 1?][]>;  // sondaki 1: yeri yaklaşık
 }
-export interface Wind { from_deg: number; kmh: number; source?: "manual" | "forecast"; gust_kmh?: number | null; valid_at?: string; provider?: string }
+export interface Wind { from_deg: number; kmh: number; source?: "manual" | "forecast"; gust_kmh?: number | null; temp_c?: number | null; humidity?: number | null; valid_at?: string; provider?: string }
 /** Kaydedilecek rüzgâr: elle değer, "forecast" (değeri sunucu alır) ya da bilinmiyor. */
 export type WindIn = { from_deg: number; kmh: number } | "forecast" | null;
 export interface Forecast { provider: string; fetched_at: string; now: Wind & { valid_at: string }; hours: (Wind & { valid_at: string })[] }
@@ -134,7 +134,7 @@ export function nearby(info: MapInfo, i: Pick<Incident, "ring" | "lon" | "lat" |
     .filter((n) => n.km <= NEAR_KM).sort((a, b) => a.km - b.km);
 }
 export const shapeOf = (i: Pick<Incident, "ring" | "lon" | "lat">): LonLat[] => i.ring ?? [[i.lon, i.lat]];
-export const distText = (n: Near) => (n.km === 0 ? "çizilen sınırın içinde" : `yangının ${num(n.km)} km ${dirIn(n.deg)}`);
+export const distText = (n: Near) => (n.km === 0 ? "çizilen sınırın içinde" : n.km < 0.1 ? "yangının hemen yanında" : `yangının ${num(n.km)} km ${dirIn(n.deg)}`);
 
 /** Rüzgâr önümüzdeki saatlerde belirgin değişiyor mu? İlk belirgin değişimi verir (yön ≥45° ya da hız ≥15 km/sa artış). */
 const turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);

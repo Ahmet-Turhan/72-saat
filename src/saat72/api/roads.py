@@ -50,6 +50,7 @@ def _network() -> dict:
             x, y = x + e[4][i], y + e[4][i + 1]
             pts.append((x / 1e5, y / 1e5))
         e[4] = pts
+        e.append(_box(pts))                         # e[6]: hızlı eleme için sınır kutusu
     d["through"] = _through(d)
     return d
 
@@ -75,6 +76,11 @@ def _through(d: dict) -> list[bool]:
                 if left[w] == 1 and w not in fixed:
                     todo.append(w)
     return use
+
+
+def _box(pts: list[Pt]) -> tuple[float, float, float, float]:
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 def _dist(p: Pt, a: Pt, b: Pt) -> float:
@@ -103,10 +109,12 @@ def _cross(a: Pt, b: Pt, c: Pt, d: Pt) -> bool:
 def blocked(edges: list, closed: list[Pt], ring: list[Pt] | None) -> frozenset[int]:
     """Kapatılan noktaların üstündeki ve yangın sınırına değen kenarlar."""
     out: set[int] = set()
+    boxes = [e[6] if len(e) > 6 else _box(e[4]) for e in edges]
     for p in closed:
         near = []
         for i, e in enumerate(edges):
-            if min(q[0] for q in e[4]) - 0.002 < p[0] < max(q[0] for q in e[4]) + 0.002 and min(q[1] for q in e[4]) - 0.002 < p[1] < max(q[1] for q in e[4]) + 0.002:
+            x0, y0, x1, y1 = boxes[i]
+            if x0 - 0.002 < p[0] < x1 + 0.002 and y0 - 0.002 < p[1] < y1 + 0.002:
                 near.append((min(_dist(p, a, b) for a, b in pairwise(e[4])), i))
         if near and min(near)[0] <= SNAP_KM:
             d, i = min(near)
@@ -115,8 +123,8 @@ def blocked(edges: list, closed: list[Pt], ring: list[Pt] | None) -> frozenset[i
         x0, x1, y0, y1 = min(p[0] for p in ring), max(p[0] for p in ring), min(p[1] for p in ring), max(p[1] for p in ring)
         sides = list(zip(ring, [*ring[1:], ring[0]], strict=True))
         for i, e in enumerate(edges):
-            g = e[4]
-            if max(p[0] for p in g) < x0 or min(p[0] for p in g) > x1 or max(p[1] for p in g) < y0 or min(p[1] for p in g) > y1:
+            g, (bx0, by0, bx1, by1) = e[4], boxes[i]
+            if bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1:
                 continue
             if any(_inside(ring, p) for p in g) or any(_cross(a, b, c, d) for a, b in pairwise(g) for c, d in sides):
                 out.add(i)
