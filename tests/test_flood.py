@@ -69,4 +69,6 @@ def test_rain_is_not_served_when_hours_are_missing(client, monkeypatch):
 def test_flood_records_have_a_source_and_a_place():
     records = json.loads((ROOT / "web/src/pilot/sel.json").read_text(encoding="utf-8"))
     places = {(p[2], p[3]) for p in json.loads((ROOT / "web/public/pilot/harita.json").read_text(encoding="utf-8"))["places"]}
+    low = json.loads((ROOT / "web/src/pilot/alcak.json").read_text(encoding="utf-8"))
+    assert low and {tuple(map(float, k.split(","))) for k in low} <= places      # harita yeniden üretilince anahtarlar kaymasın
     assert records and all(r["source"] and tuple(r["at"]) in places for r in records)

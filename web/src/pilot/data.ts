@@ -110,7 +110,7 @@ export const api = {
 const nf = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
 export const num = (v: number) => nf.format(v);
 /** Kişi tahminleri yuvarlanır (yanlış kesinlik vermesin). */
-const rough = (v: number) => nf.format(v >= 10000 ? Math.round(v / 500) * 500 : v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10);
+export const rough = (v: number) => nf.format(v >= 10000 ? Math.round(v / 500) * 500 : v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10);
 const span = (a: number, b: number) => (rough(a) === rough(b) ? `yaklaşık ${rough(a)}` : `${rough(a)}–${rough(b)}`);
 /** Bir gecede o çevrede bulunan: yerleşik + olay ayında tesislerde konaklayan; veri yoksa öyle yazılır. */
 export const people = ({ pop, guests }: Near) => (pop == null && !guests ? "kişi verisi yok" : `${span((pop ?? 0) + (guests?.[0] ?? 0), (pop ?? 0) + (guests?.[1] ?? 0))} kişi`);

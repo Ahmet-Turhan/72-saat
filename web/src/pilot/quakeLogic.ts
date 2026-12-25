@@ -1,4 +1,4 @@
-// Deprem mantığı: yerleşimlerin kontrol sırası ve önerilen görevler. Sarsıntı şiddeti ve yıkım sayısı tahmin edilmez.
+// Deprem mantığı: yerleşimlerin kontrol sırası ve önerilen görevler. Sarsıntı aralık olarak tahmin edilir; yıkım sayısı tahmin edilmez.
 import { describe, nearby, num, people, type Incident, type LonLat, type MapInfo, type Near, type OwnArea, type Quake, type Report, type ReportKind, type Roads } from "./data";
 import { away, inside, kmBearing } from "./geo";
 import type { Task } from "./tasks";
@@ -14,6 +14,20 @@ export interface Check { n: Near; band: number; id: string; state: ReportKind | 
 const depthOf = (q: Quake) => q.depth_km ?? NO_DEPTH;
 export const placeId = ([x, y]: LonLat) => `p-${Math.round(x * 1e5)}-${Math.round(y * 1e5)}`;
 
+const SHAKE = ["hissedilmez", "çok hafif", "zayıf", "hafif", "orta", "kuvvetli", "çok kuvvetli", "şiddetli", "çok şiddetli", "aşırı"], ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+/** Allen, Wald ve Worden (2012), odak uzaklığıyla. Zemin etkisi yoktur; sınavı scripts/check_shaking.py yapar. */
+export function intensity(q: Quake, km: number): number {
+  const r = Math.hypot(km, depthOf(q)), rm = -0.209 + 2.042 * Math.exp(q.mag - 5);
+  return 2.085 + 1.428 * q.mag - 1.402 * Math.log(Math.hypot(r, rm)) + (r > 50 ? 0.078 * Math.log(r / 50) : 0);
+}
+/** Ekrandaki aralık: kuvvetli sarsıntıda ±2, zayıfta ±1,5 derece. 38 depremde bildirimlerin %97'si, kuvvetli sarsıntıda %94'ü bu aralıkta. */
+export function shakeRange(q: Quake, km: number): [number, number] {
+  const v = intensity(q, km), half = v >= 5 ? 2 : 1.5, deg = (x: number) => Math.min(10, Math.max(1, Math.round(x)));
+  return [deg(v - half), deg(v + half)];
+}
+export const shakeText = ([a, b]: [number, number]) => `${SHAKE[a - 1]} – ${SHAKE[b - 1]} (${ROMAN[a - 1]}–${ROMAN[b - 1]})`;
+/** İlçenin merkeze en yakın yerleşimindeki aralık; ekranda bir kez yazılır, satırda yalnız farklıysa yinelenir. */
+export const topShake = (q: Quake, checks: Check[]) => shakeText(shakeRange(q, Math.min(...checks.map((c) => c.n.km))));
 /** Bildirimleri yerleşimlere dağıtır: haritadaki işaret en yakın yerleşime yazılır. En ağır bildirim yerin durumudur. */
 export function attach(near: Near[], all: Report[]) {
   const of = new Map<string, Report[]>();

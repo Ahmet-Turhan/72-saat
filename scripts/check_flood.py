@@ -87,6 +87,9 @@ def main() -> None:
     z = dem()[0]
     elev = np.bincount(near, n * z[r, c], len(places)) / np.maximum(total, 1)
     scores = {"ölçü": val[t], "kalabalık": size[t], "alçak": -elev[t], "alçakta oturan kişi": low[a, h][t], "alçakta oturan oranı": (low[a, h] / np.maximum(total, 1))[t]}
+    scores["işaretli olan önce, sonra kalabalık"] = flag * 1e7 + size[t]
+    for e in (0.25, 0.5, 1):                                  # kişi sayısı, alçakta oturan oranıyla artırılırsa
+        scores[f"kalabalık x (1 + {e} x oran)"] = size[t] * (1 + e * (low[a, h] / np.maximum(total, 1))[t])
     res = {k: auc(v, p) for k, v in scores.items()}
     print(f"sınama: {int(p.sum())} yerin %{flag[p].mean() * 100:.0f}'i işaretli, bütün yerlerin %{flag.mean() * 100:.0f}'i işaretli;", {k: round(v, 2) for k, v in res.items()})
     passed = flag[p].mean() >= 0.8 and flag.mean() <= 0.4 and res["ölçü"] >= max(res["kalabalık"], res["alçak"]) + 0.05

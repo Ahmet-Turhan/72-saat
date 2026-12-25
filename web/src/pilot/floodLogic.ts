@@ -1,8 +1,9 @@
-// Sel ve heyelan mantığı: kontrol sırası ve önerilen görevler. "Su basar" tahmini yapılmaz (scripts/check_flood.py sınavı geçemedi).
-import { nearby, people, type Incident, type LonLat, type MapInfo, type OwnArea, type Report, type Roads } from "./data";
+// Sel ve heyelan mantığı: kontrol sırası ve önerilen görevler. Araziden hesaplanan alçak yer yalnız bilgidir, sırayı değiştirmez (scripts/check_flood.py).
+import { nearby, people, rough, type Incident, type LonLat, type MapInfo, type OwnArea, type Report, type Roads } from "./data";
 import { RANK, attach, inDistrict, type Check } from "./quakeLogic";
 import type { Task } from "./tasks";
 import raw from "./sel.json";
+import lowRaw from "./alcak.json";
 
 /** Kaynaklı geçmiş kayıt: flood = haberde su basan yer, plan = DSİ taşkın alanı, landslide = heyelan kaydı. */
 export interface FloodRecord { at: LonLat; kind: "flood" | "plan" | "landslide"; date: string; note: string | null; source: string }
@@ -12,11 +13,15 @@ const month = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("tr-T
 export const recordText = (r: FloodRecord) => r.kind === "plan" ? "DSİ 2010 planında taşkın etki alanında" : r.kind === "landslide" ? `${r.note} (${r.date.slice(0, 4)})`
   : r.date ? `${r.date.slice(0, 4)} ${month(r.date)} ayında su bastı` : "Daha önce su bastı (tarihi kayıtta yok)";
 
-export interface FloodCheck extends Check { records: FloodRecord[] }
+/** Dereye yakın alçak yerde oturan kişi (scripts/build_lowland.py). Hesap 0 çıkarsa bir şey söylenmez: "güvenli" demek değildir. */
+const LOW = lowRaw as Record<string, number>;
+export const lowText = (c: FloodCheck) => (c.low >= 100 ? `Dereye yakın alçak yerde yaklaşık ${rough(c.low)} kişi (tahmin)` : null);
+
+export interface FloodCheck extends Check { records: FloodRecord[]; low: number }
 /** İldeki yerleşimler: önce bildirim gelen, sonra ulaşılamayan, sonra kaydı olan (en yeni önce), sonra kalabalık olan. */
 export function floodChecks(info: MapInfo, i: Incident): FloodCheck[] {
   const near = nearby(info, i, null, Infinity), of = attach(near, i.reports), size = (c: FloodCheck) => (c.n.pop ?? 0) + (c.n.guests?.[1] ?? 0);
-  return near.map((n) => ({ n, band: 0, ...of(n), records: recordsAt(n.at) }))
+  return near.map((n) => ({ n, band: 0, ...of(n), records: recordsAt(n.at), low: LOW[n.at.join()] ?? 0 }))
     .sort((a, b) => RANK[a.state] - RANK[b.state] || (a.records[0] ? ORDER[a.records[0].kind] : 3) - (b.records[0] ? ORDER[b.records[0].kind] : 3)
       || (a.records[0]?.kind === "flood" ? b.records[0].date.localeCompare(a.records[0].date) : 0) || size(b) - size(a));
 }
@@ -30,6 +35,7 @@ export function proposeFloodTasks(info: MapInfo, i: Incident, all: FloodCheck[],
   const checks = all.filter((c) => c.n.district === i.district), where = (k: Report["kind"]) => all.filter((c) => c.reports.some((r) => r.kind === k)).map((c) => c.n.name);
   const stuck = where("trapped"), wet = where("flooded"), slid = where("landslide"), lost = checks.filter((c) => c.state === "unreached").map((c) => c.n.name);
   const next = checks.filter((c) => c.state === "none").slice(0, 3), open = areas.filter((a) => inDistrict(info, i.district, [a.lon, a.lat])).map((a) => a.name);
+  const lowest = checks.filter((c) => c.low >= 100 && c.state !== "ok").sort((a, b) => b.low - a.low).slice(0, 3).map((c) => c.n.name);
   const t: Task[] = [];
   if (stuck.length) t.push({
     id: "kurtarma", who: "Nöbetçi görevli", units: ["ambulance", "engine", "afad", "boat"], title: `112'ye bildir, mahsur kalan var: ${list(stuck)}`,
@@ -66,7 +72,7 @@ export function proposeFloodTasks(info: MapInfo, i: Incident, all: FloodCheck[],
     id: "oncelikli", who: "Sosyal Hizmetler", units: ["access"], title: "Tıbbi cihaza bağlı, yaşlı ve engelli kişiler için araç hazırla",
     why: "Elektrik kesilirse tıbbi cihaz durur. Kimin ihtiyacı olduğunu muhtar bilir; ekrana kişi adı yazılmaz." }, {
     id: "tahliye", who: "Ulaşım", units: ["bus"], title: `Boşaltma kararı çıkarsa diye otobüs hazırla${open.length ? `, toplanma yeri: ${list(open)}` : ", yüksekte bir toplanma yeri belirle"}`,
-    why: "Kararı kaymakamlık verir. Toplanma yeri dereden uzak ve yüksekte olmalıdır." }, {
+    why: `Kararı kaymakamlık verir. Toplanma yeri dereden uzak ve yüksekte olmalıdır.${lowest.length ? ` Araziye göre dereye yakın alçakta en çok kişi: ${lowest.join(", ")} (tahmin).` : ""}` }, {
     id: "duyuru", who: "Basın", units: ["speaker"], title: "Kaymakamlığın onayladığı uyarıyı halka duyur",
     why: "Bodruma inilmemesi, araçla sudan geçilmemesi ve dereden uzak durulması duyurulur." }, {
     id: "barinma", who: "Sosyal Hizmetler", units: ["supply"], title: "Evine dönemeyenler için kapalı bir yer, battaniye ve sıcak yemek hazırla",

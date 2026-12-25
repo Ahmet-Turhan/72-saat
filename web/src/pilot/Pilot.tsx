@@ -65,7 +65,7 @@ export default function Pilot() {
   const [busy, setBusy] = useState(false);
   const [sat, setSat] = useState(false);
   const [showLand, setLand] = useState(true);
-  const [shade, setShade] = useState(true);
+  const [shade, setShade] = useState(true), [lowPick, setLowPick] = useState<boolean | null>(null);  // boş: yalnız sel masasında açık
   const [facilities, setFacilities] = useState<Set<FacilityKey>>(new Set(["fire_station"]));
   const [map, setMap] = useState<MlMap | null>(null);
   const [relief, setRelief] = useState(false);
@@ -99,7 +99,7 @@ export default function Pilot() {
   // sekme değişince yeni bölüm baştan görünür
   useEffect(() => { const e = document.querySelector(".pside"); if (e) e.scrollTop = 0; if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView(); }, [tab, current]);
   const incident = phase === "open" ? incidents.find((i) => i.id === current) ?? null : null;
-  const desk = !!incident && incident.hazard !== "wildfire", flood = incident?.hazard === "flood";  // desk: ilçe masası (deprem, sel)
+  const desk = !!incident && incident.hazard !== "wildfire", flood = incident?.hazard === "flood", lowOn = lowPick ?? flood;  // desk: ilçe masası (deprem, sel)
   // deprem: ildeki bütün yerleşimlerin kontrol sırası ve masanın ilçesi
   const checks = useMemo(() => (info && incident && desk ? (flood ? floodChecks(info, incident) : checksOf(info, incident)) : NO_CHECKS), [info, incident, desk, flood]);
   const local = useMemo(() => checks.filter((c) => c.n.district === incident?.district), [checks, incident]);
@@ -296,7 +296,7 @@ export default function Pilot() {
       </header>
       <div className="pa">
         <div className={phase === "placing" || phase === "epicentre" || tool ? "pmapwrap pmapwrap--placing" : "pmapwrap"}>
-          <PilotMap theme={theme} info={info} sat={sat} showLand={showLand} shade={shade} facilities={facilities} fire={fire} others={others} ahead={front} relief={relief} exits={exits} route={route} own={desk ? NO_WATER : own} shock={shock} areas={!incident || desk ? areas : NO_AREAS} pin={spot ? { name: tool === "area" ? "Yeni toplanma alanı" : "Yeni su noktası", at: spot } : pin} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
+          <PilotMap theme={theme} info={info} sat={sat} showLand={showLand} shade={shade} low={lowOn} facilities={facilities} fire={fire} others={others} ahead={front} relief={relief} exits={exits} route={route} own={desk ? NO_WATER : own} shock={shock} areas={!incident || desk ? areas : NO_AREAS} pin={spot ? { name: tool === "area" ? "Yeni toplanma alanı" : "Yeni su noktası", at: spot } : pin} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
           <div className="prose"><div ref={rose}><Compass to={incident && hasDir(incident.wind) ? incident.wind.from_deg + 180 : null} size={84} /></div>
             {phase !== "placing" && !tool && <div className="p3d">
               <button type="button" aria-pressed={relief} aria-label={relief ? "Düz haritaya dön" : "Araziyi 3 boyutlu göster"} onClick={() => view3d(!relief)}>{relief ? "2D" : "3D"}</button>
@@ -306,7 +306,7 @@ export default function Pilot() {
             {!tool && phase !== "confirm" && phase !== "quake" && phase !== "flood" && <><Search onClear={() => setFound(null)} center={() => { const p = map?.getCenter(); return p ? [p.lng, p.lat] : null; }} onGo={(h) => { setFound(h); map?.flyTo({ center: [h.lon, h.lat], zoom: zoomFor(h), duration: 900 }); }} />
               <Saved suggest={found} view={() => map && { at: [map.getCenter().lng, map.getCenter().lat], zoom: Math.round(map.getZoom() * 10) / 10 }} back={incident ? toIncident : null}
                 onHome={() => { setFound(null); map?.fitBounds(MUGLA, { duration: 700 }); }} onGo={(p) => { setFound(null); map?.flyTo({ center: [p.lon, p.lat], zoom: p.zoom, duration: 900 }); }} /></>}
-            <Layers info={info} sat={sat} setSat={setSat} showLand={showLand} setLand={setLand} shade={shade} setShade={setShade} facilities={facilities} setFacilities={setFacilities} theme={theme} />
+            <Layers info={info} sat={sat} setSat={setSat} showLand={showLand} setLand={setLand} shade={shade} setShade={setShade} low={lowOn} setLow={setLowPick} facilities={facilities} setFacilities={setFacilities} theme={theme} />
           </div>
           {phase === "placing" && <div className="pplace" role="status">
             <p><strong>Yangının yerine dokunun.</strong> {hint ?? "Yaklaşık yer yeterli."}</p>
@@ -331,7 +331,7 @@ export default function Pilot() {
               : <button className="pbtn pbtn--main" onClick={() => startTool(null)}>Bitti</button>}
           </div>}
           {incident?.quake && !tool && phase === "open" && <QuakeLegend q={incident.quake} />}
-          {flood && !tool && phase === "open" && <FloodLegend />}
+          {flood && !tool && phase === "open" && <FloodLegend low={lowOn} />}
           {incident && !desk && !tool && <Legend theme={theme} wind={incident.wind} exit={!!exits?.risk.length} />}
         </div>
         <aside className="pside">
@@ -365,7 +365,7 @@ export default function Pilot() {
       {phase === "confirm" && draft && <Confirm where={describe(info, draft)} note={hint} air={here} busy={busy} failed={error === "save"} onStart={start} onCancel={() => { const p = incidents.find((i) => i.id === parent); if (p) show(p); else toList(); }} />}
       {(phase === "quake" || (editQuake && phase === "open")) && <QuakeForm info={info} draft={quakeDraft} set={setQuakeDraft} edit={editQuake} busy={busy} failed={error === "save"} onPick={() => { setEditQuake(false); setPhase("epicentre"); }} onStart={startQuake} onCancel={() => { if (editQuake) setEditQuake(false); else toList(); }} />}
       {phase === "flood" && <FloodForm info={info} busy={busy} failed={error === "save"} onStart={startFlood} onCancel={toList} />}
-      {flood && <FloodSheet info={info} incident={incident} all={checks as FloodCheck[]} roads={roads} areas={areas} shot={shot} />}
+      {flood && <FloodSheet info={info} incident={incident} all={checks as FloodCheck[]} roads={roads} areas={areas} shot={shot} low={lowOn} />}
       {incident?.quake && <QuakeSheet info={info} incident={incident} all={checks} roads={roads} areas={areas} shot={shot} />}
       {incident && !desk && <Sheet info={info} incident={incident} near={near} roads={roads} supply={supply} forecast={here?.data ?? null} shot={shot} sat={sat} />}
     </div>
@@ -562,7 +562,7 @@ function Legend({ theme, wind, exit }: { theme: Theme; wind: Wind | null; exit: 
     <span className="pkey">Kesik halkalar: {RINGS_KM.join(", ")} km</span></div>;
 }
 
-function Layers(p: { info: MapInfo; sat: boolean; setSat: (v: boolean) => void; showLand: boolean; setLand: (v: boolean) => void; shade: boolean; setShade: (v: boolean) => void; facilities: Set<FacilityKey>; setFacilities: (s: Set<FacilityKey>) => void; theme: Theme }) {
+function Layers(p: { info: MapInfo; sat: boolean; setSat: (v: boolean) => void; showLand: boolean; setLand: (v: boolean) => void; shade: boolean; setShade: (v: boolean) => void; low: boolean; setLow: (v: boolean) => void; facilities: Set<FacilityKey>; setFacilities: (s: Set<FacilityKey>) => void; theme: Theme }) {
   const toggle = (k: FacilityKey) => { const s = new Set(p.facilities); if (!s.delete(k)) s.add(k); p.setFacilities(s); };
   const land = COLORS[p.theme].land;
   return <details className="players"><summary>Katmanlar</summary><div>
@@ -570,6 +570,7 @@ function Layers(p: { info: MapInfo; sat: boolean; setSat: (v: boolean) => void; 
     {!p.sat && <><label className="pcheck"><input type="checkbox" checked={p.showLand} onChange={(e) => p.setLand(e.target.checked)} />Arazi örtüsü <small>ESA, {p.info.landcover_date}</small></label>
       {p.showLand && <ul className="pland">{LAND.map((n, i) => <li key={n}><i style={{ background: land[i] }} />{n}</li>)}</ul>}</>}
     <label className="pcheck"><input type="checkbox" checked={p.shade} onChange={(e) => p.setShade(e.target.checked)} />Dağ ve vadi gölgesi</label>
+    <label className="pcheck"><input type="checkbox" checked={p.low} onChange={(e) => p.setLow(e.target.checked)} />Dereye yakın alçak yer <small>tahmin, araziden</small></label>
     {FACILITIES.map((f) => <label key={f.key} className="pcheck"><input type="checkbox" checked={p.facilities.has(f.key)} onChange={() => toggle(f.key)} /><b className="pletter">{f.letter}</b>{f.label} <small>{p.info.facilities[f.key].length}, OSM {p.info.osm_date.slice(0, 7)}{f.note ? `, ${f.note}` : ""}</small></label>)}
     <details className="pmissing"><summary>Veri eksik</summary><ul>{missing(p.info).map((m) => <li key={m}>{m}</li>)}</ul></details>
   </div></details>;

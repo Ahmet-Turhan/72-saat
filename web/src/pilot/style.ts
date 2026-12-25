@@ -36,7 +36,7 @@ export function registerLand() {
 
 export interface MapState {
   relief: boolean;  // 3D arazi
-  theme: Theme; info: MapInfo; sat: boolean; showLand: boolean; shade: boolean; facilities: Set<FacilityKey>;
+  theme: Theme; info: MapInfo; sat: boolean; showLand: boolean; shade: boolean; low: boolean; facilities: Set<FacilityKey>;
   fire: { point: LonLat; shape: LonLat[]; drawn: boolean; wind: Wind | null; roads: Road[] } | null; others: LonLat[]; draft: LonLat[];
   exits: { risk: Exit[]; cut: Exit[] } | null;  // tek çıkış yolları ve yolsuz kalan yerler
   shock: { at: LonLat | null; label: string; rings: LonLat[][]; reports: Report[]; roads: Road[] } | null;  // deprem ve sel: bildirimler; depremde merkez ve kuşak sınırları da
@@ -108,6 +108,7 @@ export function buildStyle(s: MapState): StyleSpecification {
     { id: "land-near", type: "raster", source: "land-near", minzoom: 12.5, paint: { "raster-fade-duration": 0 } });
   if (!s.sat) add({ id: "use", type: "fill", source: "detail", "source-layer": "use", minzoom: 13, paint: { "fill-color": ofK("work", "closed", "park", "pitch", "beach", "rgba(0,0,0,0)"), "fill-opacity": 0.75 } });
   if (s.shade) add({ id: "shade", type: "hillshade", source: "dem", minzoom: 8, paint: { "hillshade-exaggeration": s.sat ? 0.25 : 0.45, "hillshade-shadow-color": c.shadow, "hillshade-highlight-color": c.light, "hillshade-accent-color": c.shadow } });
+  if (s.low) add({ id: "low", type: "raster", source: "low", paint: { "raster-opacity": s.theme === "light" && !s.sat ? 0.42 : 0.5, "raster-brightness-min": s.theme === "light" && !s.sat ? 0 : 0.45, "raster-fade-duration": 0 } });
   // uyduda saydam durur: işaretlenen yerin su olup olmadığı bu katmandan sorulur
   add({ id: "water", type: "fill", source: "base", "source-layer": "water", paint: { "fill-color": c.water, "fill-opacity": light ? 1 : 0 } });
   if (light) for (const [k, minzoom] of [["river", 9], ["stream", 12]] as const) add({ id: k, type: "line", source: "base", "source-layer": k, minzoom, paint: { "line-color": c.water, "line-width": k === "river" ? 1.6 : 1 } });
@@ -213,6 +214,8 @@ export function buildStyle(s: MapState): StyleSpecification {
     spots: { type: "geojson", data: fc(s.info.spots.map(([name, x, y]) => pt(x, y, { name }))) },
     hoods: { type: "geojson", data: fc(s.info.boundaries.map((b) => poly(b.rings, { name: b.name }))), attribution: "Arazi örtüsü: © ESA WorldCover 2021 (Copernicus Sentinel)" },
   };
+  // köşeler scripts/build_lowland.py çıktısından
+  if (s.low) sources.low = { type: "image", url: `${location.origin}/pilot/alcak.png`, coordinates: [[27.070312, 37.71859], [29.882812, 37.71859], [29.882812, 36.244273], [27.070312, 36.244273]] };
   if (s.sat) sources.sat = { type: "raster", tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"], tileSize: 256, maxzoom: 15, attribution: "Uydu: Sentinel-2 cloudless 2024, EOX (CC BY-NC-SA 4.0)" };
   if (s.showLand && !s.sat) sources.land = { type: "raster", tiles: [`arazi://${s.theme}/{z}/{x}/{y}`], tileSize: 256, minzoom: 6, maxzoom: 12, bounds: DATA_BOX };
   if (s.showLand && !s.sat) sources["land-near"] = { type: "raster", tiles: [`arazi://${s.theme}/yakin/{z}/{x}/{y}`], tileSize: 256, minzoom: 13, maxzoom: 14, bounds: NEAR_BOX };

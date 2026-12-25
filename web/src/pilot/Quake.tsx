@@ -1,7 +1,7 @@
 // Deprem ekranı: başlatma formu, kontrol listesi, saha bildirimleri, toplanma alanları.
 import { useEffect, useState, type ReactNode } from "react";
 import { api, areaApi, dayClock, num, people, type Entry, type Incident, type LonLat, type MapInfo, type OwnArea, type Quake, type QuakeEvent, type QuakeIn, type Report, type ReportKind, type Roads } from "./data";
-import { BANDS, KIND, depthText, inDistrict, isLong, magText, quakeWhere, sourceText, type Check } from "./quakeLogic";
+import { BANDS, KIND, depthText, inDistrict, isLong, magText, quakeWhere, sourceText, type Check, shakeRange, shakeText, topShake } from "./quakeLogic";
 
 export interface QuakeDraft { mode: "list" | "manual" | "1957"; event: string; lat: string; lon: string; mag: string; depth: string; district: string }
 export const NEW_QUAKE: QuakeDraft = { mode: "list", event: "", lat: "", lon: "", mag: "", depth: "", district: "Fethiye" };
@@ -71,11 +71,14 @@ export function QuakeStatus({ info, incident: i, checks, others, busy, record, o
     <p>{dayClock(i.started_at)}, {depthText(q)}. <span className="src">{sourceText(q)}</span> {!i.closed && <button className="plink" onClick={onEdit}>Düzelt</button>}</p>
     {isLong(q) && <p className="pwarn">Bu büyüklükte fay onlarca kilometre boyunca kırılır. Merkeze uzak bir yer de ağır etkilenmiş olabilir: sıraya değil gelen bildirimlere güvenin.</p>}
     {closer.length > 0 && <p className="pwarn">{i.district} merkeze uzak kuşakta. Daha yakındaki ilçeler: {closer.slice(0, 4).join(", ")}.</p>}
+    {checks.length > 0 && <div className="pcard pest"><h2>Tahmini sarsıntı <span className="src src--forecast">hesap, ölçüm değil</span></h2>
+      <p>{i.district} ilçesinin merkeze en yakın yerleşiminde <strong>{topShake(q, checks)}</strong>.</p>
+      <p className="pnote">Aralık bilerek geniş: 38 depremde kuvvetli sarsıntı bildirimlerinin %94'ü bu genişlikte bir aralığa düştü. Yumuşak zeminde sarsıntı artabilir. Yıkım tahmini değildir.</p></div>}
     <h2>{i.district}: önce nereye bakalım?</h2>
     <p>{checks.length} yerleşimden {answered} tanesinden bilgi var.</p>
     <progress max={checks.length || 1} value={answered} aria-label="Bilgi alınan yerleşimler" />
     <CheckRows checks={checks} closed={i.closed} busy={busy} record={record} buttons={[["collapse", "Yıkım var"], ["unreached", "Ulaşılamadı"], ["ok", "Yıkım yok"]]} marks={["collapse", "fire"]}
-      heading={(c) => BANDS[c.band]} detail={(c) => <span>{people(c.n)}, {where(c)}</span>} />
+      heading={(c) => BANDS[c.band]} detail={(c) => <><span>{people(c.n)}, {where(c)}</span>{shakeText(shakeRange(q, c.n.km)) !== topShake(q, checks) && <span>Tahmini sarsıntı: {shakeText(shakeRange(q, c.n.km))}</span>}</>} />
     <p className="pnote">Sıra bir hasar tahmini değildir: önce bildirim gelen, sonra ulaşılamayan, sonra merkeze yakın yerler; aynı kuşakta kalabalık olan önce. Yakın kuşak genelde daha çok sarsılır, ama yumuşak zemin ve eski bina bunu değiştirir.</p>
   </section>;
 }
@@ -123,7 +126,8 @@ export function QuakeLegend({ q }: { q: Quake }) {
 }
 export function QuakeTechnical({ info }: { info: MapInfo }) {
   return <details className="ptech"><summary>Kaynaklar ve varsayımlar</summary><ul>
-    <li>Sarsıntı şiddeti gösterilmez: denenen formül, bölgede hissedilmiş 38 depremin halk bildirimleriyle sınandı; kuvvetli sarsıntıda bildirimlerin yalnız %60'ı verilen aralığa düştü (hedef %80).</li>
+    <li>Tahmini sarsıntı: Allen, Wald ve Worden (2012) formülü, Mercalli derecesi. Bölgede hissedilmiş 38 depremin halk bildirimleriyle sınandı. İlk denenen dar aralık (±1,4) kuvvetli sarsıntıda yalnız %60 tuttuğu için aralık ±2 dereceye açıldı; bu hâliyle bildirimlerin %94'ünü kapsıyor (hedef %80).</li>
+    <li>Kuvvetli sarsıntıda bildirimler çoğunlukla aralığın alt yarısında kaldı. Sınanan en büyük deprem 7,0; daha büyüğü ve zemin etkisi sınanmadı.</li>
     <li>Kuşaklar: odağa uzaklığı en az 1,5 kat farklı iki yerden yakın olanı, bildirimlerin belirgin ayrıştığı çiftlerin %93'ünde daha kuvvetli sarsılmış. Aynı kuşaktaki yerler arasında sarsıntı farkı söylenemez.</li>
     <li>Derinlik bilinmiyorsa 10 km kabul edilir.</li>
     <li>Yıkılan bina ve can kaybı tahmini yoktur: binaların yaşı ve taşıyıcı türü açık veri değildir.</li>

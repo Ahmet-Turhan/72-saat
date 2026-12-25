@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, clock, dayClock, num, people, type Entry, type Incident, type LonLat, type MapInfo, type Rain } from "./data";
 import { CheckRows } from "./Quake";
-import { centreOf, recordText, type FloodCheck, type FloodRecord } from "./floodLogic";
+import { centreOf, lowText, recordText, type FloodCheck, type FloodRecord } from "./floodLogic";
 
 export function FloodForm({ info, busy, failed, onStart, onCancel }: { info: MapInfo; busy: boolean; failed: boolean; onStart: (district: string, at: LonLat) => void; onCancel: () => void }) {
   const [district, setDistrict] = useState("Fethiye");
@@ -51,16 +51,17 @@ export function FloodStatus({ incident: i, checks, busy, record }: { incident: I
     <progress max={checks.length || 1} value={told} aria-label="Bilgi alınan yerleşimler" />
     <CheckRows checks={checks} closed={i.closed} busy={busy} record={record} buttons={[["flooded", "Su bastı"], ["unreached", "Ulaşılamadı"], ["ok", "Sorun yok"]]} marks={["trapped", "flooded", "landslide"]}
       heading={(c) => ((c as FloodCheck).records.length ? "Geçmişte kaydı olan yerler" : first?.records.length ? "Kaydı olmayan yerler, kalabalıktan aza" : "Yerleşimler, kalabalıktan aza")}
-      detail={(c) => <><span>{people(c.n)}</span>{(c as FloodCheck).records.slice(0, 1).map((r) => <Record key={r.date + r.kind} r={r} />)}</>} />
+      detail={(c) => <><span>{people(c.n)}</span>{(c as FloodCheck).records.slice(0, 1).map((r) => <Record key={r.date + r.kind} r={r} />)}{lowText(c as FloodCheck) && <span>{lowText(c as FloodCheck)}</span>}</>} />
     <p className="pnote">Sıra bir sel tahmini değildir: önce bildirim gelen, sonra ulaşılamayan, sonra geçmişte kaydı olan yerler. Kaydı olmayan yeri de su basabilir; kayıtlar haberlerden derlendi ve eksiktir.</p>
+    <p className="pnote">Haritadaki mor alan, dereye yakın alçak yerdir ve araziden hesaplandı. Su basmış 34 yerin 24'ünü yakaladı, 10'unu kaçırdı: mor olmayan yer güvenli demek değildir. Örneğin Çiftlik'i Aralık 2026'da su bastı, burada mor görünmez.</p>
   </section>;
 }
-export function FloodLegend() {
-  return <div className="psteps" aria-label="Harita açıklaması"><span className="pkey pkey--wide">Numaralar arama sırası</span>{[["M", "Mahsur"], ["S", "Su baskını"], ["K", "Heyelan"]].map(([l, t]) => <span key={l} className="pkey"><b className="pkey__m">{l}</b>{t}</span>)}<span className="pkey"><b className="pkey__m">?</b>Ulaşılamadı</span></div>;
+export function FloodLegend({ low }: { low: boolean }) {
+  return <div className="psteps" aria-label="Harita açıklaması">{low && <span className="pkey"><i className="pkey__low" />Dereye yakın alçak yer (tahmin)</span>}<span className="pkey pkey--wide">Numaralar arama sırası</span>{[["M", "Mahsur"], ["S", "Su baskını"], ["K", "Heyelan"]].map(([l, t]) => <span key={l} className="pkey"><b className="pkey__m">{l}</b>{t}</span>)}<span className="pkey"><b className="pkey__m">?</b>Ulaşılamadı</span></div>;
 }
 export function FloodTechnical({ info }: { info: MapInfo }) {
   return <details className="ptech"><summary>Kaynaklar ve varsayımlar</summary><ul>
-    <li>"Buraları su basar" haritası gösterilmez. Araziden hesaplanan ölçü, 2018–2026 sellerinde adı geçen 34 yerle sınandı: %71'ini yakaladı (hedef %80), ama bütün yerlerin %52'sini işaretledi (sınır %40). Menfez, kanal ve değiştirilen dere yatağı arazi verisinde yok.</li>
+    <li>Dereye yakın alçak yer: en az 5 km² alandan su toplayan dereye göre en çok 8 metre yüksek yer, 60 metrelik arazi verisinden. 2018–2026 sellerinde adı geçen 34 yerin %71'ini yakaladı (hedef %80), ama bütün yerleşimlerin %52'sini işaretledi (sınır %40). Bu yüzden arama sırasını değiştirmez. Menfez, kanal ve değiştirilen dere yatağı bu veride yok.</li>
     <li>Heyelan tahmini yoktur: belirleyici olan kayaç türü açık veri olarak bulunamadı, resmî kayıtta yalnız birkaç köy var.</li>
     <li>Geçmiş kayıtlar: DSİ Bölge Taşkın Planı 2010 (Muğla AFAD'ın Fethiye Afet Tehlike Analizi 2013 içinden; çoğu tarım arazisi) ve haberler. Kalabalık yerler haberlere daha çok çıkar.</li>
     <li>Yağış: Open-Meteo model tahmini, ilçe merkezi için. Dağlık kesimde daha çok yağabilir.</li>

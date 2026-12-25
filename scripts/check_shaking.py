@@ -1,6 +1,6 @@
 """Sarsıntı tahmini sınavı: formül, bölgede hissedilmiş depremlerin halk bildirimleriyle (USGS "Did You Feel It?") karşılaştırılır.
 
-Formül: Allen, Wald ve Worden (2012), odak uzaklığı sürümü. Sonuç: şiddet ekranda gösterilmez, yalnız yakınlık sırası kullanılır (D-040). Her deprem sırayla dışarıda bırakılır:
+Formül: Allen, Wald ve Worden (2012), odak uzaklığı sürümü. Sonuç: dar aralık tutmadı (D-040), ekranda ±2 derecelik aralık gösterilir (D-044). Her deprem sırayla dışarıda bırakılır:
 düzeltme payı ve aralık genişliği diğer depremlerden bulunur, dışarıda kalanda sınanır. Bildirimler 10 km'lik karelerin ortalamasıdır.
 Zemin: 1957 Fethiye ShakeMap ızgarasındaki Vs30 (USGS, yaklaşık 1,6 km).
 Çıktı: reports/shaking_check.csv (deprem başına) ve ekrana özet.
@@ -127,6 +127,26 @@ def main() -> None:
               f"±{np.mean(wide):.2f} aralığa düşen %{100 * np.average(cover, weights=weight):.0f} | ±1 içinde %{100 * np.average(one, weights=weight):.0f} | "
               f"tahmin ≥5 olan {strong.sum()} karede hata {np.abs(err[strong]).mean():.2f}, sapma {err[strong].mean():+.2f}")
         print(f"{'':22} tahmin ≥5 olan karelerde aralığa düşen %{100 * cover[strong].mean():.0f}")
+    # kuvvetli sarsıntı: aralık yalnız diğer depremlerin kuvvetli karelerinden bulunursa ne kadar geniş olmalı?
+    strong = pred >= 5
+    err = obs - pred
+    for q in (0.8, 0.85, 0.9):
+        held, wide = np.zeros(len(obs), bool), []
+        for k in used:
+            t, own = strong & (ev != k), strong & (ev == k)
+            if own.any():
+                half = quantile(np.abs(err[t]), np.ones(t.sum()), q)
+                held[own] = np.abs(err[own]) <= half
+                wide.append(half)
+        print(f"tahmin ≥5: aralık ±{np.mean(wide):.2f} ({min(wide):.2f}–{max(wide):.2f}) → içine düşen %{100 * held[strong].mean():.0f} ({strong.sum()} kare, {len(np.unique(ev[strong]))} deprem)")
+    for a, b in ((0, 5), (5, 6), (6, 11)):
+        i = (pred >= a) & (pred < b)
+        if i.any():
+            print(f"tahmin {a}–{b}: {i.sum()} kare; {', '.join(f'±{h} içinde %{100 * (np.abs(err[i]) <= h).mean():.0f}' for h in (1, 1.5, 2))}; bildirilen daha düşük %{100 * (err[i] < 0).mean():.0f}; en büyük fark {err[i].min():+.1f} / {err[i].max():+.1f}")
+    # ekrandaki gösterim: tahmin ≥5 ise ±2, değilse ±1,5; tam dereceye yuvarlanır
+    half = np.where(strong, 2.0, 1.5)
+    shown = (np.round(obs) >= np.round(pred - half)) & (np.round(obs) <= np.round(pred + half))
+    print(f"ekrandaki aralık: bütün kareler %{100 * shown.mean():.0f}, tahmin ≥5 %{100 * shown[strong].mean():.0f}, M ≥ 6 %{100 * shown[mag >= 6].mean():.0f}; en büyük deprem M {mag.max()}")
     # sıra: aynı depremde, uzaklıkları belirgin farklı iki kareden yakın olanda daha mı kuvvetli hissedilmiş?
     for factor in (1.5, 2, 3):
         right = total = 0.0

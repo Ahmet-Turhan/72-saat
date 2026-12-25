@@ -92,7 +92,7 @@ export default function PilotMap(p: Props) {
   useEffect(() => {
     map.current?.setStyle(buildStyle(p), { diff: true });
     if (box.current) box.current.dataset.theme = p.theme;  // çıktı alınırken açık temanın uygulandığı buradan anlaşılır
-  }, [p.theme, p.info, p.sat, p.showLand, p.shade, p.facilities, p.fire, p.others, p.draft, p.ahead, p.pin, p.relief, p.exits, p.route, p.own, p.shock, p.areas]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.theme, p.info, p.sat, p.showLand, p.shade, p.low, p.facilities, p.fire, p.others, p.draft, p.ahead, p.pin, p.relief, p.exits, p.route, p.own, p.shock, p.areas]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // sınıf adı sabit kalmalı: harita kütüphanesi kendi sınıfını bu öğeye ekler
   return <div ref={box} className="pmap" role="application" aria-label="Muğla haritası" />;
