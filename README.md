@@ -64,6 +64,22 @@ The same grid, priority and panel run for four 2021 Muğla wildfires (Marmaris, 
 
 Method and numbers: [docs/decisions.md](docs/decisions.md) (D-022), `reports/fire_*.json`. Aircraft parameters and fleet are illustrative.
 
+## Municipal wildfire desk (pilot, Muğla)
+
+The start page is a prototype for the person on duty at a municipal disaster desk. It covers all of Muğla, with the most detail around Fethiye, and is made for someone without training: mark the fire, read the situation, approve the tasks, print one page.
+
+![Wildfire desk: a drill fire at Kayaköy, the direction the wind pushes it, numbered settlements and the status column](docs/img/pilot-wildfire-desk.webp)
+
+- **Situation** – wind (forecast or entered by hand), settlements downwind with distance and a range of people present, fire boundary drawn on the map.
+- **Roads** – settlements with a single road out (152 of 885 in the province), settlements cut off by closed roads or the fire, a road out for each settlement in the danger area.
+- **Water and fire stations** – nearest ones over open roads; hydrants and tanks missing from the open map can be added.
+- **Tasks and vehicles** – proposals limited to what a municipality may do, tracked after approval. When wind, boundary or roads change, the differences from the approved plan are listed.
+- **Offline** – map, place search and calculations run on the local server; the wind forecast and the satellite picture need a connection. Records are append-only.
+
+**What it does not do:** no arrival times. The spread model did not pass its test on held-out fires (D-028), so the screen shows only direction and distance. Distances come from OpenStreetMap and were not checked in the field. There is no login yet, therefore only drills can be opened; it is not for operational use and does not replace the forest service or AFAD.
+
+Method, assumptions and checks: [docs/decisions.md](docs/decisions.md) (D-028 to D-039).
+
 ## Scenario mode (Fethiye)
 
 Drill scenarios for an area without post-event imagery or reference data. They are labelled as scenarios in the panel and make no validation claim.

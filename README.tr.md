@@ -56,6 +56,22 @@ Aynı ızgara, önceliklendirme ve panel 2021'deki dört Muğla yangını için 
 
 Yöntem ve sayılar: [docs/decisions.md](docs/decisions.md) (D-022), `reports/fire_*.json`. Hava aracı parametreleri ve filo örnek değerlerdir.
 
+## Belediye yangın masası (pilot, Muğla)
+
+Başlangıç sayfası, belediyenin afet masasındaki nöbetçi görevli için bir prototiptir. Muğla'nın tamamını kapsar, en ayrıntılı bölge Fethiye çevresidir. Eğitim almamış biri için yapıldı: yangını işaretle, durumu oku, görevleri onayla, tek sayfa çıktı al.
+
+![Yangın masası: Kayaköy'de tatbikat yangını, rüzgârın ittiği yön, numaralı yerleşimler ve durum sütunu](docs/img/pilot-wildfire-desk.webp)
+
+- **Durum** – rüzgâr (tahmin veya elle giriş), rüzgâr yönündeki yerleşimler, uzaklıkları ve aralık olarak kişi sayısı, haritada çizilen yangın sınırı.
+- **Yollar** – tek çıkış yolu olan yerleşimler (ildeki 885 yerleşimin 152'si), kapanan yol veya yangın yüzünden yolsuz kalanlar, tehlike alanındaki her yerleşim için çıkış yolu.
+- **Su ve itfaiye** – açık yoldan en yakın olanlar; açık haritada olmayan hidrant ve depolar eklenebilir.
+- **Görev ve araçlar** – öneriler belediyenin yapabileceği işlerle sınırlıdır, onaydan sonra takip edilir. Rüzgâr, sınır veya yol değişince onaylı plandan farklar listelenir.
+- **İnternetsiz** – harita, yer arama ve hesaplar yerel sunucuda çalışır; rüzgâr tahmini ve uydu görüntüsü internet ister. Kayıtlar silinmez, yalnız eklenir.
+
+**Yapmadıkları:** Varış süresi göstermez. Yayılma modeli, ayarda kullanılmayan yangınlardaki sınavı geçemedi (D-028); bu yüzden ekranda yalnız yön ve uzaklık var. Uzaklıklar OpenStreetMap'e göredir, sahada doğrulanmadı. Henüz giriş sistemi olmadığı için yalnız tatbikat açılabilir; operasyonel kullanım için değildir, orman idaresinin ve AFAD'ın yerine geçmez.
+
+Yöntem, varsayımlar ve kontroller: [docs/decisions.md](docs/decisions.md) (D-028–D-039).
+
 ## Senaryo modu (Fethiye)
 
 Uydu görüntüsü ve referans verisi olmayan bir bölge için tatbikat senaryoları. Panelde "senaryo" olarak işaretlidir, doğrulama iddiası yoktur.
@@ -76,7 +92,7 @@ python scripts/demo_data.py get     # demo veri paketini (~42 MB) indirir, SHA-2
 docker compose up --build
 ```
 
-Tarayıcıda <http://127.0.0.1:8000> adresini aç. Faydalı adresler: `?view=field` (ekip lideri / İHA operatörü görünümü), `?lang=en`, `?area=Antakya&t=60`.
+Burada anlatılan panel için tarayıcıda <http://127.0.0.1:8000/dogrulama> adresini aç; başlangıç sayfası Muğla belediye yangın masası prototipidir (yalnız tatbikat, kayıtlar `data/pilot/` içinde). Faydalı adresler: `?view=field` (ekip lideri / İHA operatörü görünümü), `?lang=en`, `?area=Antakya&t=60`.
 
 Altlık harita [OpenFreeMap](https://openfreemap.org)'ten gelir; internet yoksa veri katmanları boş zemin üzerinde çalışmaya devam eder. Muğla başlangıç sayfası kendi internetsiz haritasıyla gelir (demo paketindeki `altlik.db`); yalnız uydu görüntüsü ve rüzgâr tahmini internet ister.
 
