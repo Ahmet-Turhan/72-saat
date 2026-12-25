@@ -152,7 +152,9 @@ export function nearby(info: MapInfo, i: Pick<Incident, "ring" | "lon" | "lat" |
     .filter((n) => n.km <= max).sort((a, b) => a.km - b.km);
 }
 export const shapeOf = (i: Pick<Incident, "ring" | "lon" | "lat">): LonLat[] => i.ring ?? [[i.lon, i.lat]];
-export const distText = (n: Near) => (n.km === 0 ? "çizilen sınırın içinde" : n.km < 0.1 ? "yangının hemen yanında" : `yangının ${num(n.km)} km ${dirIn(n.deg)}`);
+/** Kısa uzaklık metre, uzunu kilometre yazılır. */
+export const shortKm = (km: number) => (km < 0.975 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : `${num(km)} km`);
+export const distText = (n: Near) => (n.km === 0 ? "çizilen sınırın içinde" : n.km < 0.1 ? "yangının hemen yanında" : `yangının ${shortKm(n.km)} ${dirIn(n.deg)}`);
 
 /** Rüzgâr önümüzdeki saatlerde belirgin değişiyor mu? İlk belirgin değişimi verir (yön ≥45° ya da hız ≥15 km/sa artış). */
 const turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
@@ -171,7 +173,7 @@ export function describe(info: MapInfo, p: LonLat): string {
   const best = nearest(info, p);
   if (!best) return "yeri bilinmiyor";
   const [name, , , , district] = best.n, full = district && district !== name ? `${name} (${district})` : name;
-  return best.km < 0.3 ? `${full} merkezinde` : `${full} merkezinin ${num(best.km)} km ${dirIn(best.deg)}`;
+  return best.km < 0.3 ? `${full} merkezinde` : `${full} merkezinin ${shortKm(best.km)} ${dirIn(best.deg)}`;
 }
 
 export interface LayerInfo { key: FacilityKey; label: string; letter: string; note?: string }

@@ -357,7 +357,7 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Not used** for the check order, and no damage is derived from it.
 
 ## D-048 Pilot: coast section for tsunami inside the earthquake desk
-- **No separate desk:** a tsunami here mostly follows an earthquake, and a rupture between Rhodes and Fethiye can bring the wave within 20 minutes (Yalçıner et al. 2008). A new screen cannot be learned in that time. A button "tsunami warning received" opens the earthquake desk for a warning without a felt earthquake.
+- **No separate desk:** a tsunami here mostly follows an earthquake, and a rupture between Rhodes and Fethiye can bring the wave within 20 minutes (Yalçıner et al. 2008). A new screen cannot be learned in that time. A button "tsunami warning" opens the earthquake desk for a warning without a felt earthquake.
 - **Is it relevant?** The catalogue of Altınok et al. (2011) lists a run-up of 1.8 m in Fethiye in 1851 and flooding 250 m inland in 1956. Yavuz et al. (2022) compute waves of about 3.5 m and flooding up to 1 km inland. No yearly probability was found, and none is shown.
 - **Low coast:** ground at most 10 m above sea level, at most 2 km from the shore and connected to the sea through such ground (`scripts/check_coast.py`). 10 m is the computed wave plus the error of the elevation data; 2 km is twice the computed distance.
 - **Test:** against the computed flood area in Figure 11 of Yavuz et al. (2022, CC BY 4.0), digitised at 10 m per pixel. Rule fixed in advance: at least 95% of that area inside the low coast, and the low coast at most 3 times as large. **Result: passed,** 99.6% and 2.2 times. The figure stops north of the town's southern shore and does not cover other districts, so the estimate is untested there. It is compared with another model, not with an observed tsunami.
@@ -365,3 +365,11 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Findings for Fethiye:** about 22,700 residents on the low coast, 17,700 of them more than 1 km by road from high ground; 45 of the 131 official assembly areas and 7 health sites, among them the state hospital, are on it.
 - **With a warning:** those 45 areas are marked "do not go", coastal places are given only areas on high ground, coastal village heads are called first, and all teams leave the low coast. The evacuation order belongs to the governor and district governor. No arrival time or water depth is shown.
 - **Without a warning** the screen says that strong shaking or a receding sea is itself the signal.
+
+## D-049 Pilot: walkthrough of the four disasters, one order and assembly areas everywhere
+All desks were walked through at laptop (1366×768) and phone size. Changes:
+- **One order:** with a tsunami warning the call task named coastal places first while the list, the map numbers and the form still started with the largest inland place. The order is now computed in one place (`checksOf`) and used by all four. Reports and unreached places still come first.
+- **Start buttons first:** the buttons for a new incident stood below the open incidents and slid off the phone screen as the list grew. They are now at the top.
+- **Wildfire:** the task said there was no list of assembly areas, although the 131 official ones had been added. It now suggests the nearest area that is at least 3 km from the fire and not downwind (90° sector, 15 km). The list was made for earthquakes, so the text asks to confirm the place and that its road does not pass the fire.
+- **Flood:** the task suggests official areas that are outside the low ground near streams (one cell of margin, about 60 m), outside the low coast and outside reported water. 68 of 131 areas lie low near streams, 42 remain after both filters. The low-ground estimate missed 10 of 34 flooded places (D-042), so the text asks to check that the place is dry, and the excluded areas are not marked as forbidden on the map.
+- **Distances** under 1 km are written in metres.

@@ -12,7 +12,7 @@ export const BANDS = ["Merkeze en yakın kuşak", "İkinci kuşak", "Üçüncü 
 export const KIND: Record<ReportKind, string> = { collapse: "Yıkık bina", fire: "Yangın", flooded: "Su baskını", landslide: "Heyelan", trapped: "Mahsur kalan", unreached: "Ulaşılamadı", ok: "Sorun yok" };
 export const RANK: Record<ReportKind | "none", number> = { trapped: 0, collapse: 1, fire: 1, flooded: 1, landslide: 1, unreached: 2, none: 3, ok: 4 };
 
-export interface Check { n: Near; band: number; id: string; state: ReportKind | "none"; reports: Report[] }
+export interface Check { n: Near; band: number; coast?: number; id: string; state: ReportKind | "none"; reports: Report[] }
 const depthOf = (q: Quake) => q.depth_km ?? NO_DEPTH;
 export const placeId = ([x, y]: LonLat) => `p-${Math.round(x * 1e5)}-${Math.round(y * 1e5)}`;
 
@@ -41,13 +41,14 @@ export function attach(near: Near[], all: Report[], hood: (n: Near) => LonLat[][
   }
   return (n: Near): Pick<Check, "id" | "reports" | "state"> => { const id = placeId(n.at), reports = of.get(id) ?? []; return { id, reports, state: reports.map((r) => r.kind).sort((a, b) => RANK[a] - RANK[b])[0] ?? "none" }; };
 }
-/** İldeki yerleşimler, kontrol sırasıyla: önce bildirim gelen, sonra ulaşılamayan, sonra yakın kuşak; aynı kuşakta kalabalık olan önce. Merkez bilinmiyorsa kuşak yoktur. */
+/** İldeki yerleşimler, kontrol sırasıyla: önce bildirim gelen, sonra ulaşılamayan, tsunami uyarısı varsa sonra alçak kıyı (coast: oradaki sırası), sonra yakın kuşak; aynı kuşakta kalabalık olan önce. Merkez bilinmiyorsa kuşak yoktur. */
 export function checksOf(info: MapInfo, i: Incident): Check[] {
   const q = i.quake, near = nearby(info, i, null, Infinity), focus = (km: number) => Math.hypot(km, q ? depthOf(q) : 1), base = near.length ? focus(near[0].km) : 1;
   const of = attach(near, i.reports), size = (n: Near) => (n.pop ?? 0) + (n.guests?.[1] ?? 0);
+  const shore = i.shore?.state === "warning" ? new Map(shoreOf(info, i.district, info.visitors.months[monthOf(i.started_at)]).map((p, k) => [p.at.join(), k])) : null, last = (c: Check) => c.coast ?? Infinity;
   return near.map((n) => {
-    return { n, ...of(n), band: !q ? 0 : Math.min(BANDS.length - 1, Math.floor(Math.log(focus(n.km) / base) / Math.log(STEP) + 1e-9)) };
-  }).sort((a, b) => RANK[a.state] - RANK[b.state] || a.band - b.band || size(b.n) - size(a.n));
+    return { n, ...of(n), coast: shore?.get(n.at.join()), band: !q ? 0 : Math.min(BANDS.length - 1, Math.floor(Math.log(focus(n.km) / base) / Math.log(STEP) + 1e-9)) };
+  }).sort((a, b) => RANK[a.state] - RANK[b.state] || (last(a) === last(b) ? 0 : last(a) - last(b)) || a.band - b.band || size(b.n) - size(a.n));
 }
 /** Kuşak sınırlarının haritadaki yarıçapı (km). */
 export function bandRings(info: MapInfo, i: Incident): number[] {
@@ -72,8 +73,7 @@ export function proposeQuakeTasks(info: MapInfo, i: Incident, all: Check[], road
   const hospitals = info.facilities.hospital.filter(([n, x, y]) => n && inDistrict(info, i.district, [x, y])).map(([n]) => n!), listed = isListed(i.district);
   // görevli önce en kalabalık üç yere en yakın alanlara gider; her bildirimde değişmesin diye arama sırasına bağlanmaz
   const warned = i.shore?.state === "warning", shore = warned ? shoreOf(info, i.district, info.visitors.months[monthOf(i.started_at)]) : [], wards = info.facilities.hospital.filter(([n, x, y]) => n && isLowSite("hospital", [x, y]) && inDistrict(info, i.district, [x, y])).map(([n]) => n!).sort((a, b) => Number(/devlet/i.test(b)) - Number(/devlet/i.test(a)));
-  // uyarı varken önce kıyıdaki muhtarlar aranır
-  const rank = (c: Check) => { const k = shore.findIndex((p) => p.at.join() === c.n.at.join()); return k < 0 ? Infinity : k; }, waiting = checks.filter((c) => c.state === "none"), next = (warned ? [...waiting].sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b))) : waiting).slice(0, 3);
+  const next = checks.filter((c) => c.state === "none").slice(0, 3), byShore = next[0]?.coast != null;
   const open = withOfficial(areas).filter((a) => inDistrict(info, i.district, [a.lon, a.lat]) && !(warned && a.coast !== "high")), first = [...new Set([...checks].sort((a, b) => (b.n.pop ?? 0) - (a.n.pop ?? 0)).slice(0, 3).map((c) => nearestArea(open, c.n.at)).filter((x) => !!x).map((x) => areaName(x.a)))];
   const t: Task[] = [{
     id: "haber", who: "Nöbetçi görevli", title: "Kaymakamlığı ve 112'yi ara, belediye afet masasının açıldığını bildir",
@@ -106,8 +106,8 @@ export function proposeQuakeTasks(info: MapInfo, i: Incident, all: Check[], road
     id: "ulasilamayan", who: "Zabıta", units: ["patrol"], title: `Telefonla ulaşılamayan yerlere ekip gönder: ${list(lost)}`,
     why: "Haber alınamaması iyi haber değildir: hat kesilmiş ya da yıkım büyük olabilir." });
   if (next.length) t.push({
-    id: "yoklama", who: "Nöbetçi görevli", title: `${warned && shore.length ? "Önce kıyıdaki muhtarları ara" : "Muhtarları sırayla ara, önce"}${warned && shore.length ? ":" : ""} ${next.map((c) => c.n.name).join(", ")}`,
-    why: `${next.map((c) => `${c.n.name}: ${people(c.n)}`).join("; ")}. ${warned && shore.length ? "Sıra alçak kıyıdaki kişi sayısına göredir." : `Sıra ${q ? "uzaklığa ve " : ""}kişi sayısına göredir, hasar tahmini değildir.`} Yanıtı Durum bölümüne işaretleyin.` });
+    id: "yoklama", who: "Nöbetçi görevli", title: `${byShore ? "Önce kıyıdaki muhtarları ara:" : "Muhtarları sırayla ara, önce"} ${next.map((c) => c.n.name).join(", ")}`,
+    why: `${next.map((c) => `${c.n.name}: ${people(c.n)}`).join("; ")}. ${byShore ? "Sıra alçak kıyıdaki kişi sayısına göredir." : `Sıra ${q ? "uzaklığa ve " : ""}kişi sayısına göredir, hasar tahmini değildir.`} Yanıtı Durum bölümüne işaretleyin.` });
   if (!warned && i.shore?.state !== "none" && (!q || q.mag >= 5.5)) t.push({
     id: "kiyi", who: "Nöbetçi görevli", units: ["speaker"], title: "AFAD ve Kandilli'nin tsunami uyarısı var mı bak, varsa ekrana işaretle",
     why: "Denizdeki ya da kıyıya yakın büyük deprem tsunami yapabilir. Uyarı işaretlenince kıyı görevleri gelir. Kıyıda kuvvetli sarsıntı hisseden kişi uyarı beklemeden yüksek yere çıkmalıdır." });

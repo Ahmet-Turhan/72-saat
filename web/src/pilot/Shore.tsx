@@ -1,5 +1,5 @@
 // Deprem masasının kıyı bölümü: uyarının durumu, alçak kıyıdaki kişiler, gidilmeyecek toplanma alanları, yüksek yerler.
-import { clock, monthName, monthOf, num, rough, span, type Entry, type Incident, type LonLat, type MapInfo } from "./data";
+import { shortKm, clock, monthName, monthOf, num, rough, span, type Entry, type Incident, type LonLat, type MapInfo } from "./data";
 import { shoreOf, shorePeople, shoreSum, type ShorePlace } from "./coast";
 import { OFFICIAL, isListed } from "./readiness";
 
@@ -10,7 +10,7 @@ type Go = (p: LonLat, zoom?: number) => void;
 /** Yerleşimler ve yoldan en yakın yüksek yer; ikisi de haritada açılır. */
 function ShoreRows({ list, go }: { list: ShorePlace[]; go: Go }) {
   return <ul className="proute">{list.map((p) => <li key={p.at.join()}><div><button type="button" className="plink" onClick={() => go(p.at, 14)}>{p.name}</button><span>{shorePeople(p)}</span></div>
-    {p.high ? <button type="button" className="plink" onClick={() => go(p.high!.at, 15)}>yüksek yer {num(p.high.km)} km</button> : <span>yüksek yer: veri eksik</span>}</li>)}</ul>;
+    {p.high ? <button type="button" className="plink" onClick={() => go(p.high!.at, 15)}>yüksek yer {shortKm(p.high.km)}</button> : <span>yüksek yer: veri eksik</span>}</li>)}</ul>;
 }
 function LowAreas({ go }: { go: Go }) {
   const hoods = [...new Set(LOW_AREAS.map((a) => a.hood!))];

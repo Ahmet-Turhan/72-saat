@@ -1,11 +1,11 @@
 // Yalnız yazdırmada görünen form: onaylanmış son plan basılır, ekrandaki taslak değil.
 import { Compass, Dir } from "./Compass";
-import { clock, dayClock, describe, dirIn, hasDir, monthName, nextShift, num, people, roadNames, split, windText, windTo, type Forecast, type Incident, type MapInfo, type Near, type Roads, type Supply, via, waterName } from "./data";
+import { shortKm, clock, dayClock, describe, dirIn, hasDir, monthName, nextShift, num, people, roadNames, split, windText, windTo, type Forecast, type Incident, type MapInfo, type Near, type Roads, type Supply, via, waterName } from "./data";
 import { hectares } from "./geo";
 import { PHASES, phaseOf } from "./tasks";
 import { STATE, unitName } from "./units";
 
-const where = (n: Near) => (n.km === 0 ? "sınırın içinde" : n.km < 0.1 ? "hemen yanında" : `${num(n.km)} km ${dirIn(n.deg)}`);
+const where = (n: Near) => (n.km === 0 ? "sınırın içinde" : n.km < 0.1 ? "hemen yanında" : `${shortKm(n.km)} ${dirIn(n.deg)}`);
 const W_MM = 188, H_PX = 1036;  // A4 eksi kenar boşlukları (pilot.css @page), biraz pay ile
 /** Uzun formu tek sayfaya sığacak kadar küçültür; okunurluk için en çok %20. Daha uzunsa ikinci sayfaya geçer. */
 export function fitSheet(): void {
@@ -52,9 +52,9 @@ export function Sheet({ info, incident, near, roads: exits, supply, forecast, sh
       <div><h2>Yakındaki yerleşimler</h2><table><tbody>{near.slice(0, 6).map((n) => <tr key={`${n.name}${n.km}`}><td><Dir deg={n.deg} /></td><td><strong>{n.name}</strong>{n.downwind && <small> rüzgâr yönünde</small>}<br />{where(n)}, {people(n)}</td></tr>)}</tbody></table></div>
     </div>
     {supply && <dl className="psheet__facts psheet__reach">
-      <div><dt>En yakın su ve itfaiye (açık yoldan)</dt>{supply.water.slice(0, 2).map((x) => <dd key={x.at.join()}>{waterName(info, x)}: {num(x.km)} km</dd>)}{supply.stations.slice(0, 1).map((x) => <dd key={x.name}>{x.name}: {num(x.km)} km{x.approx ? " (yeri yaklaşık)" : ""}</dd>)}
-        {!supply.water.length && <dd>Haritada yakın su kaydı yok</dd>}<small>{supply.approach && supply.approach.km >= 0.3 ? `Araçla en çok ${num(supply.approach.km)} km yakınına gidiliyor. ` : ""}Suyun alınabildiği doğrulanmalı.</small></div>
-      <div><dt>Çıkış yolları (tahliye hazırlığı)</dt>{supply.ways.slice(0, 3).map((x) => <dd key={x.at.join()}>{x.name}: {x.km == null ? "açık araç yolu yok" : `${x.to} yönüne ${num(x.km)} km${via(x.roads.slice(0, 1))}`}</dd>)}
+      <div><dt>En yakın su ve itfaiye (açık yoldan)</dt>{supply.water.slice(0, 2).map((x) => <dd key={x.at.join()}>{waterName(info, x)}: {shortKm(x.km)}</dd>)}{supply.stations.slice(0, 1).map((x) => <dd key={x.name}>{x.name}: {shortKm(x.km)}{x.approx ? " (yeri yaklaşık)" : ""}</dd>)}
+        {!supply.water.length && <dd>Haritada yakın su kaydı yok</dd>}<small>{supply.approach && supply.approach.km >= 0.3 ? `Araçla en çok ${shortKm(supply.approach.km)} yakınına gidiliyor. ` : ""}Suyun alınabildiği doğrulanmalı.</small></div>
+      <div><dt>Çıkış yolları (tahliye hazırlığı)</dt>{supply.ways.slice(0, 3).map((x) => <dd key={x.at.join()}>{x.name}: {x.km == null ? "açık araç yolu yok" : `${x.to} yönüne ${shortKm(x.km)}${via(x.roads.slice(0, 1))}`}</dd>)}
         {!supply.ways.length && <dd>5 km içinde, rüzgâr yönünde yerleşim yok</dd>}<small>Açık haritaya göre, sahada doğrulanmadı.</small></div>
     </dl>}
     <SheetTasks incident={incident} />

@@ -29,3 +29,8 @@ def test_people_and_distances_are_possible():
 def test_health_sites_on_the_low_coast_are_real_records():
     known = {(x[1], x[2]) for x in MAP["facilities"]["hospital"]}
     assert COAST["facilities"]["hospital"] and all(tuple(p) in known for p in COAST["facilities"]["hospital"])
+
+
+def test_stream_areas_point_into_the_official_list():
+    low = load("web/src/pilot/alcak-alan.json")
+    assert low and low == sorted(set(low)) and max(low) < len(READY["areas"])

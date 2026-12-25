@@ -5,6 +5,8 @@ import { RANK, attach, inDistrict, type Check } from "./quakeLogic";
 import type { Task } from "./tasks";
 import raw from "./sel.json";
 import lowRaw from "./alcak.json";
+import lowAreas from "./alcak-alan.json";
+import { OFFICIAL, areaName, nearestArea, withOfficial } from "./readiness";
 
 /** Kaynaklı geçmiş kayıt: flood = haberde su basan yer, plan = DSİ taşkın alanı, landslide = heyelan kaydı. */
 export interface FloodRecord { at: LonLat; kind: "flood" | "plan" | "landslide"; date: string; note: string | null; source: string }
@@ -62,12 +64,21 @@ export function centreOf(info: MapInfo, district: string): LonLat {
   const p = info.places.filter((x) => x[4] === district), c = p.find((x) => x[0] === district) ?? [...p].sort((a, b) => (b[5] ?? 0) - (a[5] ?? 0))[0];
   return [c[2], c[3]];
 }
+const LOW_AREAS = new Set((lowAreas as number[]).map((k) => OFFICIAL[k]));
+/** Selde önerilebilecek alanlar: dere yanında alçakta ya da alçak kıyıda kalmayan ve su bastığı bildirilen yerde olmayan. */
+export function dryAreas(info: MapInfo, i: Incident, all: FloodCheck[], own: OwnArea[]) {
+  const wet = i.reports.filter((r) => r.kind === "flooded"), hoods = all.filter((c) => c.reports.some((r) => r.kind === "flooded")).map((c) => hoodOf(info, c.n.at, c.n.name));
+  return withOfficial(own).filter((a) => { const p: LonLat = [a.lon, a.lat]; return !LOW_AREAS.has(a) && a.coast !== "low" && inDistrict(info, i.district, p) && !wet.some((r) => r.ring && inside([r.ring], p)) && !hoods.some((h) => h && inside(h, p)); });
+}
 const list = (n: string[]) => `${n.slice(0, 3).join(", ")}${n.length > 3 ? ` ve ${n.length - 3} yer daha` : ""}`;
 export function proposeFloodTasks(info: MapInfo, i: Incident, all: FloodCheck[], roads: Roads | null, areas: OwnArea[]): Task[] {
   const checks = all.filter((c) => c.n.district === i.district), where = (k: Report["kind"]) => all.filter((c) => c.reports.some((r) => r.kind === k)).map((c) => c.n.name);
   const stuck = where("trapped"), wet = where("flooded"), slid = where("landslide"), lost = checks.filter((c) => c.state === "unreached").map((c) => c.n.name);
-  const next = checks.filter((c) => c.state === "none").slice(0, 3), open = areas.filter((a) => inDistrict(info, i.district, [a.lon, a.lat])).map((a) => a.name);
+  const next = checks.filter((c) => c.state === "none").slice(0, 3), dry = dryAreas(info, i, all, areas);
   const lowest = checks.filter((c) => c.low >= 100 && c.state !== "ok").sort((a, b) => b.low - a.low).slice(0, 3).map((c) => c.n.name);
+  // en çok kişinin etkilendiği yerlere en yakın kuru alanlar
+  const need = [...checks.filter((c) => c.reports.some((r) => r.kind === "flooded")), ...checks.filter((c) => c.state !== "ok").sort((a, b) => b.low - a.low)].slice(0, 3);
+  const open = [...new Set(need.map((c) => nearestArea(dry, c.n.at)).filter((x) => !!x).map((x) => areaName(x.a)))];
   const t: Task[] = [];
   if (stuck.length) t.push({
     id: "kurtarma", who: "Nöbetçi görevli", units: ["ambulance", "engine", "afad", "boat"], title: `112'ye bildir, mahsur kalan var: ${list(stuck)}`,
@@ -103,8 +114,8 @@ export function proposeFloodTasks(info: MapInfo, i: Incident, all: FloodCheck[],
     why: "Su basmış binada elektrik çarpabilir. Kesintiyi dağıtım şirketi yapar." }, {
     id: "oncelikli", who: "Sosyal Hizmetler", units: ["access"], title: "Tıbbi cihaza bağlı, yaşlı ve engelli kişiler için araç hazırla",
     why: "Elektrik kesilirse tıbbi cihaz durur. Kimin ihtiyacı olduğunu muhtar bilir; ekrana kişi adı yazılmaz." }, {
-    id: "tahliye", who: "Ulaşım", units: ["bus"], title: `Boşaltma kararı çıkarsa diye otobüs hazırla${open.length ? `, toplanma yeri: ${list(open)}` : ", yüksekte bir toplanma yeri belirle"}`,
-    why: `Kararı kaymakamlık verir. Toplanma yeri dereden uzak ve yüksekte olmalıdır.${lowest.length ? ` Araziye göre dereye yakın alçakta en çok kişi: ${lowest.join(", ")} (tahmin).` : ""}` }, {
+    id: "tahliye", who: "Ulaşım", units: ["bus"], title: `Boşaltma kararı çıkarsa diye otobüs hazırla${open.length ? `, önerilen toplanma yeri: ${list(open)}` : ", yüksekte bir toplanma yeri belirle"}`,
+    why: `Kararı kaymakamlık verir. Toplanma yeri dereden uzak ve yüksekte olmalıdır.${open.length ? " Önerilenler araziye göre dere yanında ya da kıyıda alçakta görünmüyor; bu bir tahmindir, yerin kuru olduğunu gidip doğrulayın." : ""}${lowest.length ? ` Araziye göre dereye yakın alçakta en çok kişi: ${lowest.join(", ")} (tahmin).` : ""}` }, {
     id: "duyuru", who: "Basın", units: ["speaker"], title: "Kaymakamlığın onayladığı uyarıyı halka duyur",
     why: "Bodruma inilmemesi, araçla sudan geçilmemesi ve dereden uzak durulması duyurulur." }, {
     id: "barinma", who: "Sosyal Hizmetler", units: ["supply"], title: "Evine dönemeyenler için kapalı bir yer, battaniye ve sıcak yemek hazırla",

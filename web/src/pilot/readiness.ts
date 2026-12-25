@@ -28,7 +28,6 @@ export function nearestArea(list: SafeArea[], p: LonLat): { a: SafeArea; km: num
   for (const a of list) { const { km } = kmBearing(p, [a.lon, a.lat]); if (!best || km < best.km) best = { a, km }; }
   return best;
 }
-export const shortKm = (km: number) => (km < 0.975 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : `${num(km)} km`);
 /** Yerleşimde oturanların yarısından çoğu yumuşak ova zemininde mi (tahmin). */
 export const onSoft = (at: LonLat, pop: number | null) => !!pop && (READY.soft[at.join()] ?? 0) >= pop / 2;
 

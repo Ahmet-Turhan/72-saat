@@ -17,7 +17,7 @@ export function QuakeSheet({ info, incident: i, all, roads, areas, shot }: { inf
       <p className="psheet__mode"><strong>TATBİKAT</strong>gerçek olay değil</p></header>
     <dl className="psheet__facts">
       <div><dt>Kayıt no ve deprem saati</dt><dd>{i.id} · {dayClock(i.started_at)}</dd></div>
-      <div><dt>Deprem</dt>{q ? <><dd>{magText(q)}, {depthText(q)}</dd><small>{sourceText(q)}{checks.length > 0 && <><br />İlçede tahmini sarsıntı: {topShake(q, checks)}</>}</small></> : <><dd>bilinmiyor</dd><small>sıra kişi sayısına göre</small></>}</div>
+      <div><dt>Deprem</dt>{q ? <><dd>{magText(q)}, {depthText(q)}</dd><small>{sourceText(q)}{checks.length > 0 && <><br />İlçede tahmini sarsıntı: {topShake(q, checks)}</>}</small></> : <><dd>bilinmiyor</dd><small>{warned ? "sıra: önce alçak kıyı" : "sıra kişi sayısına göre"}</small></>}</div>
       <div><dt>Bilgi alınan yerleşim</dt><dd>{told.length} / {checks.length}</dd><small>ulaşılamayan: {some(names("unreached"), 3)}</small></div>
       <div><dt>Bildirimler</dt><dd>{count("collapse")} yıkım, {count("fire")} yangın</dd><small>ekranda işaretlenenler</small></div>
     </dl>

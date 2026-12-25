@@ -1,11 +1,11 @@
 // Deprem ekranı: başlatma formu, kontrol listesi, saha bildirimleri, toplanma alanları.
 import { useEffect, useState, type ReactNode } from "react";
-import { api, areaApi, dayClock, num, people, type Entry, type Near, type Incident, type LonLat, type MapInfo, type OwnArea, type Quake, type QuakeEvent, type QuakeIn, type Report, type ReportKind, type Roads } from "./data";
+import { shortKm, api, areaApi, dayClock, num, people, type Entry, type Near, type Incident, type LonLat, type MapInfo, type OwnArea, type Quake, type QuakeEvent, type QuakeIn, type Report, type ReportKind, type Roads } from "./data";
 import { BANDS, KIND, depthText, inDistrict, isLong, magText, quakeWhere, sourceText, type Check, shakeRange, shakeText, topShake } from "./quakeLogic";
 import { MARK_KEYS, MarkIcon, type MarkKey } from "./marks";
 import { Shore, ShoreSources } from "./Shore";
 import { coastal, onCoast } from "./coast";
-import { LIST_DATE, OFFICIAL, areaName, isListed, nearestArea, onSoft, regionOf, shortKm, type SafeArea } from "./readiness";
+import { LIST_DATE, OFFICIAL, areaName, isListed, nearestArea, onSoft, regionOf, type SafeArea } from "./readiness";
 
 export interface QuakeDraft { mode: "unknown" | "list" | "manual" | "1957"; event: string; lat: string; lon: string; mag: string; depth: string; district: string; tsunami?: boolean }   // tsunami: uyarı gelince açılan kayıt
 export const NEW_QUAKE: QuakeDraft = { mode: "unknown", event: "", lat: "", lon: "", mag: "", depth: "", district: "Fethiye" };
@@ -107,8 +107,8 @@ export function QuakeStatus({ info, incident: i, checks, others, own, areas, roa
     <p>{checks.length} yerleşimden {answered} tanesinden bilgi var.</p>
     <progress max={checks.length || 1} value={answered} aria-label="Bilgi alınan yerleşimler" />
     <CheckRows checks={checks} closed={i.closed} busy={busy} record={record} buttons={[["collapse", "Yıkım var"], ["unreached", "Ulaşılamadı"], ["ok", "Yıkım yok"]]} marks={["collapse", "fire"]}
-      heading={(c) => (q ? BANDS[c.band] : "Bilgi bekleyen yerler, kalabalık olan önce")} detail={(c) => <><span>{people(c.n)}{q && `, ${where(c)}`}</span>{placeFacts(c.n, areas, roads, warned).map((t) => <span key={t}>{t}</span>)}{q && shakeText(shakeRange(q, c.n.km)) !== topShake(q, checks) && <span>Tahmini sarsıntı: {shakeText(shakeRange(q, c.n.km))}</span>}</>} />
-    <p className="pnote">Sıra bir hasar tahmini değildir: önce bildirim gelen, sonra ulaşılamayan, sonra {q ? "merkeze yakın yerler; aynı kuşakta kalabalık olan önce. Yakın kuşak genelde daha çok sarsılır, ama yumuşak zemin ve eski bina bunu değiştirir" : "kalabalık yerler"}. Zemin ve kıyı sırayı değiştirmez. Uzaklıklar kuş uçuşudur.</p>
+      heading={(c) => (c.coast != null ? "Alçak kıyıdaki yerler, kalabalık olan önce" : q ? BANDS[c.band] : "Bilgi bekleyen yerler, kalabalık olan önce")} detail={(c) => <><span>{people(c.n)}{q && `, ${where(c)}`}</span>{placeFacts(c.n, areas, roads, warned).map((t) => <span key={t}>{t}</span>)}{q && shakeText(shakeRange(q, c.n.km)) !== topShake(q, checks) && <span>Tahmini sarsıntı: {shakeText(shakeRange(q, c.n.km))}</span>}</>} />
+    <p className="pnote">Sıra bir hasar tahmini değildir: önce bildirim gelen, sonra ulaşılamayan, {warned && "sonra alçak kıyıdaki yerler, "}sonra {q ? "merkeze yakın yerler; aynı kuşakta kalabalık olan önce. Yakın kuşak genelde daha çok sarsılır, ama yumuşak zemin ve eski bina bunu değiştirir" : "kalabalık yerler"}. {warned ? "Zemin" : "Zemin ve kıyı"} sırayı değiştirmez. Uzaklıklar kuş uçuşudur.</p>
     {!warned && shore}
   </section>;
 }

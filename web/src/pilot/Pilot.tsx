@@ -3,7 +3,7 @@ import type { Map as MlMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./pilot.css";
 import {
-  FACILITIES, NEAR_KM, api, roadName, roadsOf, clock, dayClock, describe, differs, distText, hasDir, isOld, loadInfo, missing, nearby, nearest, nextShift, num, people, shapeOf, split, windText, windTo,
+  shortKm, FACILITIES, NEAR_KM, api, roadName, roadsOf, clock, dayClock, describe, differs, distText, hasDir, isOld, loadInfo, missing, nearby, nearest, nextShift, num, people, shapeOf, split, windText, windTo,
   areaApi, type OwnArea, type QuakeIn, type Report,
   type Access, type OwnWater, type Supply, waterApi, type Exit, type FacilityKey, type Forecast, type Hit, type Incident, type LogEntry, type LonLat, type MapInfo, type Near, type PlanItem, type Road, type Roads, type Wind, type WindIn,
 } from "./data";
@@ -150,7 +150,7 @@ export default function Pilot() {
   }, [supplyKey]);
   const supply = supplies?.key === supplyKey ? supplies.data : null;
   const ready = access?.key === roadKey && (desk || supplies?.key === supplyKey);  // hesap bitmeden "gerekmiyor" denmez
-  const tips = useMemo(() => (info && incident && ready ? itemsOf(flood ? proposeFloodTasks(info, incident, checks as FloodCheck[], roads, areas) : desk ? proposeQuakeTasks(info, incident, checks, roads, areas) : proposeTasks(info, incident, near, roads, supply), { ...incident, plan: null }) : null), [info, incident, near, roads, supply, ready, desk, flood, checks, areas]);
+  const tips = useMemo(() => (info && incident && ready ? itemsOf(flood ? proposeFloodTasks(info, incident, checks as FloodCheck[], roads, areas) : desk ? proposeQuakeTasks(info, incident, checks, roads, areas) : proposeTasks(info, incident, near, roads, supply, areas), { ...incident, plan: null }) : null), [info, incident, near, roads, supply, ready, desk, flood, checks, areas]);
   useEffect(() => { if (tips && incident && !incident.plan && !dirty) setItems(tips); }, [tips]); // eslint-disable-line react-hooks/exhaustive-deps
   const changes = useMemo(() => (tips && incident && !incident.closed && (dirty || changedAfterPlan(incident)) ? planChanges(items, tips, incident.progress) : []), [tips, incident, dirty, items]);
   const applyThese = (c: Change[]) => { setItems(applyChanges(items, c, tips!)); setDirty(true); };
@@ -228,7 +228,7 @@ export default function Pilot() {
     } catch { setError("save"); return null; } finally { setBusy(false); }
   };
   const show = (i: Incident) => {
-    setCurrent(i.id); setParent(null); setEditQuake(false); setItems(itemsOf(i.hazard !== "wildfire" ? [] : proposeTasks(info!, i, nearby(info!, i, i.wind), null, null), i)); setDirty(false); setError(null); setTool(null); setSpot(null); setRings([]); setTab("durum"); setDraftUnit(null); setPhase("open");
+    setCurrent(i.id); setParent(null); setEditQuake(false); setItems(itemsOf(i.hazard !== "wildfire" ? [] : proposeTasks(info!, i, nearby(info!, i, i.wind), null, null, areas), i)); setDirty(false); setError(null); setTool(null); setSpot(null); setRings([]); setTab("durum"); setDraftUnit(null); setPhase("open");
   };
   const toList = () => { setTool(null); setParent(null); setEditQuake(false); setSpot(null); setRings([]); setPhase("list"); setCurrent(null); setDraft(null); setHint(null); setError(null); map?.fitBounds(MUGLA, { duration: 600 }); };
   const start = async (startedAt: string, wind: WindIn) => {
@@ -255,7 +255,7 @@ export default function Pilot() {
   /** Durum kaydı (rüzgâr, sınır, yol): onaylanmamış ve düzeltilmemiş öneriler yenilenir, görevlinin düzelttiği işler ezilmez. */
   const update = async (b: Parameters<typeof api.add>[1]) => {
     const r = await save(() => api.add(incident!.id, b));
-    if (r && !r.plan && !dirty && r.hazard === "wildfire") setItems(itemsOf(proposeTasks(info!, r, nearby(info!, r, r.wind), roads, supply), r));
+    if (r && !r.plan && !dirty && r.hazard === "wildfire") setItems(itemsOf(proposeTasks(info!, r, nearby(info!, r, r.wind), roads, supply, areas), r));
     return !!r;
   };
   const changeWind = (wind: WindIn) => update({ kind: "wind", wind });
@@ -426,12 +426,12 @@ function List({ onReady, onClose, busy, failed, areas, setAreas, onArea, go, onQ
     {!i.closed && (ask === i.id ? <div className="pinc__ask" role="alertdialog" aria-label="Olayı kapat"><p>Bu olay kapatılsın mı? Kaydı durur, ama yeniden açılamaz.</p><button className="pbtn pbtn--s" autoFocus onClick={() => setAsk(null)}>Vazgeç</button><button className="pbtn pbtn--s pbtn--main" disabled={busy} onClick={() => void onClose(i.id).then(() => setAsk(null))}>Kapat</button></div>
       : <button className="pbtn pbtn--s pinc__x" aria-label={`Kapat: ${i.hazard === "flood" ? `sel, ${i.district}` : i.hazard === "earthquake" && !i.quake ? `deprem, ${i.district}` : describe(info, [i.lon, i.lat])}`} onClick={() => setAsk(i.id)}>Kapat</button>)}</li>;
   return <section className="pidle">
-    <h1>{open.length ? `${open.length} açık olay var` : "Açık olay yok"}</h1>
-    {open.length > 0 && <ul className="pinc">{open.map(row)}</ul>}
+    <h1>Yeni olay bildir</h1>
     {failed && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}
-    <p>Yangında yeri haritada işaretlenir, deprem ve selde ilçe seçilir. Durum özeti ve belediyenin yapabileceği ilk işler hazırlanır.</p>
-    <div className="pstartrow"><button className="pbtn pbtn--main" disabled={placing} onClick={onStart}>{placing ? "Haritada yeri seçin" : "Yangın bildir"}</button><button className="pbtn pbtn--main" disabled={placing} onClick={() => onQuake()}>Deprem bildir</button><button className="pbtn pbtn--main" disabled={placing} onClick={onFlood}>Sel bildir</button></div>
-    <button className="pbtn" disabled={placing} onClick={() => onQuake(true)}>Tsunami uyarısı geldi</button>
+    <div className="pstartrow"><button className="pbtn pbtn--main" disabled={placing} onClick={onStart}>{placing ? "Haritada yeri seçin" : "Yangın bildir"}</button><button className="pbtn pbtn--main" disabled={placing} onClick={() => onQuake()}>Deprem bildir</button><button className="pbtn pbtn--main" disabled={placing} onClick={onFlood}>Sel bildir</button><button className="pbtn" disabled={placing} onClick={() => onQuake(true)}>Tsunami uyarısı</button></div>
+    {open.length === 0 && <p>Yangında yeri haritada işaretlenir, deprem ve selde ilçe seçilir. Durum özeti ve belediyenin yapabileceği ilk işler hazırlanır.</p>}
+    <h2>{open.length ? `${open.length} açık olay var` : "Açık olay yok"}</h2>
+    {open.length > 0 && <ul className="pinc">{open.map(row)}</ul>}
     <button className="pprep" onClick={onReady}><strong>Fethiye depreme hazır mı?</strong><span>Toplanma alanları, riskli zemin, kıyı, uzak kalan mahalleler</span></button>
     {past.length > 0 && <details><summary>Kapanan olaylar ({past.length})</summary><ul className="pinc">{past.map(row)}</ul></details>}
     {single && <details onToggle={(e) => setShowSingle(e.currentTarget.open)}><summary>Tek çıkışlı yerleşimler ({single.places.length})</summary><SingleList info={info} single={single} shown={showSingle} onPlace={onPlace} /></details>}
@@ -514,7 +514,7 @@ function SingleList({ info, single, shown, onPlace }: { info: MapInfo; single: A
   }, [info, single]);
   return <div className="psingle"><p>Bu yerlere giden tek araç yolu var. Yol kapanırsa araç giremez. {shown && "Yollar haritada mor görünüyor."}</p>
     {rows.map(([d, l]) => <details key={d} open={d === "Fethiye"}><summary>{d} ({l.length})</summary><ul>{l.map(({ e, pop }) => <li key={e.at.join()}><button type="button" className="plink" onClick={() => onPlace(e)}>{e.name}</button>
-      <span>{pop == null ? "nüfus verisi yok" : `yaklaşık ${num(pop >= 1000 ? Math.round(pop / 100) * 100 : Math.round(pop / 10) * 10)} kişi`}, tek yol {num(e.road!.km)} km{e.road!.name ? ` (${e.road!.name})` : ""}{e.track ? ", toprak yol da var" : ""}</span></li>)}</ul></details>)}
+      <span>{pop == null ? "nüfus verisi yok" : `yaklaşık ${num(pop >= 1000 ? Math.round(pop / 100) * 100 : Math.round(pop / 10) * 10)} kişi`}, tek yol {shortKm(e.road!.km)}{e.road!.name ? ` (${e.road!.name})` : ""}{e.track ? ", toprak yol da var" : ""}</span></li>)}</ul></details>)}
     <p className="pnote">Açık haritadaki (OSM {single.osm_date.slice(0, 7)}) bağlantılara göre. Haritada eksik yol olabilir; yolun genişliği ve durumu bilinmiyor.</p></div>;
 }
 
@@ -525,7 +525,7 @@ function Exits({ roads, failed, near }: { roads: Roads | null; failed: boolean; 
   const who = (e: Exit) => near.find((n) => n.at[0] === e.at[0] && n.at[1] === e.at[1])!, { cut, risk, one, none } = roads;
   return <section className="pexits" aria-labelledby="ex-h"><h2 id="ex-h">Yollar</h2>
     {cut.length > 0 && <div className="pexit pexit--cut" role="status"><strong>Araç yolu kalmayan yerler</strong><ul>{cut.map((e) => <li key={e.at.join()}><b>{e.name}</b>, {people(who(e))}. {e.track ? "Haritada toprak yol var, geçilip geçilmediği bilinmiyor." : "Haritada başka yol yok."}</li>)}</ul></div>}
-    {risk.length > 0 && <div className="pexit"><strong>Tek çıkışı rüzgâr yönünde kalan yerler</strong><ul>{risk.map((e) => <li key={e.at.join()}><b>{e.name}</b>, {people(who(e))}. Tek yol: {roadName(e)}, {num(e.road!.km)} km.{e.track ? " Toprak yol da var." : ""}</li>)}</ul></div>}
+    {risk.length > 0 && <div className="pexit"><strong>Tek çıkışı rüzgâr yönünde kalan yerler</strong><ul>{risk.map((e) => <li key={e.at.join()}><b>{e.name}</b>, {people(who(e))}. Tek yol: {roadName(e)}, {shortKm(e.road!.km)}.{e.track ? " Toprak yol da var." : ""}</li>)}</ul></div>}
     {one.length > 0 && <p>Tek çıkışlı, yolu rüzgâr yönünde değil: {one.map((e) => e.name).join(", ")}.</p>}
     {none.length > 0 && <p>Haritada araç yolu bağlantısı bulunamayan: {none.map((e) => e.name).join(", ")}. Kayıt eksik olabilir.</p>}
     {!cut.length && !risk.length && !one.length && !none.length && <p>{NEAR_KM} km içindeki yerleşimlerin en az iki çıkış yolu var.</p>}

@@ -2,7 +2,8 @@
 
 Ölçü scripts/check_flood.py ile aynı: en az 5 km² su toplayan dereye göre en çok 8 m yüksek yer. Sınavı geçemedi (D-042):
 sel haritası değildir, ekranda isabet oranıyla birlikte ve arama sırasını değiştirmeden gösterilir (D-044).
-Çıktı: web/public/pilot/alcak.png, web/src/pilot/alcak.json. Kullanım: PYTHONPATH=scripts python scripts/build_lowland.py
+Resmî toplanma alanlarından dere yanında alçakta kalanlar da (bir hücre pay ile, yaklaşık 60 m) yazılır.
+Çıktı: web/public/pilot/alcak.png, web/src/pilot/alcak.json, web/src/pilot/alcak-alan.json. Kullanım: PYTHONPATH=scripts python scripts/build_lowland.py
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import numpy as np
 from check_flood import cells
 from PIL import Image, ImageDraw
 from pyproj import Transformer
+from scipy.ndimage import binary_dilation
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +38,11 @@ def main() -> None:
     n = np.bincount(near[ok], pts["n"][ok] * low[r[ok], c[ok]], len(places))
     out = {f"{p[2]},{p[3]}": round(v) for p, v in zip(places, n, strict=True) if v >= 10}
     (ROOT / "web/src/pilot/alcak.json").write_text(json.dumps(out, separators=(",", ":")) + "\n", encoding="utf-8")
+    areas = json.loads((ROOT / "web/src/pilot/hazirlik.json").read_text(encoding="utf-8"))["areas"]
+    rr, cc = cells(np.array([a[2] for a in areas], float), np.array([a[3] for a in areas], float), d)
+    wet = np.flatnonzero(binary_dilation(low, np.ones((3, 3)))[rr, cc]).tolist()
+    (ROOT / "web/src/pilot/alcak-alan.json").write_text(json.dumps(wet, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"{len(wet)} / {len(areas)} toplanma alanı dere yanında alçakta")
     # resim: yalnız Muğla ilçelerinin içi
     mask = Image.new("1", low.shape[::-1])
     draw = ImageDraw.Draw(mask)

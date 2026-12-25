@@ -156,7 +156,7 @@ html, body, #root { height: 100%; }
 .prain { display: grid; gap: 6px; } .prain :is(h2, p) { margin: 0; } .prain summary b { font-weight: 500; }
 .prain svg { width: 100%; height: 44px; border-bottom: 1px solid var(--p-line2); } .prain line { stroke: var(--p-ink2); stroke-width: 0.12; stroke-dasharray: 1 0.6; } .prain__past { fill: var(--p-line2); } .prain__next { fill: var(--p-main); }
 .pchecks__row a { color: var(--p-main); }
-.pstartrow { display: flex; flex-wrap: wrap; gap: 10px; }
+.pstartrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; } .pstartrow .pbtn { min-height: 48px; }
 .pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .pchips button { min-height: 38px; padding: 0 12px; }
 .pok { color: var(--p-ok); font-weight: 500; }
 
