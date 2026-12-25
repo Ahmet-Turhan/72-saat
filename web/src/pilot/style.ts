@@ -38,6 +38,7 @@ export function registerLand() {
 }
 
 export interface MapState {
+  focus: string | null;  // sınırı kalın çizilen ilçe; diğerleri uzaktan bakınca soluk
   relief: boolean;  // 3D arazi
   theme: Theme; info: MapInfo; sat: boolean; showLand: boolean; shade: boolean; low: boolean; ground: boolean; coast: boolean; holes: boolean; facilities: Set<FacilityKey>;
   fire: { point: LonLat; shape: LonLat[]; drawn: boolean; wind: Wind | null; roads: Road[] } | null; others: LonLat[]; draft: LonLat[];
@@ -136,9 +137,11 @@ export function buildStyle(s: MapState): StyleSpecification {
     road("street-c", "street", 12.5, c.casing, w(1, 4)), road("minor-c", "minor", 11.5, c.casing, w(1.2, 5)),
     road("street", "street", 11.5, c.road, w(0.5, 2.8)), road("minor", "minor", 9.5, c.road, w(0.7, 3.6)),
     road("main-c", "main", 0, c.casing, w(2.4, 9)), road("main", "main", 0, c.main, w(1.4, 6.5)),
+    ...(s.focus ? [{ id: "focus-fade", type: "fill", source: "districts", maxzoom: 12, filter: ["!=", ["get", "name"], s.focus], paint: { "fill-color": s.sat ? "#101416" : c.bg, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 9.5, s.sat ? 0.35 : 0.42, 12, 0] } } as LayerSpecification] : []),
     { id: "district", type: "line", source: "districts", maxzoom: 14.5, paint: { "line-color": s.sat ? "#ffffff" : c.bound, "line-width": 1.6, "line-dasharray": [4, 2] } },
     { id: "far-line", type: "line", source: "far", maxzoom: 7.5, filter: ["in", ["get", "k"], ["literal", ["il", "ulke"]]], paint: { "line-color": s.sat ? "#ffffff" : c.bound, "line-width": ["match", ["get", "k"], "ulke", 1.4, 0.7], "line-opacity": 0.6 } },
     { id: "province", type: "line", source: "province", maxzoom: 14.5, paint: { "line-color": s.sat ? "#ffffff" : c.ink, "line-width": 2.4 } },
+    ...(s.focus ? ([["focus-c", halo, 7], ["focus-l", s.sat ? "#8cc7f5" : c.point, 3.6]] as const).map(([id, color, width]): LayerSpecification => ({ id, type: "line", source: "districts", maxzoom: 12, filter: ["==", ["get", "name"], s.focus!], layout: { "line-join": "round" }, paint: { "line-color": color, "line-width": width, "line-opacity": ["interpolate", ["linear"], ["zoom"], 10.2, 1, 11.6, 0] } })) : []),
     { id: "hood", type: "line", source: "hoods", minzoom: 11, maxzoom: 15, paint: { "line-color": s.sat ? "#ffffff" : c.bound, "line-width": 1, "line-opacity": 0.6, "line-dasharray": [2, 2] } },
   );
   if (s.wet) add(
@@ -183,6 +186,11 @@ export function buildStyle(s: MapState): StyleSpecification {
   if (wind) add({ id: "w-tip", type: "symbol", source: "wind-text", filter: ["==", ["get", "k"], "tip"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 0.6, "text-justify": "auto" }, paint: { "text-color": s.sat ? "#ffffff" : s.theme === "light" ? c.fire[0] : c.fire[1], "text-halo-color": halo, "text-halo-width": 2.4 } });
   add({ id: "road-name", type: "symbol", source: "base", "source-layer": "main", minzoom: 10, filter: ["has", "ref"], layout: { "symbol-placement": "line", "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 11, "symbol-spacing": 350 }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2 } });
   if (s.fire?.drawn && !s.draft.length) add({ id: "area", type: "fill", source: "area", paint: { "fill-color": c.fire[1], "fill-opacity": 0.35 } }, { id: "area-line", type: "line", source: "area", paint: { "line-color": c.fire[1], "line-width": 3 } });
+  // toplanma alanları numaralı yer adlarının altında kalır
+  if (s.areas.length) add(
+    { id: "area-pt", type: "circle", source: "areas", minzoom: 9, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2.5, 12, 5, 13.5, 9], "circle-color": ["match", ["get", "mark"], "low", "#c2182b", "up", "#0b3f8c", "own", halo, AREA[s.sat ? "dark" : s.theme]], "circle-stroke-color": ["match", ["get", "mark"], "own", AREA[s.sat ? "dark" : s.theme], "low", "#ffffff", "up", "#ffffff", halo], "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 9, 1, 13, 2] } },
+    { id: "area-t", type: "symbol", source: "areas-text", minzoom: 12.8, layout: { "text-field": ["match", ["get", "mark"], "low", "×", "up", "Y", "T"], "text-font": ["Noto Sans Bold"], "text-size": ["match", ["get", "mark"], "low", 15, 10.5], "text-allow-overlap": true }, paint: { "text-color": ["match", ["get", "mark"], "own", AREA[s.sat ? "dark" : s.theme], "low", "#ffffff", "up", "#ffffff", halo] } },
+    { id: "area-n", type: "symbol", source: "areas-text", minzoom: 13.8, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12.5, "text-offset": [0, 0.9], "text-anchor": "top" }, paint: { "text-color": AREA[s.sat ? "dark" : s.theme], "text-halo-color": halo, "text-halo-width": 2.2 } });
   // rüzgârın ittiği yöndeki yerler listedeki numarayla işaretlenir
   // masada: küçük nokta ve "3 Çalış" yazısı; yazı işaretlere çarparsa başka yana geçer
   if (s.ahead.length && desk) add({ id: "ahead", type: "circle", source: "ahead", paint: { "circle-radius": 6, "circle-color": ["match", ["get", "k"], ...MARK_KEYS.flatMap((k) => [k, MARK_COLOR[k]]), "#171c20"] as never, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } },
@@ -198,10 +206,6 @@ export function buildStyle(s: MapState): StyleSpecification {
     { id: "q-epi-1", type: "circle", source: "shock", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 12, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ink, "circle-stroke-width": 2.5 } },
     { id: "q-epi", type: "circle", source: "shock", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 5, "circle-color": ink, "circle-stroke-color": halo, "circle-stroke-width": 1.5 } },
     { id: "q-name", type: "symbol", source: "shock-text", filter: ["==", ["geometry-type"], "Point"], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 14, "text-offset": [0, 1.7], "text-anchor": "top", "text-allow-overlap": true }, paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2.4 } });
-  if (s.areas.length) add(
-    { id: "area-pt", type: "circle", source: "areas", minzoom: 9, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2.5, 12, 5, 13.5, 9], "circle-color": ["match", ["get", "mark"], "low", "#c2182b", "up", "#0b3f8c", "own", halo, AREA[s.sat ? "dark" : s.theme]], "circle-stroke-color": ["match", ["get", "mark"], "own", AREA[s.sat ? "dark" : s.theme], "low", "#ffffff", "up", "#ffffff", halo], "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 9, 1, 13, 2] } },
-    { id: "area-t", type: "symbol", source: "areas-text", minzoom: 12.8, layout: { "text-field": ["match", ["get", "mark"], "low", "×", "up", "Y", "T"], "text-font": ["Noto Sans Bold"], "text-size": ["match", ["get", "mark"], "low", 15, 10.5], "text-allow-overlap": true }, paint: { "text-color": ["match", ["get", "mark"], "own", AREA[s.sat ? "dark" : s.theme], "low", "#ffffff", "up", "#ffffff", halo] } },
-    { id: "area-n", type: "symbol", source: "areas-text", minzoom: 13.8, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12.5, "text-offset": [0, 0.9], "text-anchor": "top" }, paint: { "text-color": AREA[s.sat ? "dark" : s.theme], "text-halo-color": halo, "text-halo-width": 2.2 } });
   if (s.holes) add({ id: "holes", type: "circle", source: "holes", minzoom: 10.5, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 3.5, 14, 7], "circle-color": ["match", ["get", "k"], 0, HOLE[0], 1, HOLE[1], HOLE[2]], "circle-stroke-color": "#171c20", "circle-stroke-width": 2 } });
   if (desk) add(
     { id: "fine", type: "circle", source: "fine", paint: { "circle-radius": 5, "circle-color": MARK_COLOR.ok, "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } },
@@ -236,7 +240,7 @@ export function buildStyle(s: MapState): StyleSpecification {
     // 3D arazi ile gölge ayrı kaynaktan okur: aynı kaynağı paylaşınca karolar birbirini bekletir
     ...(s.relief && { relief: { type: "raster-dem", tiles: [`${location.origin}/api/map/dem/{z}/{x}/{y}`], encoding: "terrarium", tileSize: 256, minzoom: 6, maxzoom: 12, bounds: DATA_BOX } as const }),
     province: { type: "geojson", data: fc([poly(s.info.province)]) },
-    districts: { type: "geojson", data: fc(s.info.districts.map((d) => poly(d.rings))) },
+    districts: { type: "geojson", data: fc(s.info.districts.map((d) => poly(d.rings, { name: d.name }))) },
     places: { type: "geojson", data: fc(s.info.places.filter((p) => !s.ahead.some((a) => a.at[0] === p[2] && a.at[1] === p[3])).map(([name, kind, x, y]) => pt(x, y, { name, kind }))) },
     spots: { type: "geojson", data: fc(s.info.spots.map(([name, x, y]) => pt(x, y, { name }))) },
     hoods: { type: "geojson", data: fc(s.info.boundaries.map((b) => poly(b.rings, { name: b.name }))), attribution: "Arazi örtüsü: © ESA WorldCover 2021 (Copernicus Sentinel)" },

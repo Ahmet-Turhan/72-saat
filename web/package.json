@@ -9,11 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@deck.gl/core": "^9.4.3",
-    "@deck.gl/geo-layers": "^9.4.3",
-    "@deck.gl/layers": "^9.4.3",
-    "@deck.gl/mapbox": "^9.4.3",
-    "@fontsource/atkinson-hyperlegible-mono": "^5.3.1",
     "@fontsource/host-grotesk": "^5.3.1",
     "maplibre-gl": "^6.23.1",
     "react": "^19.3.1",

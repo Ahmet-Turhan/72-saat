@@ -176,30 +176,14 @@ export function describe(info: MapInfo, p: LonLat): string {
   return best.km < 0.3 ? `${full} merkezinde` : `${full} merkezinin ${shortKm(best.km)} ${dirIn(best.deg)}`;
 }
 
-export interface LayerInfo { key: FacilityKey; label: string; letter: string; note?: string }
+export interface LayerInfo { key: FacilityKey; label: string; short: string; letter: string }
 export const FACILITIES: LayerInfo[] = [
-  { key: "hospital", label: "Hastane ve sağlık ocağı", letter: "H" },
-  { key: "school", label: "Okul", letter: "O" },
-  { key: "fire_station", label: "İtfaiye", letter: "İ", note: "içi boş olanların yeri yaklaşık" },
-  { key: "lookout", label: "Yangın gözetleme kulesi", letter: "K" },
-  { key: "pond", label: "Göl, gölet, baraj", letter: "S" },
-  { key: "water_tank", label: "Su deposu", letter: "D", note: "eksik" },
-];
-export const missing = (i: MapInfo): string[] => [
-  `Hidrant: Muğla genelinde ${i.facilities.hydrant.length} kayıt. Asıl liste Büyükşehir İtfaiyesi'nde.`,
-  `İtfaiye: ${i.facilities.fire_station.length} istasyon var, ${i.facilities.fire_station.filter((f) => f[3]).length} tanesinin yeri yaklaşık (adresi açık veride yok).`,
-  "Su: havuz ve göletler açık haritadan. Suyun bulunup bulunmadığı ve alınabilirliği bilinmiyor. Dere ve çaylar listede yok.",
-  "Taşkın ve heyelan haritaları: resmî haritalar açık veri değil; geçmiş kayıtlar haber ve raporlardan derlendi, eksiktir.",
-  "Toplanma alanları: yalnız Fethiye'nin resmî listesi var (Kaymakamlık, 2021). Büyüklükleri ve donanımları bilinmiyor. Diğer ilçelerde elle eklenir.",
-  "Zemin: ova zemini araziden tahmindir. Belediyenin onaylı mikrobölgeleme haritası açık veri değil.",
-  "Tsunami: varış saati ve su derinliği hesaplanmaz. Alçak kıyı ve yüksek yer araziden tahmindir; resmî tahliye haritası açık veri değil.",
-  "Binaların yaşı, kat sayısı ve taşıyıcı türü: açık veri yok. Bu yüzden deprem hasarı tahmin edilmez.",
-  "Kapı numaraları: açık adres listesi yok. Çoğu ev numarayla bulunamaz, sokağı bulunur.",
-  "İşletme adları: açık kaynaklardan derlendi, resmî liste değil. Bir kısmının yeri hatalı olabilir.",
-  `Mahalle sınırı: ${i.boundaries.length} mahallede var, diğerleri yalnız adıyla görünür.`,
-  "İkinci konut, günübirlikçi ve kayıtsız kiralık ev: açık veri yok, kişi sayılarına dahil değil.",
-  "Rüzgâr ölçümü: yok. Gösterilen rüzgâr hava tahmini ya da elle girilen değerdir.",
-  "Kapalı yollar: yalnız elle işaretlenenler görünür.",
+  { key: "hospital", label: "Hastane ve sağlık ocağı", short: "Hastane", letter: "H" },
+  { key: "school", label: "Okul", short: "Okul", letter: "O" },
+  { key: "fire_station", label: "İtfaiye", short: "İtfaiye", letter: "İ" },
+  { key: "lookout", label: "Yangın gözetleme kulesi", short: "Gözetleme kulesi", letter: "K" },
+  { key: "pond", label: "Göl, gölet, baraj", short: "Göl ve baraj", letter: "S" },
+  { key: "water_tank", label: "Su deposu", short: "Su deposu", letter: "D" },
 ];
 /** Kapalı yol adları; aynı yolda birden çok nokta varsa "(3 yerde)" yazılır. */
 export function roadNames(roads: { name: string | null }[]): string[] {

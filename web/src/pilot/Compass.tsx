@@ -24,7 +24,7 @@ export function WindFields({ deg, kmh, set }: { deg: string; kmh: string; set: (
       {GRID.map((k) => (k < 0 ? <span key="c">{deg === "" ? <i>?</i> : <Dir deg={Number(deg) + 180} />}</span>
         : <button key={k} type="button" role="radio" aria-checked={deg === String(k * 45)} aria-label={WIND_OPTIONS[k].label} onClick={() => set(String(k * 45), kmh)}>{SHORT[k]}</button>))}
     </div>
-      <p className="pnote">{deg === "" ? "Dumanın geldiği tarafı seçin. Duman doğuya gidiyorsa rüzgâr batıdan (B) geliyordur." : <><b>{WIND_OPTIONS[Number(deg) / 45].label}</b> esiyor, yangını <b>{windTo({ from_deg: Number(deg), kmh: 0 })}</b> iter.</>}</p></div>
+      <p className="pnote">{deg === "" ? "Dumanın geldiği tarafı seçin." : <><b>{WIND_OPTIONS[Number(deg) / 45].label}</b> esiyor, yangını <b>{windTo({ from_deg: Number(deg), kmh: 0 })}</b> iter.</>}</p></div>
     <p id="ws-h"><strong>Ne kadar kuvvetli?</strong></p>
     <div className="pspeeds" role="radiogroup" aria-labelledby="ws-h">{SPEEDS.map((s) => <button key={s.kmh} type="button" role="radio" aria-checked={kmh === String(s.kmh)} onClick={() => set(deg, String(s.kmh))}><b>{s.t}</b><small>{s.d}</small></button>)}</div>
     <label className="pfield pfield--row">Hızı biliyorsanız yazın <input type="number" inputMode="numeric" required min={0} max={200} value={kmh} onChange={(e) => set(deg, e.target.value)} /> km/saat</label>

@@ -39,6 +39,5 @@ export function Changes({ list, apply }: { list: Change[]; apply: (c: Change[]) 
     <ul>{list.map((c) => <li key={c.kind + (c.kind === "drop" ? c.had.id : c.tip.id)}>
       <div><b>{c.kind === "new" ? "Yeni görev" : c.kind === "drop" ? "Artık gerekmiyor" : c.started ? "Yeni görev, öncekinin yeri değişti" : "Görev değişti"}</b>
         <p>{c.kind === "drop" ? c.had.title : c.tip.title}</p>{c.kind === "text" && <p className="pnote">Önceki: {c.had.title}</p>}</div>
-      <button className="pbtn pbtn--s" onClick={() => apply([c])}>{c.kind === "new" ? "Ekle" : c.kind === "drop" ? "Çıkar" : "Değiştir"}</button></li>)}</ul>
-    <p className="pnote">Elle düzelttiğiniz ve işaretini kaldırdığınız görevlere dokunulmaz. İşledikten sonra planı yeniden onaylayın.</p></section>;
+      <button className="pbtn pbtn--s" onClick={() => apply([c])}>{c.kind === "new" ? "Ekle" : c.kind === "drop" ? "Çıkar" : "Değiştir"}</button></li>)}</ul></section>;
 }

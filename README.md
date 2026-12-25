@@ -2,13 +2,69 @@
 
 *[Türkçe](README.tr.md)*
 
-A decision-support prototype for the first 72 hours after a major earthquake. It answers the coordinator's question: **where should ground teams and drones go first, in what order, and why?**
+A prototype for the person on duty at a municipal disaster desk in Muğla, Turkey. It answers one question for wildfire, earthquake, tsunami, flood and landslide: **what is happening, which neighbourhood comes first, and what should the municipality do now?**
 
-Reference event: the 6 February 2023 Kahramanmaraş earthquakes. Three study areas (İslahiye, Antakya, Osmaniye) make up the headline results; Kahramanmaraş is reported separately as a hard case.
+It is a prototype for drills, not for operational use, and does not replace the forest service or AFAD.
+
+## The municipal desk
+
+All of Muğla is covered, with the most detail around Fethiye. The screen is made for someone without training: report the incident, read the situation, approve the tasks, print one page. Sources, test results and limits are collected in one window, "Veri ve kaynaklar".
+
+![Wildfire desk: a drill fire at Kayaköy, the direction the wind pushes it, numbered settlements and the status column](docs/img/pilot-wildfire-desk.webp)
+
+**Wildfire**
+
+- **Situation** – wind (forecast or entered by hand), settlements downwind with distance and a range of people present, fire boundary drawn on the map.
+- **Roads** – settlements with a single road out (152 of 885 in the province), settlements cut off by closed roads or the fire, a road out for each settlement in the danger area.
+- **Water and fire stations** – nearest ones over open roads; hydrants and tanks missing from the open map can be added.
+- **Tasks and vehicles** – proposals limited to what a municipality may do, tracked after approval. When wind, boundary or roads change, the differences from the approved plan are listed.
+- **Offline** – map, place search and calculations run on the local server; the wind forecast and the satellite picture need a connection. Records are append-only.
+
+**Earthquake drills:** pick a recent earthquake (AFAD, USGS), enter one by hand or simulate the 1957 Fethiye earthquake (M 7.3). The desk gets an order for checking settlements by distance band and population; collapses, fires, unreachable places and closed roads reported from the field change that order and the tasks. Shaking is shown as a wide range (about five intensity degrees), which held 94% of the reports of strong shaking in 38 earthquakes (D-044). Damage is not estimated. The desk can also start with only the district, before the magnitude is known (D-046).
+
+**Coast and tsunami:** a section of the earthquake desk. It shows the low coast (covers 99.6% of a published computed flood area, 2.2 times as large, D-048), the people there, the 45 official assembly areas not to use during a warning and the nearest high ground by road. No arrival time or water depth is computed; the warning itself comes from AFAD or Kandilli.
+
+**Is Fethiye ready for an earthquake?** A screen for the time without an incident: the 131 official assembly areas, people living more than 1 km from one, people on the low coast, single-exit settlements, health and fire stations. Ground risk is shown by 40 published boreholes; the soft plain (terrain estimate: found 74% of the young deposits on the published geological map, target 80%, D-047) is only a map layer, because most of the town lies on it. No single score is given.
+
+**Flood and landslide drills:** the desk gets a call order for the settlements of a district: field reports first (people trapped, flooding, landslide, not reached), then places with an earlier flood on record, then population. Flooded neighbourhoods are coloured with one tap, or the water is drawn freehand; marks close together are merged into one label with counts (D-045). Rain of the past and next 24 hours is shown as a model estimate. Low ground near streams is a map layer marked as an estimate: it found 24 of 34 flooded settlements, but marks half of all places, so it does not change the order (D-042, D-044).
+
+**What it does not do:** no arrival times. The spread model did not pass its test on held-out fires (D-028), so the screen shows only direction and distance. Distances come from OpenStreetMap and were not checked in the field. There is no login yet, therefore only drills can be opened; it is not for operational use and does not replace the forest service or AFAD.
+
+Method, assumptions and checks: [docs/decisions.md](docs/decisions.md) (D-028 to D-050).
+
+## Run the demo
+
+Requires Docker. No GPU, no account, no API key.
+
+```bash
+git clone https://github.com/Ahmet-Turhan/72-saat.git
+cd 72-saat
+python scripts/demo_data.py get     # downloads the demo data package (~48 MB) and checks its SHA-256
+docker compose up --build
+```
+
+Open <http://127.0.0.1:8000>. Drills are kept in `data/pilot/`. The map works offline; only the satellite picture, the wind and rain forecast and the list of recent earthquakes need a connection.
+
+### Development
+
+```bash
+uv sync                                   # Python 3.12 environment
+uv run pytest && uv run ruff check .
+cd web && npm ci && npx vite              # interface on :5173, proxies /api to :8000
+uv run uvicorn saat72.api.app:app --port 8000
+```
+
+Rebuilding the full pipeline needs the raw data (tens of GB) and the scripts in `scripts/`; sources and licences are listed in [data/SOURCES.md](data/SOURCES.md). Areas, events and fleets are configuration (`configs/`), so a new area is a configuration change. Design decisions are recorded in [docs/decisions.md](docs/decisions.md).
+
+## Technical study: from satellite images to team tasks
+
+The project started with this study: **where should ground teams and drones go first after a major earthquake, in what order, and why?** Reference event: the 6 February 2023 Kahramanmaraş earthquakes. Three study areas (İslahiye, Antakya, Osmaniye) make up the headline results; Kahramanmaraş is reported separately as a hard case.
+
+Its code, models and reports are in this repository. Its interactive panel is no longer part of the application; the last version with it is commit [`2cb0b5a`](https://github.com/Ahmet-Turhan/72-saat/tree/2cb0b5a): `git checkout 2cb0b5a`, run the same commands and open `/dogrulama`.
 
 ![Coordinator view: building damage, cell priority, team positions and the 72-hour timeline](docs/img/panel-coordinator.webp)
 
-## Pipeline
+### Pipeline
 
 ```
 USGS ShakeMap ─┐
@@ -26,7 +82,7 @@ Maxar pre/post imagery ─▶ building damage ┘        (explainable drivers)  
 6. **Decision panel** – map layers, priority list with reasons, fleet status, timeline, coordinator and field (tablet) views, Turkish and English.
 7. **PDF report** – a printable A4 summary of the selected earthquake area at the time on the timeline: priority map, damage counts, priority list with reasons, drone and team tasks, simulation comparison (Turkish or English). Wildfire areas have their own version: area reached, threatened cells, aircraft tasks and validation.
 
-## Results
+### Results
 
 **Damage, xBD test split** (36,292 buildings): pixel-level damage F1 0.70 (baseline 0.51), building-level macro F1 0.75 (baseline 0.54).
 
@@ -45,7 +101,7 @@ Ground teams reach priority-weighted cells 2.2–5.1 h earlier. No sortie exceed
 
 Drone and team parameters are illustrative values based on published specifications; plans are model output, not records of a real operation.
 
-## Wildfire module (Muğla, 2021)
+### Wildfire module (Muğla, 2021)
 
 The same grid, priority and panel run for four 2021 Muğla wildfires (Marmaris, Köyceğiz, Bodrum–Milas, Milas north). Copernicus EMS did not map these fires; EFFIS burnt-area perimeters (MODIS-based) are the reference.
 
@@ -64,31 +120,7 @@ The same grid, priority and panel run for four 2021 Muğla wildfires (Marmaris, 
 
 Method and numbers: [docs/decisions.md](docs/decisions.md) (D-022), `reports/fire_*.json`. Aircraft parameters and fleet are illustrative.
 
-## Municipal wildfire desk (pilot, Muğla)
-
-The start page is a prototype for the person on duty at a municipal disaster desk. It covers all of Muğla, with the most detail around Fethiye, and is made for someone without training: mark the fire, read the situation, approve the tasks, print one page.
-
-![Wildfire desk: a drill fire at Kayaköy, the direction the wind pushes it, numbered settlements and the status column](docs/img/pilot-wildfire-desk.webp)
-
-- **Situation** – wind (forecast or entered by hand), settlements downwind with distance and a range of people present, fire boundary drawn on the map.
-- **Roads** – settlements with a single road out (152 of 885 in the province), settlements cut off by closed roads or the fire, a road out for each settlement in the danger area.
-- **Water and fire stations** – nearest ones over open roads; hydrants and tanks missing from the open map can be added.
-- **Tasks and vehicles** – proposals limited to what a municipality may do, tracked after approval. When wind, boundary or roads change, the differences from the approved plan are listed.
-- **Offline** – map, place search and calculations run on the local server; the wind forecast and the satellite picture need a connection. Records are append-only.
-
-**Earthquake drills:** choose a recent earthquake (AFAD, USGS), enter one by hand or replay the 1957 Fethiye earthquake (M 7.3). The desk gets an order for checking settlements by distance band and population; collapses, fires, unreachable places and closed roads reported from the field change that order and the tasks. Shaking is shown as a wide range (about five intensity degrees), which held 94% of the reports of strong shaking in 38 earthquakes (D-044). Damage is not estimated. The desk can also start with only the district, before the magnitude is known (D-046).
-
-**Coast and tsunami:** a section of the earthquake desk. It shows the low coast (covers 99.6% of a published computed flood area, 2.2 times as large, D-048), the people there, the 45 official assembly areas not to use during a warning and the nearest high ground by road. No arrival time or water depth is computed; the warning itself comes from AFAD or Kandilli.
-
-**Is Fethiye ready for an earthquake?** A screen for the time without an incident: the 131 official assembly areas, people living more than 1 km from one, soft plain ground (terrain estimate: found 74% of the young deposits on the published geological map, target 80%, D-047), 40 published boreholes, single-exit settlements, health and fire stations, and the data only the municipality has. No single score is given.
-
-**Flood and landslide drills:** the desk gets a call order for the settlements of a district: field reports first (people trapped, flooding, landslide, not reached), then places with an earlier flood on record, then population. Flooded neighbourhoods are coloured with one tap, or the water is drawn freehand; marks close together are merged into one label with counts (D-045). Rain of the past and next 24 hours is shown as a model estimate. Low ground near streams is a map layer marked as an estimate: it found 24 of 34 flooded settlements, but marks half of all places, so it does not change the order (D-042, D-044).
-
-**What it does not do:** no arrival times. The spread model did not pass its test on held-out fires (D-028), so the screen shows only direction and distance. Distances come from OpenStreetMap and were not checked in the field. There is no login yet, therefore only drills can be opened; it is not for operational use and does not replace the forest service or AFAD.
-
-Method, assumptions and checks: [docs/decisions.md](docs/decisions.md) (D-028 to D-041).
-
-## Scenario mode (Fethiye)
+### Scenario mode (Fethiye)
 
 Drill scenarios for an area without post-event imagery or reference data. They are labelled as scenarios in the panel and make no validation claim.
 
@@ -96,32 +128,6 @@ Drill scenarios for an area without post-event imagery or reference data. They a
 - **Wildfire, Ölüdeniz** – a synthetic fire above Ölüdeniz with a south-west wind. It spreads over burnable land (ESA WorldCover) as a wind-driven ellipse whose rate (0.75 km/h head rate) and shape were calibrated on the observed spread of the four 2021 Muğla fires; the same priority and aircraft tasking then run on it. No slope, moisture, night slowdown or suppression: an upper bound for drill use.
 
 Method and calibration numbers: [docs/decisions.md](docs/decisions.md) (D-023).
-
-## Run the demo
-
-Requires Docker. No GPU, no account, no API key.
-
-```bash
-git clone https://github.com/Ahmet-Turhan/72-saat.git
-cd 72-saat
-python scripts/demo_data.py get     # downloads the demo data package (~48 MB) and checks its SHA-256
-docker compose up --build
-```
-
-Open <http://127.0.0.1:8000/dogrulama> for the panel described here; the start page is the prototype of a municipal wildfire desk for Muğla (drills only, not for operational use; records are kept in `data/pilot/`). Useful links: `?view=field` (team leader / drone operator view), `?lang=en`, `?area=Antakya&t=60`.
-
-The panel's basemap streams from [OpenFreeMap](https://openfreemap.org); without internet its data layers still work over an empty background. The Muğla start page brings its own offline map (`altlik.db` in the demo package); only its satellite picture and wind forecast need a connection.
-
-### Development
-
-```bash
-uv sync                                   # Python 3.12 environment
-uv run pytest && uv run ruff check .
-cd web && npm ci && npx vite              # interface on :5173, proxies /api to :8000
-uv run uvicorn saat72.api.app:app --port 8000
-```
-
-Rebuilding the full pipeline needs the raw data (tens of GB) and the scripts in `scripts/`; sources and licences are listed in [data/SOURCES.md](data/SOURCES.md). Areas, events and fleets are configuration (`configs/`), so a new area is a configuration change. Design decisions are recorded in [docs/decisions.md](docs/decisions.md).
 
 ## Data and licences
 

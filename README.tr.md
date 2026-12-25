@@ -2,13 +2,60 @@
 
 *[English](README.md)*
 
-Büyük bir depremden sonraki ilk 72 saat için karar destek prototipi. Koordinatörün sorusuna cevap verir: **kara ekiplerini ve İHA'ları önce nereye, hangi sırayla göndermeliyim ve neden?**
+Muğla'da belediyenin afet masasındaki nöbetçi görevli için bir prototip. Orman yangını, deprem, tsunami, sel ve heyelanda tek soruya cevap verir: **ne oluyor, önce hangi mahalle, belediye olarak şimdi ne yapalım?**
 
-Referans olay: 6 Şubat 2023 Kahramanmaraş depremleri. Ana sonuçlar üç çalışma bölgesinden gelir (İslahiye, Antakya, Osmaniye); Kahramanmaraş "zor vaka" olarak ayrı raporlanır.
+Tatbikat içindir, operasyonel kullanım için değildir; orman idaresinin ve AFAD'ın yerine geçmez.
+
+## Belediye afet masası
+
+Muğla'nın tamamını kapsar, en ayrıntılı bölge Fethiye çevresidir. Eğitim almamış biri için yapıldı: olayı bildir, durumu oku, görevleri onayla, tek sayfa çıktı al. Kaynaklar, sınama sonuçları ve sınırlar tek pencerede toplanır: "Veri ve kaynaklar".
+
+![Yangın masası: Kayaköy'de tatbikat yangını, rüzgârın ittiği yön, numaralı yerleşimler ve durum sütunu](docs/img/pilot-wildfire-desk.webp)
+
+**Orman yangını**
+
+- **Durum** – rüzgâr (tahmin veya elle giriş), rüzgâr yönündeki yerleşimler, uzaklıkları ve aralık olarak kişi sayısı, haritada çizilen yangın sınırı.
+- **Yollar** – tek çıkış yolu olan yerleşimler (ildeki 885 yerleşimin 152'si), kapanan yol veya yangın yüzünden yolsuz kalanlar, tehlike alanındaki her yerleşim için çıkış yolu.
+- **Su ve itfaiye** – açık yoldan en yakın olanlar; açık haritada olmayan hidrant ve depolar eklenebilir.
+- **Görev ve araçlar** – öneriler belediyenin yapabileceği işlerle sınırlıdır, onaydan sonra takip edilir. Rüzgâr, sınır veya yol değişince onaylı plandan farklar listelenir.
+- **İnternetsiz** – harita, yer arama ve hesaplar yerel sunucuda çalışır; rüzgâr tahmini ve uydu görüntüsü internet ister. Kayıtlar silinmez, yalnız eklenir.
+
+**Deprem tatbikatı:** son depremlerden biri seçilir (AFAD, USGS), elle girilir ya da 1957 Fethiye depremi (M 7,3) simüle edilir. Masa, yerleşimleri uzaklık kuşağına ve kişi sayısına göre hangi sırayla kontrol edeceğini görür; sahadan bildirilen yıkım, yangın, ulaşılamayan yer ve kapalı yol bu sırayı ve görevleri değiştirir. Sarsıntı geniş bir aralık olarak gösterilir (yaklaşık beş derece); 38 depremde kuvvetli sarsıntı bildirimlerinin %94'ü bu aralığa düştü (D-044). Hasar tahmini yapılmaz.
+
+**Kıyı ve tsunami:** deprem masasının bir bölümü. Alçak kıyıyı (yayımlanmış, hesaplanmış su basma alanının %99,6'sını kapsar, ondan 2,2 kat geniştir, D-048), oradaki kişileri, uyarı sürerken gidilmeyecek 45 resmî toplanma alanını ve yoldan en yakın yüksek yeri gösterir. Varış saati ve su derinliği hesaplanmaz; uyarıyı AFAD ya da Kandilli verir.
+
+**Fethiye depreme hazır mı?** Olay yokken bakılan ekran: 131 resmî toplanma alanı, alana 1 km'den uzakta oturanlar, alçak kıyıda oturanlar, tek çıkışlı yerleşimler, sağlık yerleri ve itfaiyeler. Zemin riskini yayımlanmış 40 sondaj gösterir; yumuşak ova zemini (araziden tahmin: yayımlanmış jeoloji haritasındaki genç çökellerin %74'ünü buldu, hedef %80, D-047) yalnız bir harita katmanıdır, çünkü şehrin çoğu bu zemindedir. Tek bir puan verilmez. Deprem masası büyüklük bilinmeden, yalnız ilçe seçilerek de açılabilir (D-046).
+
+**Sel ve heyelan tatbikatı:** masa, ilçedeki yerleşimleri hangi sırayla arayacağını görür: önce sahadan gelen bildirimler (mahsur kalan, su baskını, heyelan, ulaşılamayan yer), sonra geçmişte su bastığı kayıtlı yerler, sonra kalabalık yerler. Su basan mahalle tek dokunuşla boyanır ya da suyun çevresi elle çizilir; birbirine yakın işaretler sayılı tek etikette toplanır (D-045). Son ve gelecek 24 saatin yağışı model tahmini olarak gösterilir. Dereye yakın alçak yerler haritada "tahmin" etiketiyle gösterilir: su basmış 34 yerleşimin 24'ünü yakaladı, ama bütün yerlerin yarısını işaretlediği için sırayı değiştirmez (D-042, D-044).
+
+**Yapmadıkları:** Varış süresi göstermez. Yayılma modeli, ayarda kullanılmayan yangınlardaki sınavı geçemedi (D-028); bu yüzden ekranda yalnız yön ve uzaklık var. Uzaklıklar OpenStreetMap'e göredir, sahada doğrulanmadı. Henüz giriş sistemi olmadığı için yalnız tatbikat açılabilir; operasyonel kullanım için değildir, orman idaresinin ve AFAD'ın yerine geçmez.
+
+Yöntem, varsayımlar ve kontroller: [docs/decisions.md](docs/decisions.md) (D-028–D-050).
+
+## Demoyu çalıştırma
+
+Docker yeterli. GPU, hesap veya API anahtarı gerekmez.
+
+```bash
+git clone https://github.com/Ahmet-Turhan/72-saat.git
+cd 72-saat
+python scripts/demo_data.py get     # demo veri paketini (~48 MB) indirir, SHA-256 ile doğrular
+docker compose up --build
+```
+
+Tarayıcıda <http://127.0.0.1:8000> adresini aç. Tatbikat kayıtları `data/pilot/` içinde tutulur. Harita internetsiz çalışır; yalnız uydu görüntüsü, rüzgâr ve yağış tahmini ile son depremler listesi internet ister.
+
+Geliştirme, veri kaynakları ve lisanslar için İngilizce README'ye ve [data/SOURCES.md](data/SOURCES.md) dosyasına bakın.
+
+## Teknik çalışma: uydu görüntüsünden ekip görevine
+
+Proje bu çalışmayla başladı: **büyük bir depremden sonra kara ekipleri ve İHA'lar önce nereye, hangi sırayla gitmeli ve neden?** Referans olay: 6 Şubat 2023 Kahramanmaraş depremleri. Ana sonuçlar üç çalışma bölgesinden gelir (İslahiye, Antakya, Osmaniye); Kahramanmaraş "zor vaka" olarak ayrı raporlanır.
+
+Kodu, modelleri ve raporları bu depodadır. Etkileşimli paneli artık uygulamanın parçası değildir; onu içeren son sürüm [`2cb0b5a`](https://github.com/Ahmet-Turhan/72-saat/tree/2cb0b5a) kaydıdır: `git checkout 2cb0b5a`, aynı komutlar, ardından `/dogrulama` adresi.
 
 ![Koordinatör görünümü: bina hasarı, hücre önceliği, ekip konumları ve 72 saatlik zaman çizgisi](docs/img/panel-coordinator.webp)
 
-## Akış
+### Akış
 
 1. **Bina hasarı** – Siamese ResNet-34, deprem öncesi/sonrası uydu görüntüsünden her bina ayak izini (Microsoft Global ML Building Footprints) xBD'nin 4 sınıfına ayırır ve kalibre edilmiş bir güven değeri verir. xBD ile eğitildi, Türkiye'de Copernicus EMS (EMSR648) ile doğrulandı.
 2. **Önceliklendirme** – her 250 m hücreye hasarlı bina alanı, nüfus (Meta HRSL) ve yol erişimi (OpenStreetMap) ile şeffaf bir skor verilir; her bileşenin katkısı görünür. Belirsizlik (model güveni, görüntü yok, hizalama güvenilmez) ayrı tutulur. İlk uydu görüntüsü gelene kadar öncelik ShakeMap şiddeti × nüfus × bina yoğunluğundan hesaplanır.
@@ -18,7 +65,7 @@ Referans olay: 6 Şubat 2023 Kahramanmaraş depremleri. Ana sonuçlar üç çal�
 6. **Karar paneli** – harita katmanları, gerekçeli öncelik listesi, filo durumu, zaman kaydırıcısı, koordinatör ve saha (tablet) görünümleri, Türkçe ve İngilizce.
 7. **PDF rapor** – seçili deprem bölgesinin, zaman kaydırıcısındaki ana ait yazdırılabilir A4 özeti: öncelik haritası, hasar sayıları, gerekçeli öncelik listesi, İHA ve ekip görevleri, simülasyon karşılaştırması (Türkçe veya İngilizce). Yangın bölgelerinin kendi raporu vardır: yangının ulaştığı alan, tehdit altındaki hücreler, hava aracı görevleri ve doğrulama.
 
-## Sonuçlar
+### Sonuçlar
 
 **Hasar, xBD test seti** (36.292 bina): piksel düzeyi hasar F1 0,70 (referans yöntem 0,51), bina düzeyi makro F1 0,75 (referans 0,54).
 
@@ -37,7 +84,7 @@ Kara ekipleri öncelik ağırlıklı hücrelere 2,2–5,1 saat daha erken ulaş�
 
 İHA ve ekip parametreleri yayımlanmış teknik değerlere dayanan örnek değerlerdir; planlar model çıktısıdır, gerçek bir operasyon kaydı değildir.
 
-## Orman yangını modülü (Muğla, 2021)
+### Orman yangını modülü (Muğla, 2021)
 
 Aynı ızgara, önceliklendirme ve panel 2021'deki dört Muğla yangını için çalışır (Marmaris, Köyceğiz, Bodrum–Milas, Milas kuzeyi). Copernicus EMS bu yangınları haritalamadı; referans EFFIS yanık alan sınırlarıdır (MODIS tabanlı).
 
@@ -56,31 +103,7 @@ Aynı ızgara, önceliklendirme ve panel 2021'deki dört Muğla yangını için 
 
 Yöntem ve sayılar: [docs/decisions.md](docs/decisions.md) (D-022), `reports/fire_*.json`. Hava aracı parametreleri ve filo örnek değerlerdir.
 
-## Belediye yangın masası (pilot, Muğla)
-
-Başlangıç sayfası, belediyenin afet masasındaki nöbetçi görevli için bir prototiptir. Muğla'nın tamamını kapsar, en ayrıntılı bölge Fethiye çevresidir. Eğitim almamış biri için yapıldı: yangını işaretle, durumu oku, görevleri onayla, tek sayfa çıktı al.
-
-![Yangın masası: Kayaköy'de tatbikat yangını, rüzgârın ittiği yön, numaralı yerleşimler ve durum sütunu](docs/img/pilot-wildfire-desk.webp)
-
-- **Durum** – rüzgâr (tahmin veya elle giriş), rüzgâr yönündeki yerleşimler, uzaklıkları ve aralık olarak kişi sayısı, haritada çizilen yangın sınırı.
-- **Yollar** – tek çıkış yolu olan yerleşimler (ildeki 885 yerleşimin 152'si), kapanan yol veya yangın yüzünden yolsuz kalanlar, tehlike alanındaki her yerleşim için çıkış yolu.
-- **Su ve itfaiye** – açık yoldan en yakın olanlar; açık haritada olmayan hidrant ve depolar eklenebilir.
-- **Görev ve araçlar** – öneriler belediyenin yapabileceği işlerle sınırlıdır, onaydan sonra takip edilir. Rüzgâr, sınır veya yol değişince onaylı plandan farklar listelenir.
-- **İnternetsiz** – harita, yer arama ve hesaplar yerel sunucuda çalışır; rüzgâr tahmini ve uydu görüntüsü internet ister. Kayıtlar silinmez, yalnız eklenir.
-
-**Deprem tatbikatı:** son depremlerden biri seçilir (AFAD, USGS), elle girilir ya da 1957 Fethiye depremi (M 7,3) yeniden canlandırılır. Masa, yerleşimleri uzaklık kuşağına ve kişi sayısına göre hangi sırayla kontrol edeceğini görür; sahadan bildirilen yıkım, yangın, ulaşılamayan yer ve kapalı yol bu sırayı ve görevleri değiştirir. Sarsıntı geniş bir aralık olarak gösterilir (yaklaşık beş derece); 38 depremde kuvvetli sarsıntı bildirimlerinin %94'ü bu aralığa düştü (D-044). Hasar tahmini yapılmaz.
-
-**Kıyı ve tsunami:** deprem masasının bir bölümü. Alçak kıyıyı (yayımlanmış, hesaplanmış su basma alanının %99,6'sını kapsar, ondan 2,2 kat geniştir, D-048), oradaki kişileri, uyarı sürerken gidilmeyecek 45 resmî toplanma alanını ve yoldan en yakın yüksek yeri gösterir. Varış saati ve su derinliği hesaplanmaz; uyarıyı AFAD ya da Kandilli verir.
-
-**Fethiye depreme hazır mı?** Olay yokken bakılan ekran: 131 resmî toplanma alanı, alana 1 km'den uzakta oturanlar, yumuşak ova zemini (araziden tahmin: yayımlanmış jeoloji haritasındaki genç çökellerin %74'ünü buldu, hedef %80, D-047), yayımlanmış 40 sondaj, tek çıkışlı yerleşimler, sağlık yerleri ve itfaiyeler, yalnız belediyede olan bilgiler. Tek bir puan verilmez. Deprem masası büyüklük bilinmeden, yalnız ilçe seçilerek de açılabilir (D-046).
-
-**Sel ve heyelan tatbikatı:** masa, ilçedeki yerleşimleri hangi sırayla arayacağını görür: önce sahadan gelen bildirimler (mahsur kalan, su baskını, heyelan, ulaşılamayan yer), sonra geçmişte su bastığı kayıtlı yerler, sonra kalabalık yerler. Su basan mahalle tek dokunuşla boyanır ya da suyun çevresi elle çizilir; birbirine yakın işaretler sayılı tek etikette toplanır (D-045). Son ve gelecek 24 saatin yağışı model tahmini olarak gösterilir. Dereye yakın alçak yerler haritada "tahmin" etiketiyle gösterilir: su basmış 34 yerleşimin 24'ünü yakaladı, ama bütün yerlerin yarısını işaretlediği için sırayı değiştirmez (D-042, D-044).
-
-**Yapmadıkları:** Varış süresi göstermez. Yayılma modeli, ayarda kullanılmayan yangınlardaki sınavı geçemedi (D-028); bu yüzden ekranda yalnız yön ve uzaklık var. Uzaklıklar OpenStreetMap'e göredir, sahada doğrulanmadı. Henüz giriş sistemi olmadığı için yalnız tatbikat açılabilir; operasyonel kullanım için değildir, orman idaresinin ve AFAD'ın yerine geçmez.
-
-Yöntem, varsayımlar ve kontroller: [docs/decisions.md](docs/decisions.md) (D-028–D-041).
-
-## Senaryo modu (Fethiye)
+### Senaryo modu (Fethiye)
 
 Uydu görüntüsü ve referans verisi olmayan bir bölge için tatbikat senaryoları. Panelde "senaryo" olarak işaretlidir, doğrulama iddiası yoktur.
 
@@ -88,23 +111,6 @@ Uydu görüntüsü ve referans verisi olmayan bir bölge için tatbikat senaryol
 - **Orman yangını, Ölüdeniz** – Ölüdeniz üstünde güneybatı rüzgârlı sentetik bir yangın. Yanabilir arazide (ESA WorldCover) rüzgâr yönünde elips biçiminde yayılır; hızı (baş hızı 0,75 km/sa) ve şekli 2021 Muğla yangınlarının gözlenen yayılımından ayarlandı; aynı öncelik ve hava aracı görevlendirmesi bunun üzerinde çalışır. Eğim, nem, gece yavaşlaması ve söndürme yok: tatbikat için üst sınır.
 
 Yöntem ve ayar sayıları: [docs/decisions.md](docs/decisions.md) (D-023).
-
-## Demoyu çalıştırma
-
-Docker yeterli. GPU, hesap veya API anahtarı gerekmez.
-
-```bash
-git clone https://github.com/Ahmet-Turhan/72-saat.git
-cd 72-saat
-python scripts/demo_data.py get     # demo veri paketini (~42 MB) indirir, SHA-256 ile doğrular
-docker compose up --build
-```
-
-Burada anlatılan panel için tarayıcıda <http://127.0.0.1:8000/dogrulama> adresini aç; başlangıç sayfası Muğla belediye yangın masası prototipidir (yalnız tatbikat, kayıtlar `data/pilot/` içinde). Faydalı adresler: `?view=field` (ekip lideri / İHA operatörü görünümü), `?lang=en`, `?area=Antakya&t=60`.
-
-Altlık harita [OpenFreeMap](https://openfreemap.org)'ten gelir; internet yoksa veri katmanları boş zemin üzerinde çalışmaya devam eder. Muğla başlangıç sayfası kendi internetsiz haritasıyla gelir (demo paketindeki `altlik.db`); yalnız uydu görüntüsü ve rüzgâr tahmini internet ister.
-
-Geliştirme, veri kaynakları ve lisanslar için İngilizce README'ye ve [data/SOURCES.md](data/SOURCES.md) dosyasına bakın.
 
 ## Lisans
 

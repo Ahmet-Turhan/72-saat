@@ -20,7 +20,7 @@ export function TaskBoard({ incident, items, dirty, busy, edit, add, record, ass
   const [own, setOwn] = useState<{ title: string; who: Owner } | null>(null);
   return <section className="ptasks" aria-labelledby="t-h">
     <h2 id="t-h">{saved ? `${on.length} görevden ${done} tanesi bitti` : "Yapılacak görevler"}</h2>
-    {saved ? <progress max={on.length} value={done} aria-label="Biten görevler" /> : !incident.closed && <p className="pnote">İşaretli görevler plana girer. İstemediğinizin işaretini kaldırın, sonra alttan onaylayın.</p>}
+    {saved ? <progress max={on.length} value={done} aria-label="Biten görevler" /> : !incident.closed && <p className="pnote">İstemediğinizin işaretini kaldırın, sonra onaylayın.</p>}
     {PHASES.map((name, p) => { const list = items.filter((t) => phaseOf(t.id) === p); return list.length > 0 && <div key={name}><h3>{name}</h3>
       <ol>{list.map((t) => <TaskCard key={t.id} t={t} incident={incident} saved={saved} busy={busy} edit={edit} record={record} assign={assign} />)}</ol></div>; })}
     {!incident.closed && (own ? <form className="pcard" onSubmit={(e) => { e.preventDefault(); add({ id: newId("ek"), ...own, state: "ok", edited: true }); setOwn(null); }}>
@@ -28,7 +28,6 @@ export function TaskBoard({ incident, items, dirty, busy, edit, add, record, ass
       <Who value={own.who} set={(who) => setOwn({ ...own, who })} />
       <div className="pdialog__end"><button type="button" className="pbtn" onClick={() => setOwn(null)}>Vazgeç</button><button className="pbtn pbtn--main">Ekle</button></div>
     </form> : <button className="pbtn" onClick={() => setOwn({ title: "", who: "Nöbetçi görevli" })}>+ Kendi görevini ekle</button>)}
-    <p className="pnote">Öneriler {incident.hazard !== "wildfire" ? "yönetmelik ve" : "yönetmelik, Muğla afet planı (İRAP) ve"} genel hazırlık işlerinden derlendi; bir görevliyle henüz doğrulanmadı.</p>
   </section>;
 }
 const Who = ({ value, set }: { value: Owner; set: (o: Owner) => void }) => <label className="pfield">Kim yapacak<select value={value} onChange={(e) => set(e.target.value as Owner)}>{DUTIES.map((d) => <option key={d}>{d}</option>)}</select></label>;
@@ -84,7 +83,6 @@ export function UnitBoard({ incident, items, near, busy, draft, setDraft, record
     {group("Dış kurumdan istenenler", live.filter((u) => typeOf(u.type).ext))}
     {group("Belediye ekipleri", live.filter((u) => !typeOf(u.type).ext))}
     {units.length > live.length && <details><summary>Bitenler ve gelmeyenler ({units.length - live.length})</summary>{group("", units.filter((u) => !active(u)))}</details>}
-    <p className="pnote">Bu ekran takip içindir, kuruma kendiliğinden haber göndermez. Kurumu arayın, yanıtı buraya işleyin.</p>
   </section>;
 }
 

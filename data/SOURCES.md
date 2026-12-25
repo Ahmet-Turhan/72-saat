@@ -48,7 +48,6 @@ All data used in this project is free and openly licensed. Raw data is not store
 | Terrain shading in the pilot map | Terrain Tiles (Mapzen, AWS Open Data), `elevation-tiles-prod` | Open data, attribution of the underlying sources | PNG tiles, no key | Streamed | Verified |
 | Satellite layer in the pilot map | Sentinel-2 cloudless 2024 by EOX, `tiles.maps.eox.at` | CC BY-NC-SA 4.0, attribution shown on the map | WMTS tiles, no key | Streamed | Verified; non-commercial only |
 | Panel fonts | Host Grotesk, Atkinson Hyperlegible Mono via Fontsource (bundled, no external request) | SIL Open Font License 1.1 | npm packages | ~100 kB per weight | Bundled |
-| PDF report font | Host Grotesk variable TTF from Google Fonts (`ofl/hostgrotesk`), in `src/saat72/api/fonts/` with its licence | SIL Open Font License 1.1 | HTTPS | 82 kB | Bundled |
 
 ## Notes and limitations
 - **EMS grading classes:** No visible damage / Possibly damaged / Damaged / Destroyed. The first products under-report damage; later monitoring products (MONIT01/02) contain substantially more damaged buildings, so the latest product per AOI is used. EMS `builtUpA` polygons are mostly building blocks rather than single buildings (damaged structures are usually separate, smaller polygons), so validation is done per EMS polygon (D-012). Labels remain conservative.
