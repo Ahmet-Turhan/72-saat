@@ -136,6 +136,9 @@ html, body, #root { height: 100%; }
 .pseg3 button[aria-pressed="true"] { background: var(--p-alert); border-color: var(--p-alert); color: var(--p-card); } .pseg3 button[data-k="ok"][aria-pressed="true"] { background: var(--p-ok); border-color: var(--p-ok); } .pseg3 button[data-k="unreached"][aria-pressed="true"] { background: var(--p-ink); border-color: var(--p-ink); }
 .pmarks__act { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: flex-end; }
 .pkey__epi { border-radius: 50%; border: 2.5px solid var(--p-ink) !important; background: radial-gradient(var(--p-ink) 30%, transparent 34%); } .pkey__m { display: inline-grid; place-items: center; inline-size: 18px; block-size: 18px; margin-inline-end: 5px; border-radius: 50%; background: #b3261e; color: #fff; font-size: 0.8rem; } .pkey:last-child .pkey__m { background: #5b4a00; }
+.prain { display: grid; gap: 6px; } .prain :is(h2, p) { margin: 0; } .prain__n { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .prain__n p { display: grid; color: var(--p-ink2); font-size: 0.9rem; } .prain__n b { font-size: 1.35rem; color: var(--p-ink); }
+.prain svg { width: 100%; height: 44px; border-bottom: 1px solid var(--p-line2); } .prain line { stroke: var(--p-ink2); stroke-width: 0.12; stroke-dasharray: 1 0.6; } .prain__past { fill: var(--p-line2); } .prain__next { fill: var(--p-main); }
+.pchecks__row a { color: var(--p-main); }
 .pstartrow { display: flex; flex-wrap: wrap; gap: 10px; }
 .pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .pchips button { min-height: 38px; padding: 0 12px; }
 .pok { color: var(--p-ok); font-weight: 500; }

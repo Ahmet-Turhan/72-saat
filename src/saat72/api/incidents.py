@@ -75,14 +75,14 @@ class ListedQuake(_In):
 
 
 class NewIncident(_In):
-    hazard: Literal["wildfire", "earthquake"] = "wildfire"
+    hazard: Literal["wildfire", "earthquake", "flood"] = "wildfire"
     mode: Literal["drill"]                         # gerçek olay, giriş ve yetki eklenene kadar kapalı
     lon: Annotated[float, Field(ge=BBOX[0], le=BBOX[2])] | None = None
     lat: Annotated[float, Field(ge=BBOX[1], le=BBOX[3])] | None = None
     started_at: AwareDatetime
     wind: Wind | Literal["forecast"] | None = None   # bilinmiyorsa boş kalır, uydurulmaz
     quake: ManualQuake | ListedQuake | None = None
-    district: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None  # deprem masası hangi ilçenin
+    district: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None  # deprem ve sel masası hangi ilçenin
     parent: int | None = None                      # bu olaya yol açan olay (deprem → yangın)
     role: Role = "Nöbetçi görevli"
 
@@ -95,10 +95,13 @@ class NewIncident(_In):
 
     @model_validator(mode="after")
     def _by_hazard(self) -> NewIncident:
-        fire = self.hazard == "wildfire"
-        if fire and (self.lon is None or self.lat is None or self.quake or self.district):
-            raise ValueError("a wildfire needs a position and no earthquake values")
-        if not fire and (self.quake is None or self.lon is not None or self.lat is not None or self.wind is not None):
+        if self.hazard != "earthquake" and (self.lon is None or self.lat is None or self.quake):
+            raise ValueError("this incident needs a position and no earthquake values")
+        if self.hazard == "wildfire" and self.district:
+            raise ValueError("a wildfire has no district")
+        if self.hazard == "flood" and (self.district is None or self.wind is not None):
+            raise ValueError("a flood needs a district and no wind")
+        if self.hazard == "earthquake" and (self.quake is None or self.lon is not None or self.lat is not None or self.wind is not None):
             raise ValueError("an earthquake needs its own values only")
         return self
 
@@ -144,11 +147,12 @@ class Report(_In):
     id: Id
     at: Point
     place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-    kind: Literal["collapse", "fire", "unreached", "ok"]
+    kind: Literal["collapse", "fire", "flooded", "landslide", "trapped", "unreached", "ok"]
     open: bool = True                              # False: kaldırıldı
 
 
-ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "report"}}   # öbür türün olayına yazılamaz
+ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "report"}, "flood": {"report"}}   # başka türün kaydı yazılamaz
+REPORTS = {"earthquake": {"collapse", "fire", "unreached", "ok"}, "flood": {"flooded", "landslide", "trapped", "unreached", "ok"}}
 
 
 def _crosses(ring: list[Point]) -> bool:
@@ -260,7 +264,9 @@ def get_incident(iid: int) -> dict:
 def open_incident(body: NewIncident) -> dict:
     data = {"wind": _wind_of(body.wind, body.lon, body.lat)}
     if body.quake:
-        data |= {"quake": _quake_of(body.quake), "district": body.district}
+        data["quake"] = _quake_of(body.quake)
+    if body.district:
+        data["district"] = body.district
     lon, lat = (data["quake"]["lon"], data["quake"]["lat"]) if body.quake else (body.lon, body.lat)
     with _db() as con:
         if body.parent is not None:
@@ -286,7 +292,8 @@ def add_entry(iid: int, body: NewEntry) -> dict:
         now = _read(con, iid)
         if now["closed"]:
             raise HTTPException(409, "incident is closed")
-        if any(body.kind in kinds for h, kinds in ONLY.items() if h != now["hazard"]):
+        special = set().union(*ONLY.values())
+        if (body.kind in special - ONLY[now["hazard"]]) or (body.kind == "report" and body.report.kind not in REPORTS[now["hazard"]]):
             raise HTTPException(409, "entry does not fit this kind of incident")
         if body.task and body.task.id not in {i["id"] for i in (now["plan"] or {}).get("items", []) if i["state"] == "ok"}:
             raise HTTPException(409, "task is not in the approved plan")

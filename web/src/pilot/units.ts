@@ -8,6 +8,7 @@ export interface Unit { id: string; type: string; owner: Owner; count: number; p
 export interface UnitType { key: string; label: string; owner: Owner; ext?: true }
 export const UNIT_TYPES: UnitType[] = [
   { key: "tanker", label: "Su tankeri", owner: "Fen İşleri" },
+  { key: "pump", label: "Motopomp veya vidanjör", owner: "Fen İşleri" },
   { key: "loader", label: "Kepçe veya kamyon", owner: "Fen İşleri" },
   { key: "bus", label: "Otobüs", owner: "Ulaşım" },
   { key: "access", label: "Engelli ve hasta taşıma aracı", owner: "Sosyal Hizmetler" },

@@ -1,5 +1,5 @@
 // Deprem ekranı: başlatma formu, kontrol listesi, saha bildirimleri, toplanma alanları.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, areaApi, dayClock, num, people, type Entry, type Incident, type LonLat, type MapInfo, type OwnArea, type Quake, type QuakeEvent, type QuakeIn, type Report, type ReportKind, type Roads } from "./data";
 import { BANDS, KIND, depthText, inDistrict, isLong, magText, quakeWhere, sourceText, type Check } from "./quakeLogic";
 
@@ -46,12 +46,26 @@ export function QuakeForm({ info, draft: d, set, edit, busy, failed, onPick, onS
 
 type Rec = (b: Entry) => Promise<boolean>;
 const where = (c: Check) => `merkeze ${num(Math.round(c.n.km))} km`;
-/** İlk bakış: deprem nerede, bu ilçede önce nereye bakılacak. Numaralar haritadakiyle aynıdır. */
-export function QuakeStatus({ info, incident: i, checks, others, busy, record, onEdit }: { info: MapInfo; incident: Incident; checks: Check[]; others: Check[]; busy: boolean; record: Rec; onEdit: () => void }) {
-  const q = i.quake!, [all, setAll] = useState(false), answered = checks.filter((c) => c.state !== "none").length, shown = checks.slice(0, all ? undefined : 8);
-  const near = checks.length ? Math.min(...checks.map((c) => c.band)) : 0, closer = near > 0 ? [...new Set(others.filter((c) => c.band === 0).map((c) => c.n.district).filter(Boolean))] : [];
+type Button = [ReportKind, string];
+type MarkKind = Exclude<ReportKind, "ok" | "unreached">;
+/** Kontrol listesi: deprem ve sel masasında ortak. Numaralar haritadakiyle aynıdır. */
+export function CheckRows({ checks, closed, busy, record, buttons, marks, heading, detail }: { checks: Check[]; closed: boolean; busy: boolean; record: Rec; buttons: Button[]; marks: ReportKind[]; heading: (c: Check) => string; detail: (c: Check) => ReactNode }) {
+  const [all, setAll] = useState(false), shown = checks.slice(0, all ? undefined : 8);
   const mark = (c: Check, kind: ReportKind) => { const had = c.reports.find((r) => r.id === c.id); void record({ kind: "report", report: { id: c.id, at: c.n.at, place: c.n.name, kind, open: had?.kind !== kind } }); };
-  let band = -1;
+  const label = (k: ReportKind) => buttons.find(([x]) => x === k)?.[1] ?? KIND[k];
+  return <><ol className="pchecks">{shown.map((c, k) => {
+    const none = shown.filter((x) => x.state === "none"), at = none.indexOf(c), head = at === 0 || (at > 0 && heading(none[at - 1]) !== heading(c)) ? heading(c) : null;
+    const own = c.reports.find((r) => r.id === c.id)?.kind, others = c.reports.filter((r) => r.id !== c.id), counts = marks.map((x) => [x, others.filter((r) => r.kind === x).length] as const).filter(([, m]) => m);
+    return <li key={c.id} data-state={c.state}>{head && <h3>{head}</h3>}
+      <div className="pchecks__row"><b className="pchecks__n">{c.state === "ok" ? "✓" : k + 1}</b><div><strong>{c.n.name}</strong>{detail(c)}
+        {counts.length > 0 && <span className="perr">Haritada işaretli: {counts.map(([x, m]) => `${m} ${KIND[x].toLocaleLowerCase("tr")}`).join(", ")}</span>}
+        {closed ? own && <span>{label(own)}</span> : <span className="pseg3" role="group" aria-label={`${c.n.name} durumu`}>{buttons.map(([x, t]) => <button key={x} type="button" data-k={x} aria-pressed={own === x} disabled={busy} onClick={() => mark(c, x)}>{t}</button>)}</span>}</div></div></li>; })}</ol>
+    {checks.length > 8 && <button className="pbtn pbtn--s" onClick={() => setAll(!all)}>{all ? "İlk 8 yeri göster" : `Bütün yerleşimleri göster (${checks.length})`}</button>}</>;
+}
+/** İlk bakış: deprem nerede, bu ilçede önce nereye bakılacak. */
+export function QuakeStatus({ info, incident: i, checks, others, busy, record, onEdit }: { info: MapInfo; incident: Incident; checks: Check[]; others: Check[]; busy: boolean; record: Rec; onEdit: () => void }) {
+  const q = i.quake!, answered = checks.filter((c) => c.state !== "none").length;
+  const near = checks.length ? Math.min(...checks.map((c) => c.band)) : 0, closer = near > 0 ? [...new Set(others.filter((c) => c.band === 0).map((c) => c.n.district).filter(Boolean))] : [];
   return <section className="psum pquake" aria-labelledby="q-h">
     <div><p>Deprem nerede oldu?</p><h1 id="q-h">{magText(q)}, {quakeWhere(info, q)}</h1></div>
     <p>{dayClock(i.started_at)}, {depthText(q)}. <span className="src">{sourceText(q)}</span> {!i.closed && <button className="plink" onClick={onEdit}>Düzelt</button>}</p>
@@ -60,24 +74,19 @@ export function QuakeStatus({ info, incident: i, checks, others, busy, record, o
     <h2>{i.district}: önce nereye bakalım?</h2>
     <p>{checks.length} yerleşimden {answered} tanesinden bilgi var.</p>
     <progress max={checks.length || 1} value={answered} aria-label="Bilgi alınan yerleşimler" />
-    <ol className="pchecks">{shown.map((c, k) => {
-      const head = c.state === "none" && c.band !== band ? BANDS[(band = c.band)] : null, own = c.reports.find((r) => r.id === c.id)?.kind, marks = c.reports.filter((r) => r.id !== c.id);
-      return <li key={c.id} data-state={c.state}>{head && <h3>{head}</h3>}
-        <div className="pchecks__row"><b className="pchecks__n">{c.state === "ok" ? "✓" : k + 1}</b><div><strong>{c.n.name}</strong><span>{people(c.n)}, {where(c)}</span>
-          {marks.length > 0 && <span className="perr">Haritada işaretli: {(["collapse", "fire"] as const).map((x) => [x, marks.filter((r) => r.kind === x).length] as const).filter(([, m]) => m).map(([x, m]) => `${m} ${KIND[x].toLocaleLowerCase("tr")}`).join(", ")}</span>}
-          {i.closed ? own && <span>{KIND[own]}</span> : <span className="pseg3" role="group" aria-label={`${c.n.name} durumu`}>{(["collapse", "unreached", "ok"] as const).map((x) => <button key={x} type="button" data-k={x} aria-pressed={own === x} disabled={busy} onClick={() => mark(c, x)}>{x === "collapse" ? "Yıkım var" : KIND[x]}</button>)}</span>}</div></div></li>; })}</ol>
-    {checks.length > 8 && <button className="pbtn pbtn--s" onClick={() => setAll(!all)}>{all ? "İlk 8 yeri göster" : `Bütün yerleşimleri göster (${checks.length})`}</button>}
+    <CheckRows checks={checks} closed={i.closed} busy={busy} record={record} buttons={[["collapse", "Yıkım var"], ["unreached", "Ulaşılamadı"], ["ok", "Yıkım yok"]]} marks={["collapse", "fire"]}
+      heading={(c) => BANDS[c.band]} detail={(c) => <span>{people(c.n)}, {where(c)}</span>} />
     <p className="pnote">Sıra bir hasar tahmini değildir: önce bildirim gelen, sonra ulaşılamayan, sonra merkeze yakın yerler; aynı kuşakta kalabalık olan önce. Yakın kuşak genelde daha çok sarsılır, ama yumuşak zemin ve eski bina bunu değiştirir.</p>
   </section>;
 }
 
-/** Haritada işaretleme ve gelen bildirimler. */
-export function QuakeMarks({ incident: i, tool, busy, start, record, reopen, onFire, go }: { incident: Incident; tool: string | null; busy: boolean; start: (t: "collapse" | "fire" | "road") => void; record: Rec; reopen: (id: string) => void; onFire: (r: Report) => void; go: (p: LonLat) => void }) {
+/** Haritada işaretlenebilen bildirimler, olay türüne göre. */
+export const MARKS: Record<Incident["hazard"], [MarkKind, string][]> = { wildfire: [], earthquake: [["collapse", "Yıkık bina"], ["fire", "Yangın"]], flood: [["trapped", "Mahsur kalan"], ["flooded", "Su baskını"], ["landslide", "Heyelan"]] };
+export function ReportMarks({ incident: i, tool, busy, start, record, reopen, onFire, go }: { incident: Incident; tool: string | null; busy: boolean; start: (t: MarkKind | "road") => void; record: Rec; reopen: (id: string) => void; onFire: (r: Report) => void; go: (p: LonLat) => void }) {
   const marks = i.reports.filter((r) => !r.id.startsWith("p-"));
   if (i.closed && !marks.length && !i.roads.length) return null;
-  const btn = (t: "collapse" | "fire" | "road", label: string) => <button className="pbtn" aria-pressed={tool === t} onClick={() => start(t)}>{label}</button>;
   return <section className="pmarks" aria-labelledby="qm-h"><h2 id="qm-h">Haritada işaretle</h2>
-    {!i.closed && <div className="papprove__row">{btn("collapse", "Yıkık bina")}{btn("fire", "Yangın")}{btn("road", "Yol kapat")}</div>}
+    {!i.closed && <div className="papprove__row">{[...MARKS[i.hazard], ["road", "Yol kapat"] as const].map(([t, label]) => <button key={t} className="pbtn" aria-pressed={tool === t} onClick={() => start(t)}>{label}</button>)}</div>}
     {marks.length + i.roads.length > 0 && <ul>{marks.map((r) => <li key={r.id}><span>{KIND[r.kind]}: <button className="plink" onClick={() => go(r.at)}>{r.place}</button></span>
       {!i.closed && <span className="pmarks__act">{r.kind === "fire" && <button className="plink" onClick={() => onFire(r)}>Orman yangını olarak aç</button>}<button className="plink" disabled={busy} onClick={() => record({ kind: "report", report: { id: r.id, at: r.at, place: r.place, kind: r.kind, open: false } })}>Kaldır</button></span>}</li>)}
       {i.roads.map((r) => <li key={r.id}><span>Kapalı: <strong>{r.name ?? "adsız yol"}</strong></span>{!i.closed && <button className="plink" disabled={busy} onClick={() => reopen(r.id)}>Yeniden aç</button>}</li>)}</ul>}
@@ -90,7 +99,7 @@ export function QuakeRoads({ roads, failed, district }: { roads: Roads | null; f
     {roads.cut.length > 0 && <div className="pexit pexit--cut" role="status"><strong>Araç yolu kalmayan yerler</strong><ul>{roads.cut.map((e) => <li key={e.at.join()}><b>{e.name}</b>. {e.track ? "Haritada toprak yol var, geçilip geçilmediği bilinmiyor." : "Haritada başka yol yok."}</li>)}</ul></div>}
     {roads.one.length > 0 && <p>{district} ilçesinde tek çıkışı olan yerler: {roads.one.map((e) => e.name).join(", ")}. Yolları kapanırsa araç giremez.</p>}
     {!roads.cut.length && !roads.one.length && <p>{district} ilçesindeki yerleşimlerin en az iki çıkış yolu var.</p>}
-    <p className="pnote">Açık haritaya göre (OSM {roads.osm_date.slice(0, 7)}). Köprü ve yolların depremden sonraki durumu bilinmiyor; yalnız işaretlediğiniz yollar kapalı sayılır.</p></section>;
+    <p className="pnote">Açık haritaya göre (OSM {roads.osm_date.slice(0, 7)}). Köprü ve yolların olaydan sonraki durumu bilinmiyor; yalnız işaretlediğiniz yollar kapalı sayılır.</p></section>;
 }
 
 export function Areas({ info, list, set, district, add, go }: { info: MapInfo; list: OwnArea[]; set: (l: OwnArea[]) => void; district: string | null; add: (() => void) | null; go: (p: LonLat) => void }) {

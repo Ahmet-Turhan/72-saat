@@ -308,3 +308,18 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Assembly areas:** entered by the municipality; no open official list was found and OpenStreetMap has none in Fethiye.
 - **Tasks:** only municipal work under the regulation on disaster response services (2022). Search and rescue belongs to AFAD, evacuation orders to the governor and district governor, damage assessment to the ministry. From M 5.5 (own choice) a task asks to check the official tsunami warning; tsunami is not calculated.
 - **Not verified** with an officer. The full text of the national response plan (TAMP) could not be reached.
+
+## D-042 Flood and landslide: no hazard prediction on screen
+- **Test:** does low ground next to a stream separate the settlements that were flooded? Streams and the height above them were computed from the terrain (about 60 m grid, `scripts/build_drainage.py`), because streams in OpenStreetMap are incomplete. Tuned on the Eşen valley settlements named in the 2010 regional flood plan of DSİ; tested on 34 settlements in the other districts named in reports of the 2018–2026 floods (`scripts/check_flood.py`, `reports/flood_check.csv`).
+- **Rule fixed in advance:** at least 80% of the flooded places marked, at most 40% of all places marked, and an ordering (AUC) at least 0.05 better than "more populated" and "lower lying".
+- **Result: not passed.** 71% of the flooded places were marked, but also 52% of all places. AUC 0.65, against 0.88 for population and 0.74 for low elevation. Çiftlik, one of the places hit in December 2026, was missed.
+- **Why:** small catchments and coastal plains, culverts, canals and changed stream beds are not in the terrain data. The population result is partly an artefact: news reports name populated places more often, and an unnamed place is not a dry place.
+- **Not repeated** with other settings, since the test list had been seen.
+- **Landslide:** not predicted either. The official 2013 hazard analysis for Fethiye ties the slides to one rock formation and says that similar slopes elsewhere do not move; the geological map is not open data. Only the few officially recorded places and dated reports are used.
+
+## D-043 Pilot: municipal flood and landslide desk (drills)
+- **Question on screen:** whom to call first. Order: places with people trapped, flooding or a landslide reported, places that could not be reached, places with an earlier flood or landslide on record (newest first), then the more populated ones. Every record shows its year and source. The screen says that the order is not a forecast and that the records are incomplete.
+- **Records:** `data/reference/mugla_floods.csv` and `mugla_landslides.csv` (place, date, source link; no text taken over).
+- **Rain:** past and next 24 hours from Open-Meteo for the district centre, marked as a model estimate. Compared with four announced totals the model gave 137 of 158 mm, 91 of 112 mm, 36 of 75 mm and 73 of 150 mm. For the Fethiye flood of 12–13 December 2026 the archived forecast has only 29 mm and the later reanalysis 130 mm. A low value is therefore no reassurance; the screen says so and points to the state weather service. Rain changes neither the order nor the tasks. A series with missing hours is not shown.
+- **Shared with the earthquake desk:** check list, map marks, closed roads, assembly areas, plan changes, printed form.
+- **Tasks:** municipal work only. Rescue from water goes to 112, large machines for streams are requested from DSİ, the evacuation decision belongs to the district governor. Compiled from the 2022 regulation, the work announced during the December 2026 flood and general preparedness; not verified with an officer.

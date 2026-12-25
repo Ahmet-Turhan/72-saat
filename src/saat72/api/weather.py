@@ -53,19 +53,32 @@ def open_meteo(lon: float, lat: float) -> dict:
     return {"provider": "Open-Meteo", "now": now, "hours": [x for x in rows if x["valid_at"] > now["valid_at"]][:HOURS]}
 
 
+def open_meteo_rain(lon: float, lat: float) -> dict:
+    """Son 24 saatin ve gelecek 24 saatin saatlik yağışı (mm). İkisi de model tahminidir, ölçüm değildir."""
+    q = urllib.parse.urlencode({"latitude": lat, "longitude": lon, "hourly": "precipitation", "past_hours": 24, "forecast_hours": 24, "timezone": "UTC"})
+    with urllib.request.urlopen(f"https://api.open-meteo.com/v1/forecast?{q}", timeout=TIMEOUT_S) as r:
+        h = json.load(r)["hourly"]
+    # eksik saat sıfır sayılmaz: dizinin tamamı yoksa tahmin yok sayılır
+    if len(h["time"]) < 48 or None in h["precipitation"][:48]:
+        raise ValueError("rainfall series is incomplete")
+    return {"provider": "Open-Meteo", "hours": [{"valid_at": _utc(t), "mm": round(float(v), 1)} for t, v in zip(h["time"][:48], h["precipitation"][:48], strict=True)]}
+
+
 SOURCES: dict[str, Callable[[float, float], dict]] = {"open-meteo": open_meteo}
+RAIN: dict[str, Callable[[float, float], dict]] = {"open-meteo": open_meteo_rain}
 
 
-def forecast(lon: float, lat: float) -> dict:
+def forecast(lon: float, lat: float, sources: dict[str, Callable[[float, float], dict]] | None = None) -> dict:
     """10 dakika önbellekli tahmin; alınamazsa WeatherError. Bayat değer sessizce yeniymiş gibi verilmez."""
     name = os.environ.get("SAAT72_WEATHER", "open-meteo")
-    key = (name, round(lon, 2), round(lat, 2))
+    sources = SOURCES if sources is None else sources
+    key = (name, sources is RAIN, round(lon, 2), round(lat, 2))
     with _lock:
         hit = _cache.get(key)
     if hit and time.monotonic() - hit[0] < TTL_S:
         return hit[1]
     try:
-        data = {**SOURCES[name](key[1], key[2]), "fetched_at": datetime.now(UTC).isoformat(timespec="seconds")}
+        data = {**sources[name](key[2], key[3]), "fetched_at": datetime.now(UTC).isoformat(timespec="seconds")}
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise WeatherError(str(e)) from e
     with _lock:
@@ -81,3 +94,11 @@ def get_weather(lon: Annotated[float, Query(ge=27.0, le=30.0)], lat: Annotated[f
         return forecast(lon, lat)
     except WeatherError as e:
         raise HTTPException(503, "weather forecast unavailable") from e
+
+
+@router.get("/rain")
+def get_rain(lon: Annotated[float, Query(ge=27.0, le=30.0)], lat: Annotated[float, Query(ge=36.2, le=37.7)]) -> dict:
+    try:
+        return forecast(lon, lat, RAIN)
+    except WeatherError as e:
+        raise HTTPException(503, "rainfall forecast unavailable") from e

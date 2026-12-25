@@ -7,25 +7,28 @@ import type { Task } from "./tasks";
 export const STEP = 1.5;
 const NO_DEPTH = 10;   // derinlik bilinmiyorsa kabul, km
 export const BANDS = ["Merkeze en yakın kuşak", "İkinci kuşak", "Üçüncü kuşak", "Daha uzak"];
-export const KIND: Record<ReportKind, string> = { collapse: "Yıkık bina", fire: "Yangın", unreached: "Ulaşılamadı", ok: "Yıkım yok" };
-const RANK: Record<ReportKind | "none", number> = { collapse: 0, fire: 0, unreached: 1, none: 2, ok: 3 };
+export const KIND: Record<ReportKind, string> = { collapse: "Yıkık bina", fire: "Yangın", flooded: "Su baskını", landslide: "Heyelan", trapped: "Mahsur kalan", unreached: "Ulaşılamadı", ok: "Sorun yok" };
+export const RANK: Record<ReportKind | "none", number> = { trapped: 0, collapse: 1, fire: 1, flooded: 1, landslide: 1, unreached: 2, none: 3, ok: 4 };
 
 export interface Check { n: Near; band: number; id: string; state: ReportKind | "none"; reports: Report[] }
 const depthOf = (q: Quake) => q.depth_km ?? NO_DEPTH;
 export const placeId = ([x, y]: LonLat) => `p-${Math.round(x * 1e5)}-${Math.round(y * 1e5)}`;
 
-/** İldeki yerleşimler, kontrol sırasıyla: önce bildirim gelen, sonra ulaşılamayan, sonra yakın kuşak; aynı kuşakta kalabalık olan önce. */
-export function checksOf(info: MapInfo, i: Incident): Check[] {
-  const q = i.quake!, near = nearby(info, i, null, Infinity), focus = (km: number) => Math.hypot(km, depthOf(q)), base = near.length ? focus(near[0].km) : 1;
+/** Bildirimleri yerleşimlere dağıtır: haritadaki işaret en yakın yerleşime yazılır. En ağır bildirim yerin durumudur. */
+export function attach(near: Near[], all: Report[]) {
   const of = new Map<string, Report[]>();
-  for (const r of i.reports) {   // haritadaki işaret en yakın yerleşime yazılır
+  for (const r of all) {
     const id = r.id.startsWith("p-") ? r.id : near.length ? placeId(near.reduce((a, b) => (kmBearing(b.at, r.at).km < kmBearing(a.at, r.at).km ? b : a)).at) : "";
     of.set(id, [...(of.get(id) ?? []), r]);
   }
-  const size = (n: Near) => (n.pop ?? 0) + (n.guests?.[1] ?? 0);
+  return (n: Near): Pick<Check, "id" | "reports" | "state"> => { const id = placeId(n.at), reports = of.get(id) ?? []; return { id, reports, state: reports.map((r) => r.kind).sort((a, b) => RANK[a] - RANK[b])[0] ?? "none" }; };
+}
+/** İldeki yerleşimler, kontrol sırasıyla: önce bildirim gelen, sonra ulaşılamayan, sonra yakın kuşak; aynı kuşakta kalabalık olan önce. */
+export function checksOf(info: MapInfo, i: Incident): Check[] {
+  const q = i.quake!, near = nearby(info, i, null, Infinity), focus = (km: number) => Math.hypot(km, depthOf(q)), base = near.length ? focus(near[0].km) : 1;
+  const of = attach(near, i.reports), size = (n: Near) => (n.pop ?? 0) + (n.guests?.[1] ?? 0);
   return near.map((n) => {
-    const id = placeId(n.at), reports = of.get(id) ?? [], state = reports.map((r) => r.kind).sort((a, b) => RANK[a] - RANK[b])[0] ?? "none";
-    return { n, id, reports, state, band: Math.min(BANDS.length - 1, Math.floor(Math.log(focus(n.km) / base) / Math.log(STEP) + 1e-9)) };
+    return { n, ...of(n), band: Math.min(BANDS.length - 1, Math.floor(Math.log(focus(n.km) / base) / Math.log(STEP) + 1e-9)) };
   }).sort((a, b) => RANK[a.state] - RANK[b.state] || a.band - b.band || size(b.n) - size(a.n));
 }
 /** Kuşak sınırlarının haritadaki yarıçapı (km). */

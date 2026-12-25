@@ -1,0 +1,69 @@
+// Sel ve heyelan ekranı: başlatma, yağış, kontrol listesi.
+import { useEffect, useState } from "react";
+import { api, clock, dayClock, num, people, type Entry, type Incident, type LonLat, type MapInfo, type Rain } from "./data";
+import { CheckRows } from "./Quake";
+import { centreOf, recordText, type FloodCheck, type FloodRecord } from "./floodLogic";
+
+export function FloodForm({ info, busy, failed, onStart, onCancel }: { info: MapInfo; busy: boolean; failed: boolean; onStart: (district: string, at: LonLat) => void; onCancel: () => void }) {
+  const [district, setDistrict] = useState("Fethiye");
+  return <div className="pdialog" role="dialog" aria-modal="true" aria-labelledby="ff-h" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
+    <form onSubmit={(e) => { e.preventDefault(); onStart(district, centreOf(info, district)); }}>
+      <h2 id="ff-h">Sel ve heyelan tatbikatı</h2>
+      <label className="pfield">Hangi ilçenin masasındasınız?<select autoFocus value={district} onChange={(e) => setDistrict(e.target.value)}>{info.districts.map((x) => x.name).sort((a, b) => a.localeCompare(b, "tr")).map((x) => <option key={x}>{x}</option>)}</select></label>
+      <p>Açılınca su basan yerleri, heyelanı, mahsur kalanları ve kapanan yolları haritada işaretleyebilirsiniz.</p>
+      <p className="pwarn">Bu bir tatbikat kaydı olur. Gerçek olay, giriş ve yetki eklenene kadar açılamaz. Gerçek selde 112'nin ve kaymakamlığın yönlendirmesine uyun.</p>
+      {failed && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}
+      <div className="pdialog__end"><button type="button" className="pbtn" onClick={onCancel}>Vazgeç</button><button className="pbtn pbtn--main" disabled={busy}>Tatbikatı başlat</button></div>
+    </form>
+  </div>;
+}
+
+/** Son ve gelecek 24 saatin yağışı. Model tahminidir; bilinen iki yağışta gerçeğin yarısını gösterdi. */
+function RainBox({ at }: { at: LonLat }) {
+  const [rain, setRain] = useState<Rain | "error" | null>(null), key = at.join();
+  useEffect(() => {
+    let on = true;
+    const load = () => api.rain(at).then((r) => on && setRain(r)).catch(() => on && setRain("error"));
+    load(); const t = setInterval(load, 600_000);
+    return () => { on = false; clearInterval(t); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!rain) return <div className="pcard prain"><p>Yağış tahmini alınıyor…</p></div>;
+  if (rain === "error") return <div className="pcard prain"><p>Yağış tahmini alınamadı. Meteoroloji'nin uyarısına bakın: mgm.gov.tr</p></div>;
+  const past = rain.hours.slice(0, 24), next = rain.hours.slice(24), sum = (h: Rain["hours"]) => num(Math.round(h.reduce((a, x) => a + x.mm, 0))), top = next.reduce((a, x) => (x.mm > a.mm ? x : a)), max = Math.max(4, ...rain.hours.map((h) => h.mm));
+  return <div className="pcard prain"><h2>Yağış <span className="src src--forecast">tahmin, {rain.provider} {clock(rain.fetched_at)}</span></h2>
+    <div className="prain__n"><p><b>{sum(past)} mm</b>son 24 saat</p><p><b>{sum(next)} mm</b>gelecek 24 saat</p></div>
+    <svg viewBox="0 0 48 16" preserveAspectRatio="none" role="img" aria-label={`Saatlik yağış: son 24 saatte ${sum(past)}, gelecek 24 saatte ${sum(next)} milimetre`}>
+      {rain.hours.map((h, k) => <rect key={k} x={k + 0.12} width={0.76} y={16 - (h.mm / max) * 15} height={(h.mm / max) * 15} className={k < 24 ? "prain__past" : "prain__next"} />)}<line x1={24} x2={24} y1={0} y2={16} /></svg>
+    <p>{top.mm >= 0.5 ? `En yoğun saat ${dayClock(top.valid_at)}, ${num(top.mm)} mm.` : "Gelecek 24 saatte belirgin yağış beklenmiyor."}</p>
+    <p className="pnote">Ölçüm değildir. Bilinen dört kuvvetli yağışın ikisinde model gerçeğin yarısını gösterdi: düşük değer güvence sayılmaz. Resmî uyarı: mgm.gov.tr</p></div>;
+}
+const Record = ({ r }: { r: FloodRecord }) => <span>{recordText(r)}{r.source.startsWith("http") && <> <a href={r.source} target="_blank" rel="noreferrer">haber</a></>}</span>;
+
+export function FloodStatus({ incident: i, checks, busy, record }: { incident: Incident; checks: FloodCheck[]; busy: boolean; record: (b: Entry) => Promise<boolean> }) {
+  const told = checks.filter((c) => c.state !== "none").length, known = checks.filter((c) => c.records.length).length, first = checks.find((c) => c.state === "none");
+  const count = (k: string) => i.reports.filter((r) => r.kind === k).length;
+  return <section className="psum pquake" aria-labelledby="f-h">
+    <div><p>Sel ve heyelan masası, {i.district}</p><h1 id="f-h">{count("trapped") + count("flooded") + count("landslide") > 0 ? `${count("trapped") ? `${count("trapped")} mahsur, ` : ""}${count("flooded")} su baskını, ${count("landslide")} heyelan bildirimi` : "Henüz bildirim yok"}</h1></div>
+    <p>Başlangıç: {dayClock(i.started_at)}</p>
+    {!i.closed && <RainBox at={[i.lon, i.lat]} />}
+    <h2>Önce nereyi arayalım?</h2>
+    <p>{checks.length} yerleşimden {told} tanesinden bilgi var. {known ? `${known} yerleşimin geçmiş sel ya da heyelan kaydı var.` : "Bu ilçe için derlenmiş geçmiş kayıt yok; sıra kişi sayısına göredir."}</p>
+    <progress max={checks.length || 1} value={told} aria-label="Bilgi alınan yerleşimler" />
+    <CheckRows checks={checks} closed={i.closed} busy={busy} record={record} buttons={[["flooded", "Su bastı"], ["unreached", "Ulaşılamadı"], ["ok", "Sorun yok"]]} marks={["trapped", "flooded", "landslide"]}
+      heading={(c) => ((c as FloodCheck).records.length ? "Geçmişte kaydı olan yerler" : first?.records.length ? "Kaydı olmayan yerler, kalabalıktan aza" : "Yerleşimler, kalabalıktan aza")}
+      detail={(c) => <><span>{people(c.n)}</span>{(c as FloodCheck).records.slice(0, 1).map((r) => <Record key={r.date + r.kind} r={r} />)}</>} />
+    <p className="pnote">Sıra bir sel tahmini değildir: önce bildirim gelen, sonra ulaşılamayan, sonra geçmişte kaydı olan yerler. Kaydı olmayan yeri de su basabilir; kayıtlar haberlerden derlendi ve eksiktir.</p>
+  </section>;
+}
+export function FloodLegend() {
+  return <div className="psteps" aria-label="Harita açıklaması"><span className="pkey pkey--wide">Numaralar arama sırası</span>{[["M", "Mahsur"], ["S", "Su baskını"], ["K", "Heyelan"]].map(([l, t]) => <span key={l} className="pkey"><b className="pkey__m">{l}</b>{t}</span>)}<span className="pkey"><b className="pkey__m">?</b>Ulaşılamadı</span></div>;
+}
+export function FloodTechnical({ info }: { info: MapInfo }) {
+  return <details className="ptech"><summary>Kaynaklar ve varsayımlar</summary><ul>
+    <li>"Buraları su basar" haritası gösterilmez. Araziden hesaplanan ölçü, 2018–2026 sellerinde adı geçen 34 yerle sınandı: %71'ini yakaladı (hedef %80), ama bütün yerlerin %52'sini işaretledi (sınır %40). Menfez, kanal ve değiştirilen dere yatağı arazi verisinde yok.</li>
+    <li>Heyelan tahmini yoktur: belirleyici olan kayaç türü açık veri olarak bulunamadı, resmî kayıtta yalnız birkaç köy var.</li>
+    <li>Geçmiş kayıtlar: DSİ Bölge Taşkın Planı 2010 (Muğla AFAD'ın Fethiye Afet Tehlike Analizi 2013 içinden; çoğu tarım arazisi) ve haberler. Kalabalık yerler haberlere daha çok çıkar.</li>
+    <li>Yağış: Open-Meteo model tahmini, ilçe merkezi için. Dağlık kesimde daha çok yağabilir.</li>
+    <li>Nüfus: Meta HRSL tahmini. Konaklayanlar: Kültür ve Turizm Bakanlığı {info.visitors.year}. Yollar ve yer adları: OpenStreetMap ({info.osm_date}).</li>
+    <li>Görevler: Afet ve Acil Durum Müdahale Hizmetleri Yönetmeliği (2022), Aralık 2026 selinde açıklanan işler ve genel hazırlık. Bir görevliyle doğrulanmadı.</li></ul></details>;
+}

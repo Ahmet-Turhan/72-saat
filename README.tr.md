@@ -70,6 +70,8 @@ Başlangıç sayfası, belediyenin afet masasındaki nöbetçi görevli için bi
 
 **Deprem tatbikatı:** son depremlerden biri seçilir (AFAD, USGS), elle girilir ya da 1957 Fethiye depremi (M 7,3) yeniden canlandırılır. Masa, yerleşimleri uzaklık kuşağına ve kişi sayısına göre hangi sırayla kontrol edeceğini görür; sahadan bildirilen yıkım, yangın, ulaşılamayan yer ve kapalı yol bu sırayı ve görevleri değiştirir. Sarsıntı şiddeti ve hasar gösterilmez: şiddet formülü 38 depremlik sınavı geçemedi (D-040).
 
+**Sel ve heyelan tatbikatı:** masa, ilçedeki yerleşimleri hangi sırayla arayacağını görür: önce sahadan gelen bildirimler (mahsur kalan, su baskını, heyelan, ulaşılamayan yer), sonra geçmişte su bastığı kayıtlı yerler, sonra kalabalık yerler. Son ve gelecek 24 saatin yağışı model tahmini olarak gösterilir. "Burayı su basar" haritası gösterilmez: araziden hesaplanan ölçü, su basmış 34 yerleşimle yapılan sınavı geçemedi (D-042).
+
 **Yapmadıkları:** Varış süresi göstermez. Yayılma modeli, ayarda kullanılmayan yangınlardaki sınavı geçemedi (D-028); bu yüzden ekranda yalnız yön ve uzaklık var. Uzaklıklar OpenStreetMap'e göredir, sahada doğrulanmadı. Henüz giriş sistemi olmadığı için yalnız tatbikat açılabilir; operasyonel kullanım için değildir, orman idaresinin ve AFAD'ın yerine geçmez.
 
 Yöntem, varsayımlar ve kontroller: [docs/decisions.md](docs/decisions.md) (D-028–D-041).

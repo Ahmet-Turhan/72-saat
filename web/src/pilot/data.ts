@@ -18,17 +18,18 @@ export type WindIn = { from_deg: number; kmh: number } | "forecast" | null;
 export interface Forecast { provider: string; fetched_at: string; now: Wind & { valid_at: string }; hours: (Wind & { valid_at: string })[] }
 export interface Road { id: string; at: LonLat; name: string | null; closed: boolean }
 export interface PlanItem { id: string; title: string; who: Owner; state: "ok" | "off"; edited: boolean }
-export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report"; quake?: Quake; report?: Report; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
+export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report"; quake?: Quake; report?: Report; district?: string; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
 /** Deprem: değerler AFAD/USGS listesinden ya da elle. Derinlik bilinmiyorsa null. */
 export interface Quake { lon: number; lat: number; mag: number; depth_km: number | null; source: string; place?: string; at?: string | null }
 export interface QuakeEvent { id: string; provider: string; at: string; mag: number; depth_km: number | null; lon: number; lat: number; place: string }
 export type QuakeIn = { event: string } | { lon: number; lat: number; mag: number; depth_km: number | null };
-export type ReportKind = "collapse" | "fire" | "unreached" | "ok";
+export type ReportKind = "collapse" | "fire" | "flooded" | "landslide" | "trapped" | "unreached" | "ok";
+export interface Rain { provider: string; fetched_at: string; hours: { valid_at: string; mm: number }[] }
 /** Saha bildirimi. "p-" ile başlayan kimlik yerleşimin durumudur, diğerleri haritadaki işaretlerdir. */
 export interface Report { id: string; at: LonLat; place: string; kind: ReportKind; open: boolean }
 export interface OwnArea { id: number; name: string; lon: number; lat: number }
 export interface Incident {
-  hazard: "wildfire" | "earthquake"; quake: Quake | null; district: string | null; parent: number | null; reports: Report[];
+  hazard: "wildfire" | "earthquake" | "flood"; quake: Quake | null; district: string | null; parent: number | null; reports: Report[];
   id: number; mode: "drill"; lon: number; lat: number; started_at: string; created_at: string;
   wind: Wind | null; ring: LonLat[] | null; roads: Road[]; plan: LogEntry | null; closed: boolean;
   units: Unit[]; progress: Record<string, { id: string; state: "todo" | "doing" | "done"; at: string }>; log: LogEntry[];
@@ -96,10 +97,11 @@ export const roadName = (e: Exit) => e.road?.name ?? "adı haritada yok";
 export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
-  open: (b: { mode: "drill"; started_at: string } & ({ lon: number; lat: number; wind: WindIn; parent?: number } | { hazard: "earthquake"; quake: QuakeIn; district: string })) => call<Incident>("/api/incidents", b),
+  open: (b: { mode: "drill"; started_at: string } & ({ lon: number; lat: number; wind: WindIn; parent?: number } | { hazard: "earthquake"; quake: QuakeIn; district: string } | { hazard: "flood"; lon: number; lat: number; district: string })) => call<Incident>("/api/incidents", b),
   add: (id: number, b: Entry) => call<Incident>(`/api/incidents/${id}/log`, b),
   access: (id: number) => call<Access>(`/api/incidents/${id}/access`),
   supply: (id: number) => call<Supply>(`/api/incidents/${id}/supply`),
+  rain: ([x, y]: LonLat) => call<Rain>(`/api/weather/rain?lon=${x}&lat=${y}`),
   quakes: () => call<{ events: QuakeEvent[]; failed: string[]; days: number }>("/api/quakes"),
   single: () => call<Access>("/api/roads/single"),
   weather: ([x, y]: LonLat) => call<Forecast>(`/api/weather?lon=${x.toFixed(4)}&lat=${y.toFixed(4)}`),
@@ -184,6 +186,7 @@ export const missing = (i: MapInfo): string[] => [
   `Hidrant: Muğla genelinde ${i.facilities.hydrant.length} kayıt. Asıl liste Büyükşehir İtfaiyesi'nde.`,
   `İtfaiye: ${i.facilities.fire_station.length} istasyon var, ${i.facilities.fire_station.filter((f) => f[3]).length} tanesinin yeri yaklaşık (adresi açık veride yok).`,
   "Su: havuz ve göletler açık haritadan. Suyun bulunup bulunmadığı ve alınabilirliği bilinmiyor. Dere ve çaylar listede yok.",
+  "Taşkın ve heyelan haritaları: resmî haritalar açık veri değil; geçmiş kayıtlar haber ve raporlardan derlendi, eksiktir.",
   "Toplanma alanları: resmî liste açık veri değil, elle eklenir.",
   "Binaların yaşı, kat sayısı ve taşıyıcı türü: açık veri yok. Bu yüzden deprem hasarı tahmin edilmez.",
   "Kapı numaraları: açık adres listesi yok. Çoğu ev numarayla bulunamaz, sokağı bulunur.",

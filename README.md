@@ -78,6 +78,8 @@ The start page is a prototype for the person on duty at a municipal disaster des
 
 **Earthquake drills:** choose a recent earthquake (AFAD, USGS), enter one by hand or replay the 1957 Fethiye earthquake (M 7.3). The desk gets an order for checking settlements by distance band and population; collapses, fires, unreachable places and closed roads reported from the field change that order and the tasks. Shaking intensity and damage are not shown: the intensity formula did not pass its test on 38 earthquakes (D-040).
 
+**Flood and landslide drills:** the desk gets a call order for the settlements of a district: field reports first (people trapped, flooding, landslide, not reached), then places with an earlier flood on record, then population. Rain of the past and next 24 hours is shown as a model estimate. No "this place will flood" map is shown: the terrain-based measure did not pass its test on 34 flooded settlements (D-042).
+
 **What it does not do:** no arrival times. The spread model did not pass its test on held-out fires (D-028), so the screen shows only direction and distance. Distances come from OpenStreetMap and were not checked in the field. There is no login yet, therefore only drills can be opened; it is not for operational use and does not replace the forest service or AFAD.
 
 Method, assumptions and checks: [docs/decisions.md](docs/decisions.md) (D-028 to D-041).
