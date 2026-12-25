@@ -1,0 +1,39 @@
+event,place,magnitude,depth_km,cells,mean_error,mean_abs_error,share_in_band
+us6000sshc,"9 km E of Kentrí, Greece",5.7,14.725,3,-2.14,2.14,0.00
+us6000rjsu,"7 km SE of Sındırgı, Turkey",6,8,8,0.13,0.27,1.00
+us6000rdf2,"16 km NNW of Simav, Turkey",5.2,10,1,1.34,1.34,1.00
+us7000qxqv,"8 km SW of Sındırgı, Turkey",5.1,10,1,0.48,0.48,1.00
+us6000qhiq,"8 km SSW of İçmeler, Turkey",5.8,72,22,0.54,0.58,0.95
+us7000q0pq,"66 km SE of Emporeío, Greece",6.2,64,42,-0.04,0.48,0.98
+us7000pz2p,"20 km SSE of Fry, Greece",6,76.202,24,0.29,0.92,0.71
+us7000luac,"4 km S of Özdere, Turkey",5.1,11.291,5,-0.05,0.66,1.00
+us6000jj5k,"60 km SE of Lárdos, Greece",5.9,29.59,1,-0.58,0.58,1.00
+us7000ir86,"Crete, Greece",5.5,63,1,1.58,1.58,0.00
+us7000i3yp,"14 km NW of Megálo Chorió, Greece",5.4,10.926,6,-0.99,0.99,0.67
+us6000ianw,"3 km SE of Özdere, Turkey",5,11.697,6,-0.75,0.86,0.83
+us7000g94d,"67 km SSW of Okurcalar, Turkey",5.1,42.99,4,0.08,0.63,1.00
+us6000ftxu,"4 km SW of Palekastro, Greece",6.4,20,18,-0.97,1.51,0.44
+us7000c7y0,"13 km NNE of Néon Karlovásion, Greece",7,21,28,-0.29,0.72,0.86
+us7000adtk,"5 km SSE of ?çmeler, Turkey",5.4,63,3,0.67,0.72,1.00
+us7000abxv,"13 km NW of Gölmarmara, Turkey",5.2,10,2,0.62,0.62,1.00
+us60007i49,Western Turkey,5,10,3,0.34,0.48,1.00
+us60007d2r,"15 km ESE of K?rka?aç, Turkey",5.6,5.6,7,0.21,0.27,1.00
+us70005q4l,"34 km ESE of Faliraki, Greece",5.1,17.77,15,-0.33,0.50,0.93
+us6000529r,"9 km ESE of Baklan, Turkey",5.9,11,11,-0.50,0.79,0.91
+us2000hdam,"59 km SE of Tekirova, Turkey",5.3,50.02,4,-0.19,0.39,1.00
+us2000a5vf,"15 km ESE of Bodrum, Turkey",5.3,10,3,-0.52,0.52,1.00
+us20009zaf,"2 km NE of Kos, Greece",5,10,3,-1.39,1.39,0.33
+us20009ynd,"11 km ENE of Kos, Greece",6.6,7,44,-1.11,1.19,0.59
+us20009nb8,"10 km SSE of Plomári, Greece",5.2,7.74,3,0.09,0.23,1.00
+us20009ly0,"5 km S of Plomári, Greece",6.3,12,12,-0.38,0.74,0.75
+us10008vt5,"10 km NW of Gölmarmara, Turkey",5.1,10,2,0.25,0.32,1.00
+us10007vdu,"23 km NE of Palekastro, Greece",5.2,56.63,1,1.66,1.66,0.00
+us10006td4,"28 km NW of Émponas, Greece",5.1,85.2,6,0.80,0.80,1.00
+us10003ksq,"11 km SW of Demre, Turkey",5.2,22.4,2,0.28,0.28,1.00
+usp000j1up,"12 km ENE of Simav, Turkey",5.8,7,16,0.23,0.55,1.00
+usp000j16w,"12 km SE of Kardámaina, Greece",5.1,11,3,-0.37,0.66,1.00
+usp000hz2h,"42 km NW of Fry, Greece",6,59.9,9,0.22,0.52,1.00
+usp000gc72,"35 km SSW of Lárdos, Greece",6.4,52,4,-0.42,0.53,1.00
+usp000e2bq,"9 km WSW of Seferihisar, Turkey",5.9,10,1,0.43,0.43,1.00
+usp000e20e,"14 km SE of Alaçat?, Turkey",5.8,10.4,1,0.02,0.02,1.00
+usp000de4y,"45 km S of Ka?, Turkey",5.8,10,1,0.77,0.77,1.00

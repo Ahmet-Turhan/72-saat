@@ -18,15 +18,24 @@ export type WindIn = { from_deg: number; kmh: number } | "forecast" | null;
 export interface Forecast { provider: string; fetched_at: string; now: Wind & { valid_at: string }; hours: (Wind & { valid_at: string })[] }
 export interface Road { id: string; at: LonLat; name: string | null; closed: boolean }
 export interface PlanItem { id: string; title: string; who: Owner; state: "ok" | "off"; edited: boolean }
-export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close"; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
+export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report"; quake?: Quake; report?: Report; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
+/** Deprem: değerler AFAD/USGS listesinden ya da elle. Derinlik bilinmiyorsa null. */
+export interface Quake { lon: number; lat: number; mag: number; depth_km: number | null; source: string; place?: string; at?: string | null }
+export interface QuakeEvent { id: string; provider: string; at: string; mag: number; depth_km: number | null; lon: number; lat: number; place: string }
+export type QuakeIn = { event: string } | { lon: number; lat: number; mag: number; depth_km: number | null };
+export type ReportKind = "collapse" | "fire" | "unreached" | "ok";
+/** Saha bildirimi. "p-" ile başlayan kimlik yerleşimin durumudur, diğerleri haritadaki işaretlerdir. */
+export interface Report { id: string; at: LonLat; place: string; kind: ReportKind; open: boolean }
+export interface OwnArea { id: number; name: string; lon: number; lat: number }
 export interface Incident {
+  hazard: "wildfire" | "earthquake"; quake: Quake | null; district: string | null; parent: number | null; reports: Report[];
   id: number; mode: "drill"; lon: number; lat: number; started_at: string; created_at: string;
   wind: Wind | null; ring: LonLat[] | null; roads: Road[]; plan: LogEntry | null; closed: boolean;
   units: Unit[]; progress: Record<string, { id: string; state: "todo" | "doing" | "done"; at: string }>; log: LogEntry[];
 }
 
 /** Günlüğe eklenen kayıt. */
-export type Entry = { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" };
+export type Entry = { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" } | { kind: "quake"; quake: QuakeIn } | { kind: "report"; report: Report };
 
 async function call<T>(url: string, body?: object, method = body ? "POST" : "GET"): Promise<T> {
   const r = await fetch(url, body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method });
@@ -71,6 +80,11 @@ export interface OwnWater { id: number; name: string; kind: WaterKind; lon: numb
 export const WATER: Record<WaterKind, string> = { lake: "Göl veya gölet", pool: "Yüzme havuzu", hydrant: "Hidrant", tank: "Su deposu" };
 export const waterName = (info: MapInfo, w: Water) => (w.name ? (w.manual || w.kind === "lake" ? w.name : `${WATER[w.kind]} (${w.name})`) : `${WATER[w.kind]}, ${nearest(info, w.at)?.n[0]} yakınında`);
 export const via = (roads: string[]) => (roads.length ? ` (${roads.join(", ")})` : "");
+export const areaApi = {
+  list: () => call<OwnArea[]>("/api/assembly"),
+  add: (a: Omit<OwnArea, "id">) => call<OwnArea[]>("/api/assembly", a),
+  remove: (id: number) => call<OwnArea[]>(`/api/assembly/${id}`, undefined, "DELETE"),
+};
 export const waterApi = {
   list: () => call<OwnWater[]>("/api/water"),
   add: (w: Omit<OwnWater, "id">) => call<OwnWater[]>("/api/water", w),
@@ -82,10 +96,11 @@ export const roadName = (e: Exit) => e.road?.name ?? "adı haritada yok";
 export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
-  open: (b: { mode: "drill"; lon: number; lat: number; started_at: string; wind: WindIn }) => call<Incident>("/api/incidents", b),
+  open: (b: { mode: "drill"; started_at: string } & ({ lon: number; lat: number; wind: WindIn; parent?: number } | { hazard: "earthquake"; quake: QuakeIn; district: string })) => call<Incident>("/api/incidents", b),
   add: (id: number, b: Entry) => call<Incident>(`/api/incidents/${id}/log`, b),
   access: (id: number) => call<Access>(`/api/incidents/${id}/access`),
   supply: (id: number) => call<Supply>(`/api/incidents/${id}/supply`),
+  quakes: () => call<{ events: QuakeEvent[]; failed: string[]; days: number }>("/api/quakes"),
   single: () => call<Access>("/api/roads/single"),
   weather: ([x, y]: LonLat) => call<Forecast>(`/api/weather?lon=${x.toFixed(4)}&lat=${y.toFixed(4)}`),
 };
@@ -123,7 +138,7 @@ export interface Near { name: string; at: LonLat; district: string | null; pop: 
 /** Rüzgârın ittiği yön ±45°; rüzgâr bilinmiyorsa hiçbir yer işaretlenmez. */
 export const NEAR_KM = 15;
 /** Olayın çevresindeki yerleşimler, yakından uzağa. Konaklayan sayısı olayın ayına göre ölçeklenir; 20 kişiden azı yazılmaz. */
-export function nearby(info: MapInfo, i: Pick<Incident, "ring" | "lon" | "lat" | "started_at">, wind: Wind | null): Near[] {
+export function nearby(info: MapInfo, i: Pick<Incident, "ring" | "lon" | "lat" | "started_at">, wind: Wind | null, max = NEAR_KM): Near[] {
   const shape = shapeOf(i), f = info.visitors.months[monthOf(i.started_at)];
   const guests = (v: [number, number] | null): [number, number] | null => (v && v[1] * f >= 20 ? [v[0] * f, v[1] * f] : null);
   const c = center(shape), ahead = hasDir(wind) ? [windArea(shape, wind.from_deg + 180, NEAR_KM)] : null;
@@ -131,7 +146,7 @@ export function nearby(info: MapInfo, i: Pick<Incident, "ring" | "lon" | "lat" |
     // mahalleleri ayrı gösterilen ilçe merkezi adı (nüfussuz) listede yinelenmez
     .filter(([, kind, , , , pop]) => pop != null || !(kind === "town" || kind === "city"))
     .map(([name, , x, y, district, pop, vis]) => ({ name, at: [x, y] as LonLat, district, pop, guests: guests(vis), km: distanceTo(shape, [x, y]), deg: kmBearing(c, [x, y]).deg, downwind: !!ahead && inside(ahead, [x, y]) }))
-    .filter((n) => n.km <= NEAR_KM).sort((a, b) => a.km - b.km);
+    .filter((n) => n.km <= max).sort((a, b) => a.km - b.km);
 }
 export const shapeOf = (i: Pick<Incident, "ring" | "lon" | "lat">): LonLat[] => i.ring ?? [[i.lon, i.lat]];
 export const distText = (n: Near) => (n.km === 0 ? "çizilen sınırın içinde" : n.km < 0.1 ? "yangının hemen yanında" : `yangının ${num(n.km)} km ${dirIn(n.deg)}`);
@@ -169,7 +184,8 @@ export const missing = (i: MapInfo): string[] => [
   `Hidrant: Muğla genelinde ${i.facilities.hydrant.length} kayıt. Asıl liste Büyükşehir İtfaiyesi'nde.`,
   `İtfaiye: ${i.facilities.fire_station.length} istasyon var, ${i.facilities.fire_station.filter((f) => f[3]).length} tanesinin yeri yaklaşık (adresi açık veride yok).`,
   "Su: havuz ve göletler açık haritadan. Suyun bulunup bulunmadığı ve alınabilirliği bilinmiyor. Dere ve çaylar listede yok.",
-  "Toplanma yerleri: güvenilir liste yok.",
+  "Toplanma alanları: resmî liste açık veri değil, elle eklenir.",
+  "Binaların yaşı, kat sayısı ve taşıyıcı türü: açık veri yok. Bu yüzden deprem hasarı tahmin edilmez.",
   "Kapı numaraları: açık adres listesi yok. Çoğu ev numarayla bulunamaz, sokağı bulunur.",
   "İşletme adları: açık kaynaklardan derlendi, resmî liste değil. Bir kısmının yeri hatalı olabilir.",
   `Mahalle sınırı: ${i.boundaries.length} mahallede var, diğerleri yalnız adıyla görünür.`,

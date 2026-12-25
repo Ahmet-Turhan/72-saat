@@ -20,8 +20,10 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from saat72.api import (
+    assembly,
     basemap,
     incidents,
+    quake,
     report,
     report_fire,
     roads,
@@ -53,6 +55,8 @@ app.include_router(search.router)
 app.include_router(saved.router)
 app.include_router(roads.router)
 app.include_router(supply.router)
+app.include_router(quake.router)
+app.include_router(assembly.router)
 
 
 @cache

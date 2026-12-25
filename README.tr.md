@@ -68,9 +68,11 @@ Başlangıç sayfası, belediyenin afet masasındaki nöbetçi görevli için bi
 - **Görev ve araçlar** – öneriler belediyenin yapabileceği işlerle sınırlıdır, onaydan sonra takip edilir. Rüzgâr, sınır veya yol değişince onaylı plandan farklar listelenir.
 - **İnternetsiz** – harita, yer arama ve hesaplar yerel sunucuda çalışır; rüzgâr tahmini ve uydu görüntüsü internet ister. Kayıtlar silinmez, yalnız eklenir.
 
+**Deprem tatbikatı:** son depremlerden biri seçilir (AFAD, USGS), elle girilir ya da 1957 Fethiye depremi (M 7,3) yeniden canlandırılır. Masa, yerleşimleri uzaklık kuşağına ve kişi sayısına göre hangi sırayla kontrol edeceğini görür; sahadan bildirilen yıkım, yangın, ulaşılamayan yer ve kapalı yol bu sırayı ve görevleri değiştirir. Sarsıntı şiddeti ve hasar gösterilmez: şiddet formülü 38 depremlik sınavı geçemedi (D-040).
+
 **Yapmadıkları:** Varış süresi göstermez. Yayılma modeli, ayarda kullanılmayan yangınlardaki sınavı geçemedi (D-028); bu yüzden ekranda yalnız yön ve uzaklık var. Uzaklıklar OpenStreetMap'e göredir, sahada doğrulanmadı. Henüz giriş sistemi olmadığı için yalnız tatbikat açılabilir; operasyonel kullanım için değildir, orman idaresinin ve AFAD'ın yerine geçmez.
 
-Yöntem, varsayımlar ve kontroller: [docs/decisions.md](docs/decisions.md) (D-028–D-039).
+Yöntem, varsayımlar ve kontroller: [docs/decisions.md](docs/decisions.md) (D-028–D-041).
 
 ## Senaryo modu (Fethiye)
 

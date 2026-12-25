@@ -247,9 +247,9 @@ def single_exit() -> dict:
 
 @router.get("/incidents/{iid}/access")
 def incident_access(iid: int) -> dict:
-    """Olaydaki kapalı yollara ve çizilen sınıra göre çevredeki yerleşimlerin yol durumu."""
+    """Olaydaki kapalı yollara ve çizilen sınıra göre çevredeki (depremde ildeki) yerleşimlerin yol durumu."""
     i = incidents.get_incident(iid)
     ring = tuple(map(tuple, i["ring"])) if i["ring"] else None
     pts = list(ring or [(i["lon"], i["lat"])])
     rows = access(tuple(sorted(tuple(r["at"]) for r in i["roads"])), ring)
-    return {"osm_date": network()["osm_date"], "places": [r for r in rows if r["state"] != "ok" and min(_dist(tuple(r["at"]), p, p) for p in pts) <= AROUND_KM]}
+    return {"osm_date": network()["osm_date"], "places": [r for r in rows if r["state"] != "ok" and (i["hazard"] == "earthquake" or min(_dist(tuple(r["at"]), p, p) for p in pts) <= AROUND_KM)]}

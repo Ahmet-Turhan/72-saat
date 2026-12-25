@@ -292,3 +292,19 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **What:** after a change of wind, boundary or roads the tasks page lists the differences between the approved plan and the new proposals: new, changed, no longer needed. The operator applies them one by one or all at once and approves the plan again. This replaces the automatic update of road tasks from D-037, because the operator should see what changes.
 - **Rules:** tasks that were edited, added or unticked by the operator are not touched. A task that has already started keeps its record; its new version becomes a separate line.
 - **Printed form:** shrinks by up to 20% so that it stays on one page; a longer form continues on a second page.
+
+## D-040 Earthquake: no shaking intensity on screen, distance bands instead
+- **Test:** the intensity formula of Allen, Wald and Worden (2012) was compared with public "Did You Feel It?" reports (USGS) of 38 earthquakes in the region, 326 cells of 10 km (`scripts/check_shaking.py`, `reports/shaking_check.csv`). Rule fixed in advance: at least 80% of the reports inside the shown range, also where shaking is strong.
+- **Result: not passed.** The mean error is 0.74 intensity units, the same as a constant value (0.74) and slightly worse than distance alone (0.72). The ±1.4 range holds 84% of all reports but only 60% where the formula predicts 5 or more. A soil term did not help.
+- **What distance can say:** of two places whose distance to the focus differs at least 1.5 times and whose reports clearly differ (by 0.5 or more), the nearer one was shaken more in 93% of the pairs (1,352 pairs, 22 earthquakes).
+- **So:** settlements are grouped in bands by focus distance (limits at 1.5, 1.5² and 1.5³ times that of the nearest settlement). Inside a band the distance order means nothing, so the more populated place comes first.
+- **Limits:** the reports are uneven and there are few large events. In a large earthquake the fault breaks over tens of kilometres; from M 6.5 the screen says so and tells the operator to trust the field reports. An unknown depth is taken as 10 km. Both values are own choices.
+
+## D-041 Pilot: municipal earthquake desk (drills)
+- **Question on screen:** where to look first in the district. Order: places with a reported collapse or fire, places that could not be reached, then places not yet asked by band and population, then places with no collapse. No number of collapsed buildings or casualties: building age and type are not open data.
+- **Not used:** the number of buildings, because the population data are themselves derived from buildings and would count the same thing twice.
+- **Start:** from the lists of AFAD and USGS (merged, since AFAD keeps only recent weeks and either may lack an event), by hand, or the 25 April 1957 Fethiye earthquake (M 7.3, ISC-GEM) as a drill. The server writes the listed values itself. If a source does not answer, the screen says so.
+- **Field reports:** a collapse or fire marked on the map counts for the nearest settlement. A fire can be opened as a wildfire incident linked to the earthquake. Closed roads give the settlements without vehicle access (D-037).
+- **Assembly areas:** entered by the municipality; no open official list was found and OpenStreetMap has none in Fethiye.
+- **Tasks:** only municipal work under the regulation on disaster response services (2022). Search and rescue belongs to AFAD, evacuation orders to the governor and district governor, damage assessment to the ministry. From M 5.5 (own choice) a task asks to check the official tsunami warning; tsunami is not calculated.
+- **Not verified** with an officer. The full text of the national response plan (TAMP) could not be reached.

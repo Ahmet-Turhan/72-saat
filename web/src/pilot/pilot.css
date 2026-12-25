@@ -126,10 +126,22 @@ html, body, #root { height: 100%; }
 .pdialog__end { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 12px 22px; background: inherit; } :is(.pcard, .pwind) .pdialog__end { position: static; margin: 0; padding: 0; } .pdialog form { background: var(--p-card); }
 .ptask__units { margin: 4px 0 0; padding-inline-start: 18px; font-size: 0.9rem; } .punit__state { margin-top: 4px; } .punit__state b { font-weight: 500; }
 .pcount { display: inline-flex; align-items: center; gap: 4px; } .pcount button { inline-size: 44px; block-size: 44px; border: 1px solid var(--p-line2); border-radius: 6px; background: var(--p-card); color: inherit; font-size: 1.2rem; cursor: pointer; } .pcount output { min-width: 40px; text-align: center; }
+.pquakes { display: grid; gap: 2px; margin-left: 30px; padding-left: 12px; border-left: 2px solid var(--p-line); }
+.pquakef { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pquakef input { width: 100%; }
+.pquake { display: grid; gap: 10px; } .pquake > div > p { margin: 0; color: var(--p-ink2); } .pquake > :is(p, h2) { margin: 0; } .pquake progress { width: 100%; }
+.pchecks { list-style: none; margin: 0; padding: 0; display: grid; } .pchecks h3 { margin: 12px 0 4px; font-size: 0.95rem; color: var(--p-ink2); }
+.pchecks__row { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--p-line); } .pchecks__row > div { display: grid; gap: 2px; } .pchecks__row span { font-size: 0.92rem; color: var(--p-ink2); } .pchecks__row span.perr { color: var(--p-alert); }
+.pchecks__n { display: grid; place-items: center; inline-size: 28px; block-size: 28px; border-radius: 50%; background: var(--p-ink); color: var(--p-card); font-size: 0.9rem; } li:is([data-state="collapse"], [data-state="fire"]) .pchecks__n { background: var(--p-alert); } li[data-state="unreached"] .pchecks__n { background: #5b4a00; color: #fff; } li[data-state="ok"] .pchecks__n { background: var(--p-ok); }
+.pchecks__row .pseg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; } .pseg3 button { min-height: 44px; padding: 0 6px; border: 1px solid var(--p-line2); border-radius: 6px; background: var(--p-card); color: var(--p-ink); font-size: 0.9rem; font-weight: 500; cursor: pointer; } .pseg3 button:hover { background: var(--p-soft); }
+.pseg3 button[aria-pressed="true"] { background: var(--p-alert); border-color: var(--p-alert); color: var(--p-card); } .pseg3 button[data-k="ok"][aria-pressed="true"] { background: var(--p-ok); border-color: var(--p-ok); } .pseg3 button[data-k="unreached"][aria-pressed="true"] { background: var(--p-ink); border-color: var(--p-ink); }
+.pmarks__act { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: flex-end; }
+.pkey__epi { border-radius: 50%; border: 2.5px solid var(--p-ink) !important; background: radial-gradient(var(--p-ink) 30%, transparent 34%); } .pkey__m { display: inline-grid; place-items: center; inline-size: 18px; block-size: 18px; margin-inline-end: 5px; border-radius: 50%; background: #b3261e; color: #fff; font-size: 0.8rem; } .pkey:last-child .pkey__m { background: #5b4a00; }
+.pstartrow { display: flex; flex-wrap: wrap; gap: 10px; }
 .pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .pchips button { min-height: 38px; padding: 0 12px; }
 .pok { color: var(--p-ok); font-weight: 500; }
 
 @media (max-width: 900px) {
+  .pkey--wide { display: none; }
   .prose { top: 78px; } .prose .pcompass { width: 68px; height: 68px; } .ptabs { top: 0; margin: 0 -14px; padding: 0 4px; font-size: 0.95rem; }
   .pilot { height: auto; min-height: 100dvh; } .pilot h1 { font-size: 1.4rem; }
   .pproto { order: 5; } .pilot .ptop { padding: 8px 12px; }

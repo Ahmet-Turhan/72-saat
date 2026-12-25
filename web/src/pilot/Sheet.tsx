@@ -17,9 +17,21 @@ export function fitSheet(): void {
   e.classList.remove("psheet--measure"); e.style.width = ""; e.style.zoom = String(Math.round(z * 100) / 100);
 }
 
-export function Sheet({ info, incident, near, roads: exits, supply, forecast, shot, sat }: { info: MapInfo; incident: Incident; near: Near[]; roads: Roads | null; supply: Supply | null; forecast: Forecast | null; shot: string | null; sat: boolean }) {
-  const { plan, wind: w, units, progress, ring, roads } = incident, a = near[0], next = nextShift(w, forecast), front = near.filter((n) => n.downwind), to = hasDir(w) ? w.from_deg + 180 : null;
+/** Görev ve araç tabloları, imza yeri: yangın ve deprem formunda ortak. */
+export function SheetTasks({ incident: { plan, units, progress } }: { incident: Incident }) {
   const tasks = (plan?.items!.filter((t) => t.state === "ok") ?? []).sort((x, y) => phaseOf(x.id) - phaseOf(y.id));  // numara basılan sıraya göre
+  return <>
+    <h2>Görevler</h2>
+    <table className="psheet__tasks"><thead><tr><th>No</th><th>Görev</th><th>Kim</th><th>Durum / saat</th></tr></thead>
+      {PHASES.map((name, p) => { const list = tasks.filter((t) => phaseOf(t.id) === p); return list.length > 0 && <tbody key={name}><tr className="psheet__phase"><th colSpan={4}>{name}</th></tr>
+        {list.map((t) => { const s = progress[t.id]; return <tr key={t.id}><td>{tasks.indexOf(t) + 1}</td><td>{t.title}</td><td>{t.who}</td><td>{s && s.state !== "todo" && `${s.state === "done" ? "Bitti" : "Başladı"} ${clock(s.at)}`}</td></tr>; })}</tbody>; })}</table>
+    {units.length > 0 && <><h2>Ekip ve araçlar</h2><table className="psheet__tasks"><thead><tr><th>Ekip veya araç</th><th>Kurum</th><th>Yer</th><th>Durum / saat</th></tr></thead><tbody>{units.map((u) => <tr key={u.id}><td>{unitName(u)}</td><td>{u.owner}</td><td>{u.place}</td><td>{STATE[u.state]} {clock(u.at!)}</td></tr>)}</tbody></table></>}
+    <div className="psheet__sign"><p>Hazırlayan (görev, imza)</p><p>Teslim alan (görev, imza, saat)</p></div>
+  </>;
+}
+
+export function Sheet({ info, incident, near, roads: exits, supply, forecast, shot, sat }: { info: MapInfo; incident: Incident; near: Near[]; roads: Roads | null; supply: Supply | null; forecast: Forecast | null; shot: string | null; sat: boolean }) {
+  const { plan, wind: w, ring, roads } = incident, a = near[0], next = nextShift(w, forecast), front = near.filter((n) => n.downwind), to = hasDir(w) ? w.from_deg + 180 : null;
   return <article className="psheet">
     <header><div><p className="psheet__kind">Orman yangını durum ve görev formu</p><h1>Yangın {describe(info, [incident.lon, incident.lat])}</h1></div>
       <p className="psheet__mode"><strong>TATBİKAT</strong>gerçek olay değil</p></header>
@@ -45,12 +57,7 @@ export function Sheet({ info, incident, near, roads: exits, supply, forecast, sh
       <div><dt>Çıkış yolları (tahliye hazırlığı)</dt>{supply.ways.slice(0, 3).map((x) => <dd key={x.at.join()}>{x.name}: {x.km == null ? "açık araç yolu yok" : `${x.to} yönüne ${num(x.km)} km${via(x.roads.slice(0, 1))}`}</dd>)}
         {!supply.ways.length && <dd>5 km içinde, rüzgâr yönünde yerleşim yok</dd>}<small>Açık haritaya göre, sahada doğrulanmadı.</small></div>
     </dl>}
-    <h2>Görevler</h2>
-    <table className="psheet__tasks"><thead><tr><th>No</th><th>Görev</th><th>Kim</th><th>Durum / saat</th></tr></thead>
-      {PHASES.map((name, p) => { const list = tasks.filter((t) => phaseOf(t.id) === p); return list.length > 0 && <tbody key={name}><tr className="psheet__phase"><th colSpan={4}>{name}</th></tr>
-        {list.map((t) => { const s = progress[t.id]; return <tr key={t.id}><td>{tasks.indexOf(t) + 1}</td><td>{t.title}</td><td>{t.who}</td><td>{s && s.state !== "todo" && `${s.state === "done" ? "Bitti" : "Başladı"} ${clock(s.at)}`}</td></tr>; })}</tbody>; })}</table>
-    {units.length > 0 && <><h2>Ekip ve araçlar</h2><table className="psheet__tasks"><thead><tr><th>Ekip veya araç</th><th>Kurum</th><th>Yer</th><th>Durum / saat</th></tr></thead><tbody>{units.map((u) => <tr key={u.id}><td>{unitName(u)}</td><td>{u.owner}</td><td>{u.place}</td><td>{STATE[u.state]} {clock(u.at!)}</td></tr>)}</tbody></table></>}
-    <div className="psheet__sign"><p>Hazırlayan (görev, imza)</p><p>Teslim alan (görev, imza, saat)</p></div>
+    <SheetTasks incident={incident} />
     <p className="psheet__foot">Prototip, operasyonel kullanım için değildir. Plan onayı: {plan ? `${dayClock(plan.at)}, ${plan.role}, kimlik doğrulanmadı` : "yok"}. Tahliye kararı kaymakamlığın, söndürme yönetimi orman idaresinindir. Kişi sayıları tahmindir: yerleşik nüfus ve {monthName(incident.started_at)} ayında tesislerde konaklayanlar; ikinci konut, günübirlikçi ve kayıtsız kiralık ev dahil değil. Kaynaklar: Meta HRSL; Kültür ve Turizm Bakanlığı {info.visitors.year}; © OpenStreetMap (ODbL); ESA WorldCover 2021; Mapzen/AWS; Open-Meteo{sat ? "; Sentinel-2 cloudless 2024 EOX (CC BY-NC-SA 4.0)" : ""}.</p>
   </article>;
 }

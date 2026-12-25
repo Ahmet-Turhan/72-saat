@@ -28,7 +28,7 @@ export function TaskBoard({ incident, items, dirty, busy, edit, add, record, ass
       <Who value={own.who} set={(who) => setOwn({ ...own, who })} />
       <div className="pdialog__end"><button type="button" className="pbtn" onClick={() => setOwn(null)}>Vazgeç</button><button className="pbtn pbtn--main">Ekle</button></div>
     </form> : <button className="pbtn" onClick={() => setOwn({ title: "", who: "Nöbetçi görevli" })}>+ Kendi görevini ekle</button>)}
-    <p className="pnote">Öneriler yönetmelik, Muğla afet planı (İRAP) ve genel hazırlık işlerinden derlendi; bir görevliyle henüz doğrulanmadı.</p>
+    <p className="pnote">Öneriler {incident.quake ? "yönetmelik ve" : "yönetmelik, Muğla afet planı (İRAP) ve"} genel hazırlık işlerinden derlendi; bir görevliyle henüz doğrulanmadı.</p>
   </section>;
 }
 const Who = ({ value, set }: { value: Owner; set: (o: Owner) => void }) => <label className="pfield">Kim yapacak<select value={value} onChange={(e) => set(e.target.value as Owner)}>{DUTIES.map((d) => <option key={d}>{d}</option>)}</select></label>;

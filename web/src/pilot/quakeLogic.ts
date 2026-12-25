@@ -1,0 +1,97 @@
+// Deprem mantığı: yerleşimlerin kontrol sırası ve önerilen görevler. Sarsıntı şiddeti ve yıkım sayısı tahmin edilmez.
+import { describe, nearby, num, people, type Incident, type LonLat, type MapInfo, type Near, type OwnArea, type Quake, type Report, type ReportKind, type Roads } from "./data";
+import { away, inside, kmBearing } from "./geo";
+import type { Task } from "./tasks";
+
+/** Odak uzaklığı bu kattan az farklıysa hangi yerin daha çok sarsıldığı söylenemez (scripts/check_shaking.py). */
+export const STEP = 1.5;
+const NO_DEPTH = 10;   // derinlik bilinmiyorsa kabul, km
+export const BANDS = ["Merkeze en yakın kuşak", "İkinci kuşak", "Üçüncü kuşak", "Daha uzak"];
+export const KIND: Record<ReportKind, string> = { collapse: "Yıkık bina", fire: "Yangın", unreached: "Ulaşılamadı", ok: "Yıkım yok" };
+const RANK: Record<ReportKind | "none", number> = { collapse: 0, fire: 0, unreached: 1, none: 2, ok: 3 };
+
+export interface Check { n: Near; band: number; id: string; state: ReportKind | "none"; reports: Report[] }
+const depthOf = (q: Quake) => q.depth_km ?? NO_DEPTH;
+export const placeId = ([x, y]: LonLat) => `p-${Math.round(x * 1e5)}-${Math.round(y * 1e5)}`;
+
+/** İldeki yerleşimler, kontrol sırasıyla: önce bildirim gelen, sonra ulaşılamayan, sonra yakın kuşak; aynı kuşakta kalabalık olan önce. */
+export function checksOf(info: MapInfo, i: Incident): Check[] {
+  const q = i.quake!, near = nearby(info, i, null, Infinity), focus = (km: number) => Math.hypot(km, depthOf(q)), base = near.length ? focus(near[0].km) : 1;
+  const of = new Map<string, Report[]>();
+  for (const r of i.reports) {   // haritadaki işaret en yakın yerleşime yazılır
+    const id = r.id.startsWith("p-") ? r.id : near.length ? placeId(near.reduce((a, b) => (kmBearing(b.at, r.at).km < kmBearing(a.at, r.at).km ? b : a)).at) : "";
+    of.set(id, [...(of.get(id) ?? []), r]);
+  }
+  const size = (n: Near) => (n.pop ?? 0) + (n.guests?.[1] ?? 0);
+  return near.map((n) => {
+    const id = placeId(n.at), reports = of.get(id) ?? [], state = reports.map((r) => r.kind).sort((a, b) => RANK[a] - RANK[b])[0] ?? "none";
+    return { n, id, reports, state, band: Math.min(BANDS.length - 1, Math.floor(Math.log(focus(n.km) / base) / Math.log(STEP) + 1e-9)) };
+  }).sort((a, b) => RANK[a.state] - RANK[b.state] || a.band - b.band || size(b.n) - size(a.n));
+}
+/** Kuşak sınırlarının haritadaki yarıçapı (km). */
+export function bandRings(info: MapInfo, i: Incident): number[] {
+  const d = depthOf(i.quake!), base = Math.hypot(nearby(info, i, null, Infinity)[0]?.km ?? 0, d);
+  return [1, 2, 3].map((k) => Math.sqrt(Math.max(0, (base * STEP ** k) ** 2 - d * d)));
+}
+export const magText = (q: Quake) => `M ${q.mag.toLocaleString("tr-TR", { minimumFractionDigits: 1 })}`;
+export const depthText = (q: Quake) => (q.depth_km == null ? "derinliği bilinmiyor" : `${num(Math.round(q.depth_km))} km derinde`);
+export const quakeWhere = (info: MapInfo, q: Quake) => describe(info, [q.lon, q.lat]);
+export const sourceText = (q: Quake) => (q.source === "manual" ? "elle girildi" : q.source === "ISC-GEM" ? "tarihî deprem, ISC-GEM kataloğu" : `${q.source} listesinden`);
+/** Büyük depremde kırılan fay onlarca km sürer: merkez uzaklığı tek başına yanıltabilir. */
+export const isLong = (q: Quake) => q.mag >= 6.5;
+export const ringLine = (q: Quake, km: number): LonLat[] => Array.from({ length: 73 }, (_, k) => away([q.lon, q.lat], k * 5, km));
+export const inDistrict = (info: MapInfo, name: string | null, p: LonLat) => { const d = info.districts.find((x) => x.name === name); return !!d && inside(d.rings, p); };
+
+const list = (n: string[]) => `${n.slice(0, 3).join(", ")}${n.length > 3 ? ` ve ${n.length - 3} yer daha` : ""}`;
+/** Belediyenin yapabileceği işler. Haritadaki işaret komşu ilçeye düşse de bildirilir; aranacak yerler yalnız masanın ilçesindendir. Arama kurtarma AFAD'ın, tahliye talimatı vali ve kaymakamındır. */
+export function proposeQuakeTasks(info: MapInfo, i: Incident, all: Check[], roads: Roads | null, areas: OwnArea[]): Task[] {
+  const q = i.quake!, checks = all.filter((c) => c.n.district === i.district), by = (s: Check["state"]) => checks.filter((c) => c.state === s).map((c) => c.n.name), lost = by("unreached"), next = checks.filter((c) => c.state === "none").slice(0, 3);
+  const burning = [...new Set(all.filter((c) => c.reports.some((r) => r.kind === "fire")).map((c) => c.n.name))];
+  const collapsed = [...new Set(all.filter((c) => c.reports.some((r) => r.kind === "collapse")).map((c) => c.n.name))];
+  const hospitals = info.facilities.hospital.filter(([n, x, y]) => n && inDistrict(info, i.district, [x, y])).map(([n]) => n!), open = areas.filter((a) => inDistrict(info, i.district, [a.lon, a.lat])).map((a) => a.name);
+  const t: Task[] = [{
+    id: "haber", who: "Nöbetçi görevli", title: "Kaymakamlığı ve 112'yi ara, belediye afet masasının açıldığını bildir",
+    why: "Afette ilçede eşgüdümü kaymakam sağlar. Arama ve kurtarma AFAD'ın işidir; belediye bilgi, araç ve alan sağlar.", alt: "Hat yoksa kaymakamlığa bir görevli gönder" }, {
+    id: "artci", who: "Nöbetçi görevli", title: "Bütün ekiplere bildir: hasarlı binaya girilmeyecek",
+    why: "Büyük depremin ardından yıkıcı bir deprem daha olabilir. 1957'de Fethiye'de 7,1'lik depremden yaklaşık 7 saat sonra daha büyüğü oldu." }];
+  if (collapsed.length) t.push({
+    id: "yikim", who: "Nöbetçi görevli", units: ["afad", "ambulance", "loader"], title: `112'ye ve AFAD'a bildir, yıkım bildirilen yerler: ${list(collapsed)}`,
+    why: `Ekranda işaretlenen bildirimlere göre. Enkaza iş makinesi yalnız AFAD isterse ve gösterdiği yere sokulur.` });
+  if (burning.length) t.push({
+    id: "yangin", who: "Nöbetçi görevli", units: ["engine"], title: `Büyükşehir İtfaiyesi'ne bildir, yangın bildirilen yerler: ${list(burning)}`,
+    why: "Şehir içindeki yangını Büyükşehir İtfaiyesi söndürür. Ormana yakınsa orman idaresine de haber verilir." });
+  if (roads?.cut.length) t.push({
+    id: "mahsur", who: "Nöbetçi görevli", title: `Kaymakamlığa ve 112'ye bildir, araç yolu kalmayan yerler: ${list(roads.cut.map((e) => e.name))}`,
+    why: "İşaretlenen kapalı yollara göre buralara araç giremez.", alt: "Fen İşleri'nden kapalı yolu açmasını iste" });
+  if (lost.length) t.push({
+    id: "ulasilamayan", who: "Zabıta", units: ["patrol"], title: `Telefonla ulaşılamayan yerlere ekip gönder: ${list(lost)}`,
+    why: "Haber alınamaması iyi haber değildir: hat kesilmiş ya da yıkım büyük olabilir." });
+  if (next.length) t.push({
+    id: "yoklama", who: "Nöbetçi görevli", title: `Muhtarları sırayla ara, önce ${next.map((c) => c.n.name).join(", ")}`,
+    why: `${next.map((c) => `${c.n.name}: ${people(c.n)}`).join("; ")}. Sıra uzaklığa ve kişi sayısına göredir, hasar tahmini değildir. Yanıtı Durum bölümüne işaretleyin.` });
+  if (q.mag >= 5.5) t.push({
+    id: "kiyi", who: "Nöbetçi görevli", units: ["speaker"], title: "AFAD ve Kandilli'nin tsunami uyarısı var mı bak, varsa kıyının boşaltılması için kaymakamlığı ara",
+    why: "Denizdeki ya da kıyıya yakın büyük deprem tsunami yapabilir. Bu ekran tsunami hesaplamaz. Kıyıda kuvvetli sarsıntı hisseden kişi uyarı beklemeden yüksek yere çıkmalıdır." });
+  t.push({
+    id: "yol", who: "Fen İşleri", units: ["loader", "patrol"], title: "Ana yolları, köprüleri ve hastane yollarını dolaş, kapalı yeri bildir",
+    why: `Kapalı yol ekranda işaretlenince hangi yerleşimlerin yolsuz kaldığı hesaplanır.${roads?.one.length ? ` Tek çıkışı olan yerler: ${list(roads.one.map((e) => e.name))}.` : ""}` }, {
+    id: "toplanma", who: "Zabıta", units: ["patrol", "speaker"], title: open.length ? `Toplanma alanlarına görevli gönder: ${list(open)}` : "Toplanma alanlarına görevli gönder",
+    why: `Toplanma alanlarını belediye belirler (Afet ve Acil Durum Müdahale Hizmetleri Yönetmeliği, m.15/5).${open.length ? "" : " Ekranda bu ilçe için kayıtlı alan yok: resmî listeden Durum bölümüne ekleyin."}` }, {
+    id: "saglik", who: "Nöbetçi görevli", units: ["ambulance"], title: "Hastanelerin çalışıp çalışmadığını 112'den öğren",
+    why: hospitals.length ? `Haritada bu ilçede kayıtlı olanlar: ${list(hospitals)}. Kayıtlar eksik olabilir.` : "Haritada bu ilçede adı kayıtlı sağlık kuruluşu yok." }, {
+    id: "enerji", who: "Nöbetçi görevli", units: ["power"], title: "Yıkım olan yerlerde elektrik ve gazın kesilmesini dağıtım şirketlerinden iste",
+    why: "Kaçak ve kopuk hat yangın çıkarır. Kesintiyi dağıtım şirketi yapar." }, {
+    id: "su", who: "Fen İşleri", units: ["tanker"], title: "MUSKİ'den su şebekesinin durumunu öğren, içme suyu tankeri hazırla",
+    why: "Şebeke hasar görürse ilk gün içme suyu tankerle verilir." }, {
+    id: "oncelikli", who: "Sosyal Hizmetler", units: ["access"], title: "Yaşlı, engelli ve hastalar için araç ve görevli hazırla",
+    why: "Kimin yardıma ihtiyacı olduğunu muhtar bilir; ekrana kişi adı yazılmaz." }, {
+    id: "duyuru", who: "Basın", units: ["speaker"], title: "Kaymakamlığın onayladığı bilgiyi halka duyur",
+    why: "Hasarlı binaya girilmemesi, yolların boş bırakılması ve toplanma alanları duyurulur. Metin önce kaymakamlığa onaylatılır." }, {
+    id: "barinma", who: "Sosyal Hizmetler", units: ["supply"], title: "Geçici barınma alanını hazırla: su, tuvalet, aydınlatma",
+    why: "Geçici barınma alanlarının altyapısını belediyeler hazırlar (aynı yönetmelik, m.15/4). Çadırı AFAD ve Kızılay getirir." }, {
+    id: "hasar", who: "Fen İşleri", title: "Hasar tespit ekiplerine araç ve yol gösterecek görevli ayır",
+    why: "Hasar tespitini Çevre ve Şehircilik İl Müdürlüğü yapar; belediye binaya \"sağlam\" demez." }, {
+    id: "lojistik", who: "Sosyal Hizmetler", units: ["supply"], title: "Ekiplere ve toplanma alanlarına su, yemek ve yakıt gönder",
+    why: "Çalışma günlerce sürer." });
+  return t;
+}

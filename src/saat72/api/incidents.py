@@ -26,7 +26,7 @@ from pydantic import (
     model_validator,
 )
 
-from saat72.api import weather
+from saat72.api import quake, weather
 
 DB = Path(os.environ.get("SAAT72_DB", Path(__file__).resolve().parents[3] / "data/pilot/kayitlar.db"))
 BBOX = (27.0, 36.2, 30.0, 37.7)                    # Muğla ve çevresi
@@ -61,13 +61,29 @@ class Wind(_In):
     source: Literal["manual"] = "manual"
 
 
+class ManualQuake(_In):
+    """Elle girilen deprem. Derinlik bilinmiyorsa boş kalır."""
+    lon: Annotated[float, Field(ge=quake.BBOX[0], le=quake.BBOX[2])]
+    lat: Annotated[float, Field(ge=quake.BBOX[1], le=quake.BBOX[3])]
+    mag: Annotated[float, Field(ge=3, le=9)]
+    depth_km: Annotated[float, Field(ge=0, le=300)] | None = None
+
+
+class ListedQuake(_In):
+    """Listeden seçilen deprem: değerleri sunucu kaynaktan okur."""
+    event: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9-]{1,60}$")]
+
+
 class NewIncident(_In):
-    hazard: Literal["wildfire"] = "wildfire"
+    hazard: Literal["wildfire", "earthquake"] = "wildfire"
     mode: Literal["drill"]                         # gerçek olay, giriş ve yetki eklenene kadar kapalı
-    lon: Annotated[float, Field(ge=BBOX[0], le=BBOX[2])]
-    lat: Annotated[float, Field(ge=BBOX[1], le=BBOX[3])]
+    lon: Annotated[float, Field(ge=BBOX[0], le=BBOX[2])] | None = None
+    lat: Annotated[float, Field(ge=BBOX[1], le=BBOX[3])] | None = None
     started_at: AwareDatetime
     wind: Wind | Literal["forecast"] | None = None   # bilinmiyorsa boş kalır, uydurulmaz
+    quake: ManualQuake | ListedQuake | None = None
+    district: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None  # deprem masası hangi ilçenin
+    parent: int | None = None                      # bu olaya yol açan olay (deprem → yangın)
     role: Role = "Nöbetçi görevli"
 
     @field_validator("started_at")
@@ -76,6 +92,15 @@ class NewIncident(_In):
         if v > datetime.now(UTC) + timedelta(minutes=5):
             raise ValueError("start time is in the future")
         return v
+
+    @model_validator(mode="after")
+    def _by_hazard(self) -> NewIncident:
+        fire = self.hazard == "wildfire"
+        if fire and (self.lon is None or self.lat is None or self.quake or self.district):
+            raise ValueError("a wildfire needs a position and no earthquake values")
+        if not fire and (self.quake is None or self.lon is not None or self.lat is not None or self.wind is not None):
+            raise ValueError("an earthquake needs its own values only")
+        return self
 
 
 class PlanItem(_In):
@@ -114,6 +139,18 @@ class Progress(_In):
     state: Literal["todo", "doing", "done"]
 
 
+class Report(_In):
+    """Sahadan gelen bilgi: haritada işaretlenen yer ya da aranan yerleşimin durumu. Aynı `id` ile gelen son kayıt geçerlidir."""
+    id: Id
+    at: Point
+    place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    kind: Literal["collapse", "fire", "unreached", "ok"]
+    open: bool = True                              # False: kaldırıldı
+
+
+ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "report"}}   # öbür türün olayına yazılamaz
+
+
 def _crosses(ring: list[Point]) -> bool:
     """Sınır kendini kesiyor mu? Komşu olmayan kenar çiftleri denenir (en çok 200 köşe)."""
     side = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -125,20 +162,22 @@ def _crosses(ring: list[Point]) -> bool:
 
 class NewEntry(_In):
     """Günlüğe eklenebilen kayıtlar: rüzgâr, yangın sınırı, yol kapatma/açma, plan onayı, ekip/araç, görev durumu, kapatma."""
-    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close"]
+    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report"]
     role: Role = "Nöbetçi görevli"
     wind: Wind | Literal["forecast"] | None = None
     ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None
     road: Road | None = None
     unit: Unit | None = None
     task: Progress | None = None
+    quake: ManualQuake | ListedQuake | None = None
+    report: Report | None = None
     items: Annotated[list[PlanItem], Field(max_length=30)] | None = None
 
     @model_validator(mode="after")
     def _payload(self) -> NewEntry:
         if self.kind == "plan" and not any(i.state == "ok" for i in self.items or []):
             raise ValueError("a plan needs at least one approved task")
-        if self.kind in ("road", "unit", "task") and getattr(self, self.kind) is None:
+        if self.kind in ("road", "unit", "task", "quake", "report") and getattr(self, self.kind) is None:
             raise ValueError(f"{self.kind} is missing")
         if self.kind == "perimeter" and self.ring and _crosses(self.ring):
             raise ValueError("perimeter crosses itself")
@@ -173,8 +212,13 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
             **json.loads(r["data"])} for r in con.execute("SELECT * FROM log WHERE incident_id = ? ORDER BY id", (iid,))]
     last = lambda *kinds: next((e for e in reversed(log) if e["kind"] in kinds), None)
     roads = {e["road"]["id"]: e["road"] for e in log if e["kind"] == "road"}
-    newest = lambda kind: {e[kind]["id"]: {**e[kind], "at": e["at"]} for e in log if e["kind"] == kind}
-    return {**dict(row), "wind": last("open", "wind")["wind"], "ring": (last("perimeter") or {}).get("ring"),
+    newest = lambda kind: {e[kind]["id"]: {"at": e["at"], **e[kind]} for e in log if e["kind"] == kind}
+    row, start = dict(row), log[0]
+    q = last("quake") or (start if row["hazard"] == "earthquake" else None)
+    if q:                                          # düzeltilen merkez geçerlidir; ilk değer günlükte kalır
+        row |= {"lon": q["quake"]["lon"], "lat": q["quake"]["lat"]}
+    return {**row, "wind": last("open", "wind")["wind"], "quake": q and q["quake"], "district": start.get("district"), "parent": start.get("parent"),
+            "reports": [r for r in newest("report").values() if r["open"]], "ring": (last("perimeter") or {}).get("ring"),
             "roads": [r for r in roads.values() if r["closed"]], "plan": last("plan"), "units": list(newest("unit").values()),
             "progress": newest("task"), "closed": last("close") is not None, "log": log}
 
@@ -188,6 +232,16 @@ def _wind_of(w: Wind | str | None, lon: float, lat: float) -> dict | None:
     except weather.WeatherError as e:
         raise HTTPException(503, "weather forecast unavailable") from e
     return {**f["now"], "source": "forecast", "provider": f["provider"]}
+
+
+def _quake_of(q: ManualQuake | ListedQuake) -> dict:
+    """Listeden seçildiyse değerleri sunucu yazar: günlükte "AFAD" yazan deprem gerçekten oradan gelmiştir."""
+    if isinstance(q, ManualQuake):
+        return {**q.model_dump(), "source": "manual"}
+    e = quake.find(q.event)
+    if e is None:
+        raise HTTPException(503, "earthquake is not in the list any more")
+    return {**{k: e[k] for k in ("lon", "lat", "mag", "depth_km", "place", "at")}, "event": e["id"], "source": e["provider"]}
 
 
 @router.get("")
@@ -204,18 +258,26 @@ def get_incident(iid: int) -> dict:
 
 @router.post("", status_code=201)
 def open_incident(body: NewIncident) -> dict:
-    wind = _wind_of(body.wind, body.lon, body.lat)
+    data = {"wind": _wind_of(body.wind, body.lon, body.lat)}
+    if body.quake:
+        data |= {"quake": _quake_of(body.quake), "district": body.district}
+    lon, lat = (data["quake"]["lon"], data["quake"]["lat"]) if body.quake else (body.lon, body.lat)
     with _db() as con:
+        if body.parent is not None:
+            _read(con, body.parent)                # yoksa 404
+            data["parent"] = body.parent
         iid = con.execute("INSERT INTO incident(hazard, mode, lon, lat, started_at, created_at) VALUES (?,?,?,?,?,?)",
-                          (body.hazard, body.mode, body.lon, body.lat, body.started_at.astimezone(UTC).isoformat(timespec="seconds"),
+                          (body.hazard, body.mode, lon, lat, body.started_at.astimezone(UTC).isoformat(timespec="seconds"),
                            _now())).lastrowid
-        _add(con, iid, body.role, "open", {"wind": wind})
+        _add(con, iid, body.role, "open", data)
         return _read(con, iid)
 
 
 @router.post("/{iid}/log", status_code=201)
 def add_entry(iid: int, body: NewEntry) -> dict:
-    wind = None
+    wind = shock = None
+    if body.kind == "quake":
+        shock = _quake_of(body.quake)
     if body.kind == "wind":                        # ağ isteği veritabanı kilidi alınmadan yapılır
         i = get_incident(iid)
         wind = _wind_of(body.wind, i["lon"], i["lat"])
@@ -224,9 +286,11 @@ def add_entry(iid: int, body: NewEntry) -> dict:
         now = _read(con, iid)
         if now["closed"]:
             raise HTTPException(409, "incident is closed")
+        if any(body.kind in kinds for h, kinds in ONLY.items() if h != now["hazard"]):
+            raise HTTPException(409, "entry does not fit this kind of incident")
         if body.task and body.task.id not in {i["id"] for i in (now["plan"] or {}).get("items", []) if i["state"] == "ok"}:
             raise HTTPException(409, "task is not in the approved plan")
-        data = {"wind": {"wind": wind}, "close": {}, "perimeter": {"ring": body.ring},
+        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "close": {}, "perimeter": {"ring": body.ring},
                 "road": {"road": body.road.model_dump() if body.road else None},
                 "plan": {"items": [i.model_dump() for i in body.items or []]},
                 "unit": {"unit": body.unit.model_dump() if body.unit else None}, "task": {"task": body.task.model_dump() if body.task else None}}[body.kind]
