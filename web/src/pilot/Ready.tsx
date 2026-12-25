@@ -2,11 +2,13 @@
 import { useState, type ReactNode } from "react";
 import { num, rough, type Access, type LonLat, type MapInfo, type OwnArea } from "./data";
 import { Areas } from "./Quake";
+import { ShoreReady, ShoreSources } from "./Shore";
+import { shoreOf, shoreSum } from "./coast";
 import { LIST_DATE, ODD, OFFICIAL, READY, areaName, farPlaces, singleIn, sites, type Site } from "./readiness";
 
 const est = <span className="src src--forecast">tahmin</span>;
 const pct = (a: number) => Math.round((a / READY.people) * 100);
-export function ReadyScreen({ info, single, areas, setAreas, go, add, onQuake, onBack, showExits }: { info: MapInfo; single: Access | null; areas: OwnArea[]; setAreas: (l: OwnArea[]) => void; go: (p: LonLat, zoom?: number) => void; add: () => void; onQuake: () => void; onBack: () => void; showExits: (v: boolean) => void }) {
+export function ReadyScreen({ info, single, areas, setAreas, go, add, onQuake, onBack, showExits, showCoast }: { info: MapInfo; single: Access | null; areas: OwnArea[]; setAreas: (l: OwnArea[]) => void; go: (p: LonLat, zoom?: number) => void; add: () => void; onQuake: () => void; onBack: () => void; showExits: (v: boolean) => void; showCoast: (v: boolean) => void }) {
   const [all, setAll] = useState(false), d = READY.district, far = farPlaces(info), hospitals = sites(info, "hospital", d), stations = sites(info, "fire_station", d), exits = single ? singleIn(info, single, d) : null;
   const soft = OFFICIAL.filter((a) => a.soft).length, holes = [0, 1, 2].map((k) => READY.boreholes.filter((b) => b[2] === k).length);
   const siteList = (l: Site[]) => <ul className="proute">{l.map((s) => <li key={s.at.join()}><div><button type="button" className="plink" onClick={() => go(s.at)}>{s.name}</button><span>{s.soft ? "yumuşak ova zemininde" : "ova zemini dışında"}</span></div></li>)}</ul>;
@@ -31,6 +33,7 @@ export function ReadyScreen({ info, single, areas, setAreas, go, add, onQuake, o
       <p>Haritadaki siyah çerçeveli noktalar gerçek ölçümdür: 40 sondajın {holes[0]} tanesinde sıvılaşma beklenmiyor, {holes[1]} tanesinde düşük, {holes[2]} tanesinde orta ya da yüksek (7,0 büyüklüğünde deprem varsayımı, 2016).</p>
       <p className="pwarn">İki çalışma tam uyuşmuyor. 2016'daki, riski çoğu yerde düşük buldu. 256 sondajlı 2025 çalışması kıyıya doğru çok yükseğe çıktığını bildirdi; onun haritası açık değil. Bir parsel için karar, zemin etüdüyle verilir.</p>
       <p className="pnote">Boyalı yer olmayan bir nokta güvenli demek değildir: tahmin, küçük vadi tabanlarını ve yamaç eteklerini kaçırıyor. Açık alanda toplanmaya zemin engel değildir.</p></>)}
+    {box("Kıyı ve tsunami", `Alçak kıyıda ${rough(shoreSum(shoreOf(info, d, 1)).people)} kişi ve ${OFFICIAL.filter((a) => a.coast === "low").length} toplanma alanı var`, <ShoreReady info={info} district={d} go={go} />, showCoast)}
     {box("Hastane ve sağlık ocağı", `Haritada ${hospitals.length} yer kayıtlı`, <>{siteList(hospitals)}<p className="pnote">Açık haritadan, eksik olabilir. Binaların depreme dayanıklılığı bilinmiyor.</p></>)}
     {box("İtfaiye", `${stations.length} istasyon`, siteList(stations))}
     {box("Tek çıkışı olan yerler", exits ? `${exits.length} yerleşim, yolu kapanırsa araç giremez` : "Yükleniyor…", <><p>{exits?.map((e, k) => <span key={e.at.join()}>{k > 0 && ", "}<button type="button" className="plink" onClick={() => go(e.at, 13)}>{e.name}</button></span>)}</p><p className="pnote">Yollar haritada mor görünüyor. Açık haritaya göre; köprülerin dayanıklılığı bilinmiyor.</p></>, showExits)}
@@ -45,6 +48,7 @@ export function ReadyScreen({ info, single, areas, setAreas, go, add, onQuake, o
       <li>Uzakta oturanlar: Meta HRSL nüfus tahmini (30 m) ile en yakın alana kuş uçuşu uzaklık. Yürüme yolu daha uzundur. Yazın konaklayanlar dahil değil; ilçe toplamı {num(READY.people)} kişi.</li>
       <li>Ova zemini: 300 m'lik alanda ortalama eğim %5'in altında olan yerler (sınır: Wald ve Allen, 2007). Fethiye'nin yayımlanmış jeoloji haritasıyla sınandı: genç çökellerin %74'ünü buldu (hedef %80 idi, tutmadı), kayayı yanlış işaretlemedi (hedef en çok %20).</li>
       <li>Sondajlar: Işık, Ünsal, Gürbüz ve Şişman (2016), Gazi Üniv. Müh. Mim. Fak. Dergisi 31(4). Yerleri makaledeki şekilden okundu, 100 metre kadar kayabilir. İki yöntemden yüksek çıkanı alındı.</li>
+      <ShoreSources />
       <li>2025 çalışması: Türe ve Çelikkollu, EGU25-103.</li></ul></details>
     <div className="papprove"><button className="pbtn pbtn--main" onClick={onQuake}>Deprem tatbikatı başlat</button></div>
   </>;

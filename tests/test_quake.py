@@ -97,6 +97,19 @@ def test_quake_can_start_before_its_size_is_known(client):
         assert client.post("/api/incidents", json=bad).status_code == 422
 
 
+def test_tsunami_warning_is_kept_with_its_time_and_only_for_earthquakes(client):
+    i = client.post("/api/incidents", json={**BASE, "lon": 29.11, "lat": 36.62}).json()
+    url = f"/api/incidents/{i['id']}/log"
+    assert i["shore"] is None
+    r = client.post(url, json={"kind": "shore", "shore": "warning"}).json()
+    assert r["shore"] == {"state": "warning", "at": r["log"][-1]["at"]}
+    r = client.post(url, json={"kind": "shore", "shore": "none"}).json()
+    assert r["shore"]["state"] == "none" and [e.get("shore") for e in r["log"]] == [None, "warning", "none"]
+    assert client.post(url, json={"kind": "shore"}).status_code == client.post(url, json={"kind": "shore", "shore": "20 dakika"}).status_code == 422
+    fire = client.post("/api/incidents", json={"mode": "drill", "lon": 29.1, "lat": 36.6, "started_at": NOW}).json()["id"]
+    assert client.post(f"/api/incidents/{fire}/log", json={"kind": "shore", "shore": "warning"}).status_code == 409
+
+
 def test_last_report_counts_and_all_stay_in_the_log(client):
     url = f"/api/incidents/{client.post('/api/incidents', json={**BASE, 'quake': MANUAL}).json()['id']}/log"
     client.post(url, json={"kind": "report", "report": SPOT})

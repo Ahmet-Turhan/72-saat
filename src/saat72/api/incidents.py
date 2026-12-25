@@ -159,7 +159,7 @@ class Report(_In):
         return self
 
 
-ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "report"}, "flood": {"report"}}   # başka türün kaydı yazılamaz
+ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "report", "shore"}, "flood": {"report"}}   # başka türün kaydı yazılamaz
 REPORTS = {"earthquake": {"collapse", "fire", "unreached", "ok"}, "flood": {"flooded", "landslide", "trapped", "unreached", "ok"}}
 
 
@@ -174,7 +174,7 @@ def _crosses(ring: list[Point]) -> bool:
 
 class NewEntry(_In):
     """Günlüğe eklenebilen kayıtlar: rüzgâr, yangın sınırı, yol kapatma/açma, plan onayı, ekip/araç, görev durumu, kapatma."""
-    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report"]
+    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report", "shore"]
     role: Role = "Nöbetçi görevli"
     wind: Wind | Literal["forecast"] | None = None
     ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None
@@ -183,13 +183,14 @@ class NewEntry(_In):
     task: Progress | None = None
     quake: ManualQuake | ListedQuake | None = None
     report: Report | None = None
+    shore: Literal["warning", "none"] | None = None   # AFAD ya da Kandilli'nin tsunami uyarısı; kalkınca "none"
     items: Annotated[list[PlanItem], Field(max_length=30)] | None = None
 
     @model_validator(mode="after")
     def _payload(self) -> NewEntry:
         if self.kind == "plan" and not any(i.state == "ok" for i in self.items or []):
             raise ValueError("a plan needs at least one approved task")
-        if self.kind in ("road", "unit", "task", "quake", "report") and getattr(self, self.kind) is None:
+        if self.kind in ("road", "unit", "task", "quake", "report", "shore") and getattr(self, self.kind) is None:
             raise ValueError(f"{self.kind} is missing")
         if self.kind == "perimeter" and self.ring and _crosses(self.ring):
             raise ValueError("perimeter crosses itself")
@@ -232,7 +233,7 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
     return {**row, "wind": last("open", "wind")["wind"], "quake": q and q["quake"], "district": start.get("district"), "parent": start.get("parent"),
             "reports": [r for r in newest("report").values() if r["open"]], "ring": (last("perimeter") or {}).get("ring"),
             "roads": [r for r in roads.values() if r["closed"]], "plan": last("plan"), "units": list(newest("unit").values()),
-            "progress": newest("task"), "closed": last("close") is not None, "log": log}
+            "progress": newest("task"), "shore": (e := last("shore")) and {"state": e["shore"], "at": e["at"]}, "closed": last("close") is not None, "log": log}
 
 
 def _wind_of(w: Wind | str | None, lon: float, lat: float) -> dict | None:
@@ -305,7 +306,7 @@ def add_entry(iid: int, body: NewEntry) -> dict:
             raise HTTPException(409, "entry does not fit this kind of incident")
         if body.task and body.task.id not in {i["id"] for i in (now["plan"] or {}).get("items", []) if i["state"] == "ok"}:
             raise HTTPException(409, "task is not in the approved plan")
-        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "close": {}, "perimeter": {"ring": body.ring},
+        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "shore": {"shore": body.shore}, "close": {}, "perimeter": {"ring": body.ring},
                 "road": {"road": body.road.model_dump() if body.road else None},
                 "plan": {"items": [i.model_dump() for i in body.items or []]},
                 "unit": {"unit": body.unit.model_dump() if body.unit else None}, "task": {"task": body.task.model_dump() if body.task else None}}[body.kind]

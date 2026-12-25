@@ -1,6 +1,7 @@
 // Depreme hazırlık verisi (scripts/build_readiness.py): resmî toplanma alanları, onlara uzak oturanlar, yumuşak ova zemini, sondajlar.
 import { nearest, num, rough, type Access, type Exit, type LonLat, type MapInfo, type OwnArea } from "./data";
 import { kmBearing } from "./geo";
+import { levelOf, type Level } from "./coast";
 import { inDistrict } from "./quakeLogic";
 import raw from "./hazirlik.json";
 
@@ -13,8 +14,8 @@ interface Ready {
 }
 export const READY = raw as unknown as Ready;
 /** Toplanma alanı: resmî listeden (hood dolu) ya da görevlinin eklediği (own: kayıt numarası). */
-export interface SafeArea { name: string; hood: string | null; lon: number; lat: number; soft: boolean; own?: number }
-export const OFFICIAL: SafeArea[] = READY.areas.map(([name, hood, lon, lat, soft]) => ({ name, hood, lon, lat, soft: !!soft }));
+export interface SafeArea { name: string; hood: string | null; lon: number; lat: number; soft: boolean; own?: number; coast?: Level }   // coast: yalnız resmî alanlarda bilinir
+export const OFFICIAL: SafeArea[] = READY.areas.map(([name, hood, lon, lat, soft], k) => ({ name, hood, lon, lat, soft: !!soft, coast: levelOf(k) }));
 export const ODD = READY.odd.map((k) => OFFICIAL[k]);
 export const LIST_DATE = new Date(`${READY.list_date}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
 export const withOfficial = (own: OwnArea[]): SafeArea[] => [...OFFICIAL, ...own.map((a) => ({ name: a.name, hood: null, lon: a.lon, lat: a.lat, soft: false, own: a.id }))];

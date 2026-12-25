@@ -1,7 +1,8 @@
 // Deprem mantığı: yerleşimlerin kontrol sırası ve önerilen görevler. Sarsıntı aralık olarak tahmin edilir; yıkım sayısı tahmin edilmez.
-import { describe, nearby, num, people, type Incident, type LonLat, type MapInfo, type Near, type OwnArea, type Quake, type Report, type ReportKind, type Roads } from "./data";
+import { describe, monthOf, nearby, num, people, type Incident, type LonLat, type MapInfo, type Near, type OwnArea, type Quake, type Report, type ReportKind, type Roads } from "./data";
 import { away, inside, kmBearing, touches } from "./geo";
 import type { Task } from "./tasks";
+import { isLowSite, shoreOf } from "./coast";
 import { OFFICIAL, areaName, isListed, nearestArea, withOfficial } from "./readiness";
 
 /** Odak uzaklığı bu kattan az farklıysa hangi yerin daha çok sarsıldığı söylenemez (scripts/check_shaking.py). */
@@ -65,17 +66,30 @@ export const inDistrict = (info: MapInfo, name: string | null, p: LonLat) => { c
 const list = (n: string[]) => `${n.slice(0, 3).join(", ")}${n.length > 3 ? ` ve ${n.length - 3} yer daha` : ""}`;
 /** Belediyenin yapabileceği işler. Haritadaki işaret komşu ilçeye düşse de bildirilir; aranacak yerler yalnız masanın ilçesindendir. Arama kurtarma AFAD'ın, tahliye talimatı vali ve kaymakamındır. */
 export function proposeQuakeTasks(info: MapInfo, i: Incident, all: Check[], roads: Roads | null, areas: OwnArea[]): Task[] {
-  const q = i.quake, checks = all.filter((c) => c.n.district === i.district), by = (s: Check["state"]) => checks.filter((c) => c.state === s).map((c) => c.n.name), lost = by("unreached"), next = checks.filter((c) => c.state === "none").slice(0, 3);
+  const q = i.quake, checks = all.filter((c) => c.n.district === i.district), by = (s: Check["state"]) => checks.filter((c) => c.state === s).map((c) => c.n.name), lost = by("unreached");
   const burning = [...new Set(all.filter((c) => c.reports.some((r) => r.kind === "fire")).map((c) => c.n.name))];
   const collapsed = [...new Set(all.filter((c) => c.reports.some((r) => r.kind === "collapse")).map((c) => c.n.name))];
   const hospitals = info.facilities.hospital.filter(([n, x, y]) => n && inDistrict(info, i.district, [x, y])).map(([n]) => n!), listed = isListed(i.district);
   // görevli önce en kalabalık üç yere en yakın alanlara gider; her bildirimde değişmesin diye arama sırasına bağlanmaz
-  const open = withOfficial(areas).filter((a) => inDistrict(info, i.district, [a.lon, a.lat])), first = [...new Set([...checks].sort((a, b) => (b.n.pop ?? 0) - (a.n.pop ?? 0)).slice(0, 3).map((c) => nearestArea(open, c.n.at)).filter((x) => !!x).map((x) => areaName(x.a)))];
+  const warned = i.shore?.state === "warning", shore = warned ? shoreOf(info, i.district, info.visitors.months[monthOf(i.started_at)]) : [], wards = info.facilities.hospital.filter(([n, x, y]) => n && isLowSite("hospital", [x, y]) && inDistrict(info, i.district, [x, y])).map(([n]) => n!).sort((a, b) => Number(/devlet/i.test(b)) - Number(/devlet/i.test(a)));
+  // uyarı varken önce kıyıdaki muhtarlar aranır
+  const rank = (c: Check) => { const k = shore.findIndex((p) => p.at.join() === c.n.at.join()); return k < 0 ? Infinity : k; }, waiting = checks.filter((c) => c.state === "none"), next = (warned ? [...waiting].sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b))) : waiting).slice(0, 3);
+  const open = withOfficial(areas).filter((a) => inDistrict(info, i.district, [a.lon, a.lat]) && !(warned && a.coast !== "high")), first = [...new Set([...checks].sort((a, b) => (b.n.pop ?? 0) - (a.n.pop ?? 0)).slice(0, 3).map((c) => nearestArea(open, c.n.at)).filter((x) => !!x).map((x) => areaName(x.a)))];
   const t: Task[] = [{
     id: "haber", who: "Nöbetçi görevli", title: "Kaymakamlığı ve 112'yi ara, belediye afet masasının açıldığını bildir",
     why: "Afette ilçede eşgüdümü kaymakam sağlar. Arama ve kurtarma AFAD'ın işidir; belediye bilgi, araç ve alan sağlar.", alt: "Hat yoksa kaymakamlığa bir görevli gönder" }, {
     id: "artci", who: "Nöbetçi görevli", title: "Bütün ekiplere bildir: hasarlı binaya girilmeyecek",
     why: "Büyük depremin ardından yıkıcı bir deprem daha olabilir. 1957'de Fethiye'de 7,1'lik depremden yaklaşık 7 saat sonra daha büyüğü oldu." }];
+  if (warned) t.splice(0, 1, {
+    id: "tsunami", who: "Nöbetçi görevli", title: "Kaymakamlığı ve 112'yi hemen ara: tsunami uyarısı var, afet masası açıldı, kıyı boşaltılacak mı?",
+    why: `Kararı kaymakam ya da vali verir. ${shore.length ? `Kıyıdaki kalabalık yerler: ${shore.slice(0, 4).map((p) => p.name).join(", ")}. ` : ""}Yakın bir depremde dalga 20 dakika içinde gelebilir.`, alt: "Hat yoksa telsizle ya da en yakın kolluk ekibiyle ilet" }, {
+    id: "kiyiduyuru", who: "Zabıta", units: ["speaker"], title: "Alçak kıyıya girmeden hoparlörle duyur: denizden uzaklaş, yürüyerek yükseğe çık",
+    why: "Kaymakamlığın kararıyla duyurulur. Camiden ve belediye hoparlöründen de söylenebilir. Yükseğe yetişemeyen, sağlam ve yüksek bir binanın üst katlarına çıkar." }, {
+    id: "kiyiekip", who: "Nöbetçi görevli", title: "Bütün ekipleri alçak kıyıdan çek, uyarı resmen kalkana kadar kimseyi gönderme",
+    why: "Birden çok dalga gelir ve ilki en büyüğü olmayabilir. Yol denetimi ve toplanma alanı işleri önce yüksek yerlerde yapılır." });
+  if (warned && wards.length) t.push({
+    id: "kiyisaglik", who: "Nöbetçi görevli", units: ["ambulance"], title: `Alçak kıyıda görünen sağlık yerlerini 112'ye bildir: ${list(wards)}`,
+    why: "Araziden tahmine göre alçak kıyıdalar. Hastaların taşınmasına ya da üst kata alınmasına sağlık yöneticileri karar verir." });
   if (!q) t.push({
     id: "buyukluk", who: "Nöbetçi görevli", title: "Depremin büyüklüğünü ve yerini AFAD'dan öğren, ekrana ekle",
     why: "deprem.afad.gov.tr adresinde birkaç dakika içinde yayımlanır. Eklenince sarsıntı tahmini ve merkeze göre arama sırası gelir. Aramalar bunu beklemez.", alt: "İnternet yoksa 112'den ya da AFAD İl Müdürlüğü'nden sor" });
@@ -92,16 +106,16 @@ export function proposeQuakeTasks(info: MapInfo, i: Incident, all: Check[], road
     id: "ulasilamayan", who: "Zabıta", units: ["patrol"], title: `Telefonla ulaşılamayan yerlere ekip gönder: ${list(lost)}`,
     why: "Haber alınamaması iyi haber değildir: hat kesilmiş ya da yıkım büyük olabilir." });
   if (next.length) t.push({
-    id: "yoklama", who: "Nöbetçi görevli", title: `Muhtarları sırayla ara, önce ${next.map((c) => c.n.name).join(", ")}`,
-    why: `${next.map((c) => `${c.n.name}: ${people(c.n)}`).join("; ")}. Sıra ${q ? "uzaklığa ve " : ""}kişi sayısına göredir, hasar tahmini değildir. Yanıtı Durum bölümüne işaretleyin.` });
-  if (!q || q.mag >= 5.5) t.push({
-    id: "kiyi", who: "Nöbetçi görevli", units: ["speaker"], title: "AFAD ve Kandilli'nin tsunami uyarısı var mı bak, varsa kıyının boşaltılması için kaymakamlığı ara",
-    why: "Denizdeki ya da kıyıya yakın büyük deprem tsunami yapabilir. Bu ekran tsunami hesaplamaz. Kıyıda kuvvetli sarsıntı hisseden kişi uyarı beklemeden yüksek yere çıkmalıdır." });
+    id: "yoklama", who: "Nöbetçi görevli", title: `${warned && shore.length ? "Önce kıyıdaki muhtarları ara" : "Muhtarları sırayla ara, önce"}${warned && shore.length ? ":" : ""} ${next.map((c) => c.n.name).join(", ")}`,
+    why: `${next.map((c) => `${c.n.name}: ${people(c.n)}`).join("; ")}. ${warned && shore.length ? "Sıra alçak kıyıdaki kişi sayısına göredir." : `Sıra ${q ? "uzaklığa ve " : ""}kişi sayısına göredir, hasar tahmini değildir.`} Yanıtı Durum bölümüne işaretleyin.` });
+  if (!warned && i.shore?.state !== "none" && (!q || q.mag >= 5.5)) t.push({
+    id: "kiyi", who: "Nöbetçi görevli", units: ["speaker"], title: "AFAD ve Kandilli'nin tsunami uyarısı var mı bak, varsa ekrana işaretle",
+    why: "Denizdeki ya da kıyıya yakın büyük deprem tsunami yapabilir. Uyarı işaretlenince kıyı görevleri gelir. Kıyıda kuvvetli sarsıntı hisseden kişi uyarı beklemeden yüksek yere çıkmalıdır." });
   t.push({
     id: "yol", who: "Fen İşleri", units: ["loader", "patrol"], title: "Ana yolları, köprüleri ve hastane yollarını dolaş, kapalı yeri bildir",
     why: `Kapalı yol ekranda işaretlenince hangi yerleşimlerin yolsuz kaldığı hesaplanır.${roads?.one.length ? ` Tek çıkışı olan yerler: ${list(roads.one.map((e) => e.name))}.` : ""}` }, {
-    id: "toplanma", who: "Zabıta", units: ["patrol", "speaker"], title: first.length ? `Toplanma alanlarına görevli gönder, önce: ${first.join(", ")}` : "Toplanma alanlarına görevli gönder",
-    why: `Toplanma alanlarını belediye belirler (Afet ve Acil Durum Müdahale Hizmetleri Yönetmeliği, m.15/5).${listed ? ` İlçede ${OFFICIAL.length} resmî alan var; yazılanlar en kalabalık yerlere en yakın olanlar.` : open.length ? "" : " Ekranda bu ilçe için kayıtlı alan yok: resmî listeden Durum bölümüne ekleyin."}` }, {
+    id: "toplanma", who: "Zabıta", units: ["patrol", "speaker"], title: first.length ? `${warned ? "Yüksekteki toplanma" : "Toplanma"} alanlarına görevli gönder, önce: ${first.join(", ")}` : "Toplanma alanlarına görevli gönder",
+    why: `Toplanma alanlarını belediye belirler (Afet ve Acil Durum Müdahale Hizmetleri Yönetmeliği, m.15/5).${listed ? (warned ? " Uyarı sürerken alçak kıyıdaki alanlara kimse yönlendirilmez; haritada × ile görünüyorlar." : ` İlçede ${OFFICIAL.length} resmî alan var; yazılanlar en kalabalık yerlere en yakın olanlar.`) : open.length ? "" : " Ekranda bu ilçe için kayıtlı alan yok: resmî listeden Durum bölümüne ekleyin."}` }, {
     id: "saglik", who: "Nöbetçi görevli", units: ["ambulance"], title: "Hastanelerin çalışıp çalışmadığını 112'den öğren",
     why: hospitals.length ? `Haritada bu ilçede kayıtlı olanlar: ${list(hospitals)}. Kayıtlar eksik olabilir.` : "Haritada bu ilçede adı kayıtlı sağlık kuruluşu yok." }, {
     id: "enerji", who: "Nöbetçi görevli", units: ["power"], title: "Yıkım olan yerlerde elektrik ve gazın kesilmesini dağıtım şirketlerinden iste",

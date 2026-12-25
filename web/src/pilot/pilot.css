@@ -190,3 +190,7 @@ html, body, #root { height: 100%; }
   .psheet { display: block; }
 }
 @media (max-width: 900px) { .psteps .pkey--holes { white-space: normal; flex-wrap: wrap; } }
+/* kıyı bölümü */
+.pshore { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--p-line2); border-inline-start: 6px solid #005cc8; border-radius: 6px; background: var(--p-card); } .pshore[data-on] { border-color: var(--p-alert); } .pshore :is(h2, h3, p) { margin: 0; }
+.pseg3--two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .pshore__areas summary { cursor: pointer; font-weight: 500; } .pshore__areas > ul:not(.proute) { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.pkey__coast { background: rgb(0 92 200 / .5); } .pkey__area.pkey__area--low { background: #c2182b; font-size: 1rem; } .pkey__area.pkey__area--up { background: #0b3f8c; color: #fff; }

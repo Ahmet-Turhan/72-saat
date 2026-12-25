@@ -18,7 +18,7 @@ export type WindIn = { from_deg: number; kmh: number } | "forecast" | null;
 export interface Forecast { provider: string; fetched_at: string; now: Wind & { valid_at: string }; hours: (Wind & { valid_at: string })[] }
 export interface Road { id: string; at: LonLat; name: string | null; closed: boolean }
 export interface PlanItem { id: string; title: string; who: Owner; state: "ok" | "off"; edited: boolean }
-export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report"; quake?: Quake; report?: Report; district?: string; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
+export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report" | "shore"; shore?: "warning" | "none"; quake?: Quake; report?: Report; district?: string; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
 /** Deprem: değerler AFAD/USGS listesinden ya da elle. Derinlik bilinmiyorsa null. */
 export interface Quake { lon: number; lat: number; mag: number; depth_km: number | null; source: string; place?: string; at?: string | null }
 export interface QuakeEvent { id: string; provider: string; at: string; mag: number; depth_km: number | null; lon: number; lat: number; place: string }
@@ -30,13 +30,14 @@ export interface Report { id: string; at: LonLat; place: string; kind: ReportKin
 export interface OwnArea { id: number; name: string; lon: number; lat: number }
 export interface Incident {
   hazard: "wildfire" | "earthquake" | "flood"; quake: Quake | null; district: string | null; parent: number | null; reports: Report[];
+  shore: { state: "warning" | "none"; at: string } | null;  // resmî tsunami uyarısı; boş: henüz sorulmadı
   id: number; mode: "drill"; lon: number; lat: number; started_at: string; created_at: string;
   wind: Wind | null; ring: LonLat[] | null; roads: Road[]; plan: LogEntry | null; closed: boolean;
   units: Unit[]; progress: Record<string, { id: string; state: "todo" | "doing" | "done"; at: string }>; log: LogEntry[];
 }
 
 /** Günlüğe eklenen kayıt. */
-export type Entry = { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" } | { kind: "quake"; quake: QuakeIn } | { kind: "report"; report: Report };
+export type Entry = { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" } | { kind: "quake"; quake: QuakeIn } | { kind: "report"; report: Report } | { kind: "shore"; shore: "warning" | "none" };
 
 async function call<T>(url: string, body?: object, method = body ? "POST" : "GET"): Promise<T> {
   const r = await fetch(url, body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method });
@@ -111,13 +112,13 @@ const nf = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
 export const num = (v: number) => nf.format(v);
 /** Kişi tahminleri yuvarlanır (yanlış kesinlik vermesin). */
 export const rough = (v: number) => nf.format(v >= 10000 ? Math.round(v / 500) * 500 : v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10);
-const span = (a: number, b: number) => (rough(a) === rough(b) ? `yaklaşık ${rough(a)}` : `${rough(a)}–${rough(b)}`);
+export const span = (a: number, b: number) => (rough(a) === rough(b) ? `yaklaşık ${rough(a)}` : `${rough(a)}–${rough(b)}`);
 /** Bir gecede o çevrede bulunan: yerleşik + olay ayında tesislerde konaklayan; veri yoksa öyle yazılır. */
 export const people = ({ pop, guests }: Near) => (pop == null && !guests ? "kişi verisi yok" : `${span((pop ?? 0) + (guests?.[0] ?? 0), (pop ?? 0) + (guests?.[1] ?? 0))} kişi`);
 export const split = ({ pop, guests }: Near) => (guests ? `${pop == null ? "" : `yerleşik ${rough(pop)}, `}tesislerde konaklayan ${span(...guests)}` : null);
 const TZ = { timeZone: "Europe/Istanbul" } as const;
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", ...TZ });
-const monthOf = (iso: string) => Number(new Date(iso).toLocaleString("en-US", { month: "numeric", ...TZ })) - 1;
+export const monthOf = (iso: string) => Number(new Date(iso).toLocaleString("en-US", { month: "numeric", ...TZ })) - 1;
 export const monthName = (iso: string) => new Date(iso).toLocaleString("tr-TR", { month: "long", ...TZ });
 export const dayClock = (iso: string) => new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", ...TZ });
 
@@ -189,6 +190,7 @@ export const missing = (i: MapInfo): string[] => [
   "Taşkın ve heyelan haritaları: resmî haritalar açık veri değil; geçmiş kayıtlar haber ve raporlardan derlendi, eksiktir.",
   "Toplanma alanları: yalnız Fethiye'nin resmî listesi var (Kaymakamlık, 2021). Büyüklükleri ve donanımları bilinmiyor. Diğer ilçelerde elle eklenir.",
   "Zemin: ova zemini araziden tahmindir. Belediyenin onaylı mikrobölgeleme haritası açık veri değil.",
+  "Tsunami: varış saati ve su derinliği hesaplanmaz. Alçak kıyı ve yüksek yer araziden tahmindir; resmî tahliye haritası açık veri değil.",
   "Binaların yaşı, kat sayısı ve taşıyıcı türü: açık veri yok. Bu yüzden deprem hasarı tahmin edilmez.",
   "Kapı numaraları: açık adres listesi yok. Çoğu ev numarayla bulunamaz, sokağı bulunur.",
   "İşletme adları: açık kaynaklardan derlendi, resmî liste değil. Bir kısmının yeri hatalı olabilir.",

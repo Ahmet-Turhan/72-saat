@@ -3,9 +3,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, areaApi, dayClock, num, people, type Entry, type Near, type Incident, type LonLat, type MapInfo, type OwnArea, type Quake, type QuakeEvent, type QuakeIn, type Report, type ReportKind, type Roads } from "./data";
 import { BANDS, KIND, depthText, inDistrict, isLong, magText, quakeWhere, sourceText, type Check, shakeRange, shakeText, topShake } from "./quakeLogic";
 import { MARK_KEYS, MarkIcon, type MarkKey } from "./marks";
+import { Shore, ShoreSources } from "./Shore";
+import { coastal, onCoast } from "./coast";
 import { LIST_DATE, OFFICIAL, areaName, isListed, nearestArea, onSoft, regionOf, shortKm, type SafeArea } from "./readiness";
 
-export interface QuakeDraft { mode: "unknown" | "list" | "manual" | "1957"; event: string; lat: string; lon: string; mag: string; depth: string; district: string }
+export interface QuakeDraft { mode: "unknown" | "list" | "manual" | "1957"; event: string; lat: string; lon: string; mag: string; depth: string; district: string; tsunami?: boolean }   // tsunami: uyarı gelince açılan kayıt
 export const NEW_QUAKE: QuakeDraft = { mode: "unknown", event: "", lat: "", lon: "", mag: "", depth: "", district: "Fethiye" };
 export const draftOf = ({ quake: q, district }: Incident): QuakeDraft => ({ ...NEW_QUAKE, district: district ?? "", ...(q ? { mode: "manual", lat: String(q.lat), lon: String(q.lon), mag: String(q.mag), depth: q.depth_km == null ? "" : String(q.depth_km) } : { mode: "list" }) });
 const n = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(",", ".")));
@@ -28,9 +30,9 @@ export function QuakeForm({ info, draft: d, set, stage, busy, failed, onPick, on
   const field = (k: "lat" | "lon" | "mag" | "depth", label: string, hint: string, required = true) => <label className="pfield">{label}<input inputMode="decimal" required={required} value={d[k]} placeholder={hint} onChange={(e) => up({ [k]: e.target.value })} /></label>;
   return <div className="pdialog" role="dialog" aria-modal="true" aria-labelledby="qf-h" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
     <form onSubmit={(e) => { e.preventDefault(); if (ok) onStart(q, d.mode === "list" ? events.find((x) => x.id === d.event)?.at ?? null : null); }}>
-      <h2 id="qf-h">{{ new: "Deprem tatbikatı", add: "Depremin bilgilerini ekle", fix: "Depremin bilgilerini düzelt" }[stage]}</h2>
-      {stage === "new" && <label className="pfield">Hangi ilçenin masasındasınız?<select autoFocus value={d.district} onChange={(e) => up({ district: e.target.value })}>{info.districts.map((x) => x.name).sort((a, b) => a.localeCompare(b, "tr")).map((x) => <option key={x}>{x}</option>)}</select></label>}
-      {stage !== "fix" && <><fieldset><legend>Depremin büyüklüğü ve yeri belli mi?</legend>
+      <h2 id="qf-h">{{ new: d.tsunami ? "Tsunami uyarısı tatbikatı" : "Deprem tatbikatı", add: "Depremin bilgilerini ekle", fix: "Depremin bilgilerini düzelt" }[stage]}</h2>
+      {stage === "new" && <label className="pfield">Hangi ilçenin masasındasınız?<select autoFocus value={d.district} onChange={(e) => up({ district: e.target.value })}>{info.districts.map((x) => x.name).filter((x) => !d.tsunami || coastal(info, x)).sort((a, b) => a.localeCompare(b, "tr")).map((x) => <option key={x}>{x}</option>)}</select></label>}
+      {stage !== "fix" && <><fieldset><legend>{d.tsunami ? "Uyarıya yol açan deprem belli mi?" : "Depremin büyüklüğü ve yeri belli mi?"}</legend>
           {stage === "new" && opt("unknown", "Henüz bilmiyorum", "İlçenin bilgileriyle başlanır, büyüklük sonra eklenir")}
           {opt("list", "Son depremlerden seç", !live ? "Liste alınıyor…" : live === "error" ? "Liste alınamadı, internet bağlantısını kontrol edin" : `Son ${live.days} gün, Muğla ve çevresi, 3 ve üstü`)}
           {d.mode === "list" && events.length > 0 && <div className="pquakes">{events.slice(0, more ? undefined : 5).map((e) => <label key={e.id} className="pradio"><input type="radio" name="olay" checked={d.event === e.id} onChange={() => up({ event: e.id })} /><span><b>{magText({ ...e, source: e.provider })}, {dayClock(e.at)}</b><small>{e.provider === "AFAD" ? e.place : quakeWhere(info, { ...e, source: e.provider })}. {e.provider}</small></span></label>)}
@@ -67,10 +69,10 @@ export function CheckRows({ checks, closed, busy, record, buttons, marks, headin
         {closed ? own && <span>{label(own)}</span> : <span className="pseg3" role="group" aria-label={`${c.n.name} durumu`}>{buttons.map(([x, t]) => <button key={x} type="button" data-k={x} aria-pressed={own === x} disabled={busy} onClick={() => mark(c, x)}>{t}</button>)}</span>}</div></div></li>; })}</ol>
     {checks.length > 8 && <button className="pbtn pbtn--s" onClick={() => setAll(!all)}>{all ? "İlk 8 yeri göster" : `Bütün yerleşimleri göster (${checks.length})`}</button>}</>;
 }
-/** Yerleşimin en yakın toplanma alanı, zemini ve yolu. Listesi olmayan ilçede alan yazılmaz: "uzak" sanılmasın. */
-export function placeFacts(n: Near, areas: SafeArea[], roads: Roads | null): string[] {
-  const x = nearestArea(areas, n.at);
-  return [x && (isListed(n.district) || x.km < 1) && `Toplanma alanı: ${areaName(x.a)}, ${shortKm(x.km)}`,
+/** Yerleşimin en yakın toplanma alanı, zemini ve yolu. Listesi olmayan ilçede alan yazılmaz: "uzak" sanılmasın. Tsunami uyarısında kıyı yerlerine yalnız yüksekteki alanlar yazılır. */
+export function placeFacts(n: Near, areas: SafeArea[], roads: Roads | null, tsunami = false): string[] {
+  const shore = tsunami && onCoast(n.at), x = nearestArea(shore ? areas.filter((a) => a.coast === "high") : tsunami ? areas.filter((a) => a.coast !== "low") : areas, n.at);
+  return [shore && "Bir bölümü alçak kıyıda: önce yükseğe çıkılır", x && (isListed(n.district) || x.km < 1) && `${shore ? "Yüksekteki toplanma alanı" : "Toplanma alanı"}: ${areaName(x.a)}, ${shortKm(x.km)}`,
     onSoft(n.at, n.pop) && "Çoğu yumuşak ova zemininde (tahmin)", roads?.one.some((e) => e.at.join() === n.at.join()) && "Tek araç yolu var"].filter((t): t is string => !!t);
 }
 /** İlçe seçilince, büyüklük bilinmese de söylenebilenler. */
@@ -84,7 +86,8 @@ function Region({ info, district, own, roads }: { info: MapInfo; district: strin
     <div><dt>Yollar</dt><dd>{roads ? `${roads.one.length} yerin tek çıkışı var` : "hesaplanıyor"}</dd></div></dl></details>;
 }
 /** İlk bakış: deprem nerede, bu ilçede önce nereye bakılacak. */
-export function QuakeStatus({ info, incident: i, checks, others, own, areas, roads, busy, record, onEdit }: { info: MapInfo; incident: Incident; checks: Check[]; others: Check[]; own: OwnArea[]; areas: SafeArea[]; roads: Roads | null; busy: boolean; record: Rec; onEdit: () => void }) {
+export function QuakeStatus({ info, incident: i, checks, others, own, areas, roads, busy, record, onEdit, go }: { info: MapInfo; incident: Incident; checks: Check[]; others: Check[]; own: OwnArea[]; areas: SafeArea[]; roads: Roads | null; busy: boolean; record: Rec; onEdit: () => void; go: (p: LonLat, zoom?: number) => void }) {
+  const warned = i.shore?.state === "warning", shore = <Shore info={info} incident={i} busy={busy} record={record} go={go} />;
   const q = i.quake, answered = checks.filter((c) => c.state !== "none").length;
   const near = checks.length ? Math.min(...checks.map((c) => c.band)) : 0, closer = q && near > 0 ? [...new Set(others.filter((c) => c.band === 0).map((c) => c.n.district).filter(Boolean))] : [];
   return <section className="psum pquake" aria-labelledby="q-h">
@@ -93,6 +96,7 @@ export function QuakeStatus({ info, incident: i, checks, others, own, areas, roa
       : <><div><p>{i.district} ilçesinde deprem, {dayClock(i.started_at)}</p><h1 id="q-h">Büyüklüğü ve yeri henüz bilinmiyor</h1></div>
         <p>Beklemeden başlayın: muhtarları arayın, gelen bildirimi işaretleyin. Büyüklük eklenince sarsıntı tahmini ve merkeze göre sıra da gelir.</p>
         {!i.closed && <button className="pbtn pbtn--s" onClick={onEdit}>Depremin bilgilerini ekle</button>}</>}
+    {warned && shore}
     {q && isLong(q) && <p className="pwarn">Bu büyüklükte fay onlarca kilometre boyunca kırılır. Merkeze uzak bir yer de ağır etkilenmiş olabilir: sıraya değil gelen bildirimlere güvenin.</p>}
     {closer.length > 0 && <p className="pwarn">{i.district} merkeze uzak kuşakta. Daha yakındaki ilçeler: {closer.slice(0, 4).join(", ")}.</p>}
     {q && checks.length > 0 && <div className="pcard pest"><h2>Tahmini sarsıntı <span className="src src--forecast">hesap, ölçüm değil</span></h2>
@@ -103,8 +107,9 @@ export function QuakeStatus({ info, incident: i, checks, others, own, areas, roa
     <p>{checks.length} yerleşimden {answered} tanesinden bilgi var.</p>
     <progress max={checks.length || 1} value={answered} aria-label="Bilgi alınan yerleşimler" />
     <CheckRows checks={checks} closed={i.closed} busy={busy} record={record} buttons={[["collapse", "Yıkım var"], ["unreached", "Ulaşılamadı"], ["ok", "Yıkım yok"]]} marks={["collapse", "fire"]}
-      heading={(c) => (q ? BANDS[c.band] : "Bilgi bekleyen yerler, kalabalık olan önce")} detail={(c) => <><span>{people(c.n)}{q && `, ${where(c)}`}</span>{placeFacts(c.n, areas, roads).map((t) => <span key={t}>{t}</span>)}{q && shakeText(shakeRange(q, c.n.km)) !== topShake(q, checks) && <span>Tahmini sarsıntı: {shakeText(shakeRange(q, c.n.km))}</span>}</>} />
-    <p className="pnote">Sıra bir hasar tahmini değildir: önce bildirim gelen, sonra ulaşılamayan, sonra {q ? "merkeze yakın yerler; aynı kuşakta kalabalık olan önce. Yakın kuşak genelde daha çok sarsılır, ama yumuşak zemin ve eski bina bunu değiştirir" : "kalabalık yerler"}. Zemin sırayı değiştirmez. Uzaklıklar kuş uçuşudur.</p>
+      heading={(c) => (q ? BANDS[c.band] : "Bilgi bekleyen yerler, kalabalık olan önce")} detail={(c) => <><span>{people(c.n)}{q && `, ${where(c)}`}</span>{placeFacts(c.n, areas, roads, warned).map((t) => <span key={t}>{t}</span>)}{q && shakeText(shakeRange(q, c.n.km)) !== topShake(q, checks) && <span>Tahmini sarsıntı: {shakeText(shakeRange(q, c.n.km))}</span>}</>} />
+    <p className="pnote">Sıra bir hasar tahmini değildir: önce bildirim gelen, sonra ulaşılamayan, sonra {q ? "merkeze yakın yerler; aynı kuşakta kalabalık olan önce. Yakın kuşak genelde daha çok sarsılır, ama yumuşak zemin ve eski bina bunu değiştirir" : "kalabalık yerler"}. Zemin ve kıyı sırayı değiştirmez. Uzaklıklar kuş uçuşudur.</p>
+    {!warned && shore}
   </section>;
 }
 
@@ -155,11 +160,12 @@ export function AreaForm({ at, saved, cancel }: { at: LonLat; saved: (l: OwnArea
     <div className="pdialog__end"><button type="button" className="pbtn" onClick={cancel}>Vazgeç</button><button className="pbtn pbtn--main" disabled={state === "busy" || !name.trim()}>Kaydet</button></div></form>;
 }
 
-export const GroundKeys = ({ areas, ground, holes }: { areas: boolean; ground: boolean; holes?: boolean }) => <>
+export const GroundKeys = ({ areas, ground, holes, coast, listed = true }: { areas: boolean; ground: boolean; holes?: boolean; coast?: boolean; listed?: boolean }) => <>
+  {coast && <><span className="pkey"><i className="pkey__coast" />Alçak kıyı (tahmin)</span>{areas && listed && <span className="pkey"><i className="pkey__area pkey__area--low">×</i>Tsunamide gidilmez</span>}<span className="pkey"><i className="pkey__area pkey__area--up">Y</i>Yüksek yer</span></>}
   {areas && <span className="pkey"><i className="pkey__area">T</i>Toplanma alanı</span>}{ground && <span className="pkey"><i className="pkey__ground" />Yumuşak ova zemini (tahmin)</span>}
   {holes && <span className="pkey pkey--holes">Sondajda sıvılaşma: <i className="pkey__hole" data-k="0" />yok <i className="pkey__hole" data-k="1" />düşük <i className="pkey__hole" data-k="2" />orta, yüksek</span>}</>;
-export function QuakeLegend({ incident: i, areas, ground }: { incident: Incident; areas: boolean; ground: boolean }) {
-  return <div className="psteps" aria-label="Harita açıklaması">{i.quake && <><span className="pkey"><i className="pkey__epi" />Depremin merkezi ({magText(i.quake)})</span><span className="pkey pkey--wide">Kesik halkalar: kuşak sınırı</span></>}<GroundKeys areas={areas} ground={ground} /><MarkKeys incident={i} /></div>;
+export function QuakeLegend({ incident: i, areas, ground, coast }: { incident: Incident; areas: boolean; ground: boolean; coast: boolean }) {
+  return <div className="psteps" aria-label="Harita açıklaması">{i.quake && <><span className="pkey"><i className="pkey__epi" />Depremin merkezi ({magText(i.quake)})</span><span className="pkey pkey--wide">Kesik halkalar: kuşak sınırı</span></>}<GroundKeys areas={areas} ground={ground} coast={coast} listed={isListed(i.district)} /><MarkKeys incident={i} /></div>;
 }
 export function QuakeTechnical({ info }: { info: MapInfo }) {
   return <details className="ptech"><summary>Kaynaklar ve varsayımlar</summary><ul>
@@ -168,6 +174,7 @@ export function QuakeTechnical({ info }: { info: MapInfo }) {
     <li>Kuşaklar: odağa uzaklığı en az 1,5 kat farklı iki yerden yakın olanı, bildirimlerin belirgin ayrıştığı çiftlerin %93'ünde daha kuvvetli sarsılmış. Aynı kuşaktaki yerler arasında sarsıntı farkı söylenemez.</li>
     <li>Derinlik bilinmiyorsa 10 km kabul edilir.</li>
     <li>Toplanma alanları: Fethiye Kaymakamlığı, {LIST_DATE}. Ova zemini araziden tahmindir (eğimi %5'in altındaki yerler); Fethiye'nin jeoloji haritasındaki genç çökellerin %74'ünü buldu, hedef %80 idi.</li>
+    <ShoreSources />
     <li>Yıkılan bina ve can kaybı tahmini yoktur: binaların yaşı ve taşıyıcı türü açık veri değildir.</li>
     <li>Nüfus: Meta HRSL tahmini, en yakın yerleşim adına toplandı. Konaklayanlar: Kültür ve Turizm Bakanlığı {info.visitors.year}.</li>
     <li>Deprem listesi: AFAD ve USGS. Yollar ve yer adları: OpenStreetMap ({info.osm_date}).</li>
