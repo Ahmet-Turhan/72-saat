@@ -331,3 +331,12 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Low ground near streams:** ground at most 8 m above a stream that drains at least 5 km², as a map layer and as people per settlement (`scripts/build_lowland.py`). It did not pass its test, so the screen states the result (24 of 34 flooded places found, 10 missed) and names Çiftlik as a missed place.
 - **Not used for the call order:** marked places first lowers the AUC from 0.88 to 0.78; weighting population by the share on low ground does not raise it (0.86–0.88).
 - **Nothing is written when the estimate is zero,** so that a missing value is not read as "safe".
+
+## D-045 Pilot: flooded neighbourhoods and areas on the map, grouped marks
+- **Problem:** in a trial drill the flooded coast had to be marked with eight separate pins. The pins, the trapped-people marks and the numbered places covered each other, and the extent of the water could not be seen.
+- **Whole neighbourhood:** one tap colours it. The boundary comes from OpenStreetMap, which has 55 in the province (20 in Fethiye). A place without a boundary gets a circle of fixed size on screen; no boundary is invented.
+- **Drawn water area:** freehand, reduced to at most 28 corners that can be dragged. It is stored as one report with its outline; the server rejects a line that crosses itself. Every neighbourhood it touches counts as flooded in the call order and gets a thin outline, not the full colour. The population shown is that of the whole neighbourhoods and the screen says so.
+- **A single flood pin** from an earlier record does not colour a neighbourhood.
+- **Marks:** one symbol per kind; marks closer than about 58 pixels are merged into one label with a count per kind. Place names move aside instead of being covered.
+- **Low ground near streams** (D-044) is drawn fainter, so that an estimate is not taken for reported water.
+- **Closing from the list:** each open incident can be closed there after a confirmation. The record stays; it cannot be reopened.

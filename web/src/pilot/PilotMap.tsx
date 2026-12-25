@@ -3,7 +3,8 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import type { LonLat } from "./data";
-import { nearestOnLine } from "./geo";
+import { nearestOnLine, simplify } from "./geo";
+import { MARK_RATIO, drawMark } from "./marks";
 import { buildStyle, draftShape, registerLand, type MapState } from "./style";
 
 setWorkerUrl(workerUrl);
@@ -43,8 +44,36 @@ function dragPoints(m: MlMap, now: () => LonLat[], done: (r: LonLat[]) => void) 
     m.on("mousemove", move); m.on("touchmove", move); addEventListener("mouseup", end); addEventListener("touchend", end);
   };
   m.on("mousedown", start); m.on("touchstart", start);
-  m.on("mousemove", (e) => { m.getCanvas().style.cursor = grab(e.point, 12) ? "grab" : ""; });
+  m.on("mousemove", (e) => { m.getCanvas().style.cursor = grab(e.point, 12) ? "grab" : m.getContainer().dataset.lasso ? "crosshair" : ""; });
   return (p: { x: number; y: number }) => !!grab(p, 12);
+}
+
+const MAX_CORNERS = 28;
+/** Su alanını basılı tutup çizme. İki parmak ve tekerlek haritayı hareket ettirmeye devam eder. */
+function lasso(m: MlMap, on: () => boolean, done: (r: LonLat[]) => void) {
+  const start = (e: MapMouseEvent | MapTouchEvent) => {
+    if (!on() || (e.type === "touchstart" ? (e as MapTouchEvent).points.length > 1 : (e as MapMouseEvent).originalEvent.button !== 0)) return;
+    e.preventDefault();
+    let line = [{ ...e.point, x: e.point.x, y: e.point.y, at: [e.lngLat.lng, e.lngLat.lat] as LonLat }];
+    const draw = (c: LonLat[]) => (m.getSource("draft") as GeoJSONSource | undefined)?.setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: c } });
+    const off = () => { m.off("mousemove", move); m.off("touchmove", move); removeEventListener("mouseup", end); removeEventListener("touchend", end); };
+    const move = (ev: MapMouseEvent | MapTouchEvent) => {
+      if ("points" in ev && ev.points.length > 1) { off(); draw([]); return; }  // ikinci parmak: kaydırma isteniyor
+      line.push({ ...ev.point, x: ev.point.x, y: ev.point.y, at: [ev.lngLat.lng, ev.lngLat.lat] });
+      if (line.length > 1) draw(line.map((p) => p.at));
+    };
+    const end = () => {
+      off();
+      const x = line.map((p) => p.x), y = line.map((p) => p.y);
+      if (Math.max(...x) - Math.min(...x) < 12 && Math.max(...y) - Math.min(...y) < 12) { draw([]); return; }  // dokunuş, çizim değil
+      for (let px = 3; ; px *= 1.4) { const s = simplify(line, px); if (s.length <= MAX_CORNERS) { line = s; break; } }
+      const a = line[0], b = line[line.length - 1];
+      if (line.length > 3 && Math.hypot(a.x - b.x, a.y - b.y) < 20) line = line.slice(0, -1);  // uç başlangıca geldi
+      if (line.length >= 3) done(line.map((p) => p.at)); else draw([]);
+    };
+    m.on("mousemove", move); m.on("touchmove", move); addEventListener("mouseup", end); addEventListener("touchend", end);
+  };
+  m.on("mousedown", start); m.on("touchstart", start);
 }
 
 const TILT = 60;
@@ -62,7 +91,7 @@ export function tilt(m: MlMap, on: boolean) {
   m.setMaxPitch(0);
 }
 
-interface Props extends MapState { onRing: (r: LonLat[]) => void; onPick: (p: Pick) => void; onReady: (m: MlMap | null) => void }
+interface Props extends MapState { onLasso: (r: LonLat[]) => void; onRing: (r: LonLat[]) => void; onPick: (p: Pick) => void; onReady: (m: MlMap | null) => void }
 
 export default function PilotMap(p: Props) {
   const box = useRef<HTMLDivElement>(null), map = useRef<MlMap | null>(null);
@@ -79,6 +108,8 @@ export default function PilotMap(p: Props) {
     m.dragRotate.disable(); m.touchZoomRotate.disableRotation(); m.keyboard.disableRotation();
     m.scrollZoom.setWheelZoomRate(1 / 250);  // tekerlek adımı: varsayılanın neredeyse iki katı
     const onPoint = dragPoints(m, () => live.current.draft, (r) => live.current.onRing(r));
+    lasso(m, () => live.current.lasso, (r) => live.current.onLasso(r));
+    m.setMissingStyleImageResolver(async (id) => { const img = drawMark(id); if (img && !m.hasImage(id)) m.addImage(id, img, { pixelRatio: MARK_RATIO }); });
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.addControl(new ScaleControl({ unit: "metric" }), "bottom-right");
     m.on("click", (e) => { if (!onPoint(e.point)) live.current.onPick(readPick(m, [e.lngLat.lng, e.lngLat.lat], e.point)); });
@@ -91,8 +122,9 @@ export default function PilotMap(p: Props) {
 
   useEffect(() => {
     map.current?.setStyle(buildStyle(p), { diff: true });
+    if (box.current) { if (p.lasso) box.current.dataset.lasso = "1"; else delete box.current.dataset.lasso; }
     if (box.current) box.current.dataset.theme = p.theme;  // çıktı alınırken açık temanın uygulandığı buradan anlaşılır
-  }, [p.theme, p.info, p.sat, p.showLand, p.shade, p.low, p.facilities, p.fire, p.others, p.draft, p.ahead, p.pin, p.relief, p.exits, p.route, p.own, p.shock, p.areas]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.theme, p.info, p.sat, p.showLand, p.shade, p.low, p.facilities, p.fire, p.others, p.draft, p.ahead, p.pin, p.relief, p.exits, p.route, p.own, p.shock, p.areas, p.wet, p.lasso]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // sınıf adı sabit kalmalı: harita kütüphanesi kendi sınıfını bu öğeye ekler
   return <div ref={box} className="pmap" role="application" aria-label="Muğla haritası" />;

@@ -1,6 +1,6 @@
 // Deprem mantığı: yerleşimlerin kontrol sırası ve önerilen görevler. Sarsıntı aralık olarak tahmin edilir; yıkım sayısı tahmin edilmez.
 import { describe, nearby, num, people, type Incident, type LonLat, type MapInfo, type Near, type OwnArea, type Quake, type Report, type ReportKind, type Roads } from "./data";
-import { away, inside, kmBearing } from "./geo";
+import { away, inside, kmBearing, touches } from "./geo";
 import type { Task } from "./tasks";
 
 /** Odak uzaklığı bu kattan az farklıysa hangi yerin daha çok sarsıldığı söylenemez (scripts/check_shaking.py). */
@@ -28,12 +28,14 @@ export function shakeRange(q: Quake, km: number): [number, number] {
 export const shakeText = ([a, b]: [number, number]) => `${SHAKE[a - 1]} – ${SHAKE[b - 1]} (${ROMAN[a - 1]}–${ROMAN[b - 1]})`;
 /** İlçenin merkeze en yakın yerleşimindeki aralık; ekranda bir kez yazılır, satırda yalnız farklıysa yinelenir. */
 export const topShake = (q: Quake, checks: Check[]) => shakeText(shakeRange(q, Math.min(...checks.map((c) => c.n.km))));
-/** Bildirimleri yerleşimlere dağıtır: haritadaki işaret en yakın yerleşime yazılır. En ağır bildirim yerin durumudur. */
-export function attach(near: Near[], all: Report[]) {
-  const of = new Map<string, Report[]>();
+/** Bildirimleri yerleşimlere dağıtır: haritadaki işaret en yakın yerleşime, çizilen alan değdiği bütün mahallelere yazılır. En ağır bildirim yerin durumudur. */
+export function attach(near: Near[], all: Report[], hood: (n: Near) => LonLat[][] | null = () => null) {
+  const of = new Map<string, Report[]>(), put = (id: string, r: Report) => of.set(id, [...(of.get(id) ?? []), r]);
   for (const r of all) {
-    const id = r.id.startsWith("p-") ? r.id : near.length ? placeId(near.reduce((a, b) => (kmBearing(b.at, r.at).km < kmBearing(a.at, r.at).km ? b : a)).at) : "";
-    of.set(id, [...(of.get(id) ?? []), r]);
+    const { ring } = r, hit = ring ? near.filter((n) => { const h = hood(n); return inside([ring], n.at) || (!!h && touches(ring, h)); }) : [];
+    if (hit.length) hit.forEach((n) => put(placeId(n.at), r));
+    else if (r.id.startsWith("p-")) put(r.id, r);
+    else if (near.length) { const home = near.find((n) => { const h = hood(n); return !!h && inside(h, r.at); }); put(placeId((home ?? near.reduce((a, b) => (kmBearing(b.at, r.at).km < kmBearing(a.at, r.at).km ? b : a))).at), r); }
   }
   return (n: Near): Pick<Check, "id" | "reports" | "state"> => { const id = placeId(n.at), reports = of.get(id) ?? []; return { id, reports, state: reports.map((r) => r.kind).sort((a, b) => RANK[a] - RANK[b])[0] ?? "none" }; };
 }

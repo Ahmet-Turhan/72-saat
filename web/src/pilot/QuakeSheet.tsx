@@ -1,5 +1,5 @@
 // Depremin yazdırılan formu: onaylı plan, kontrol sırası ve gelen bildirimler.
-import { clock, dayClock, monthName, num, people, type Incident, type MapInfo, type OwnArea, type Roads } from "./data";
+import { clock, dayClock, monthName, num, people, roadNames, type Incident, type MapInfo, type OwnArea, type Roads } from "./data";
 import { KIND, depthText, inDistrict, isLong, magText, quakeWhere, shakeRange, shakeText, sourceText, topShake, type Check } from "./quakeLogic";
 import { SheetTasks } from "./Sheet";
 
@@ -18,7 +18,7 @@ export function QuakeSheet({ info, incident: i, all, roads, areas, shot }: { inf
     </dl>
     {(all.some((c) => c.state === "collapse" || c.state === "fire") || i.roads.length > 0 || !!roads?.cut.length || isLong(q)) && <ul className="psheet__alert">
       {(["collapse", "fire"] as const).map((k) => { const l = all.filter((c) => c.reports.some((r) => r.kind === k)).map((c) => c.n.name); return l.length > 0 && <li key={k}><strong>{k === "collapse" ? "Yıkım bildirilen yerler" : "Yangın bildirilen yerler"}:</strong> {some(l)}.</li>; })}
-      {i.roads.length > 0 && <li><strong>Kapalı yollar:</strong> {some(i.roads.map((r) => r.name ?? "adsız yol"))}.</li>}
+      {i.roads.length > 0 && <li><strong>Kapalı yollar:</strong> {some(roadNames(i.roads))}.</li>}
       {!!roads?.cut.length && <li><strong>Araç yolu kalmayan yerler (açık haritaya göre):</strong> {some(roads.cut.map((e) => e.name))}.</li>}
       {isLong(q) && <li>Bu büyüklükte fay onlarca kilometre kırılır; merkeze uzak yerler de ağır etkilenmiş olabilir.</li>}</ul>}
     <div className="psheet__mid">

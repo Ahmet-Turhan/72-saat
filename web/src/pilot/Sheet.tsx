@@ -1,6 +1,6 @@
 // Yalnız yazdırmada görünen form: onaylanmış son plan basılır, ekrandaki taslak değil.
 import { Compass, Dir } from "./Compass";
-import { clock, dayClock, describe, dirIn, hasDir, monthName, nextShift, num, people, split, windText, windTo, type Forecast, type Incident, type MapInfo, type Near, type Roads, type Supply, via, waterName } from "./data";
+import { clock, dayClock, describe, dirIn, hasDir, monthName, nextShift, num, people, roadNames, split, windText, windTo, type Forecast, type Incident, type MapInfo, type Near, type Roads, type Supply, via, waterName } from "./data";
 import { hectares } from "./geo";
 import { PHASES, phaseOf } from "./tasks";
 import { STATE, unitName } from "./units";
@@ -43,7 +43,7 @@ export function Sheet({ info, incident, near, roads: exits, supply, forecast, sh
     </dl>
     {(next || roads.length > 0 || ring || !!exits?.cut.length || !!exits?.risk.length) && <ul className="psheet__alert">
       {next && <li><strong>Saat {clock(next.valid_at)} civarında rüzgâr değişebilir:</strong> {windText(next)} (tahmin).</li>}
-      {roads.length > 0 && <li><strong>Kapalı yollar:</strong> {roads.map((r) => r.name ?? "adsız yol").join(", ")}.</li>}
+      {roads.length > 0 && <li><strong>Kapalı yollar:</strong> {roadNames(roads).join(", ")}.</li>}
       {!!exits?.cut.length && <li><strong>Araç yolu kalmayan yerler (açık haritaya göre):</strong> {exits.cut.map((e) => e.name + (e.track ? " (toprak yol var, durumu bilinmiyor)" : "")).join(", ")}.</li>}
       {!!exits?.risk.length && <li><strong>Tek çıkışı rüzgâr yönünde kalan yerler (açık haritaya göre):</strong> {exits.risk.map((e) => e.name + (e.road?.name ? ` (${e.road.name})` : "")).join(", ")}.</li>}
       {ring && <li>Elle çizilen yangın alanı yaklaşık {num(Math.round(hectares(ring)))} hektar.</li>}</ul>}

@@ -1,5 +1,6 @@
 // Sel ve heyelan mantığı: kontrol sırası ve önerilen görevler. Araziden hesaplanan alçak yer yalnız bilgidir, sırayı değiştirmez (scripts/check_flood.py).
 import { nearby, people, rough, type Incident, type LonLat, type MapInfo, type OwnArea, type Report, type Roads } from "./data";
+import { distanceTo, inside, kmBearing, touches } from "./geo";
 import { RANK, attach, inDistrict, type Check } from "./quakeLogic";
 import type { Task } from "./tasks";
 import raw from "./sel.json";
@@ -14,13 +15,44 @@ export const recordText = (r: FloodRecord) => r.kind === "plan" ? "DSİ 2010 pla
   : r.date ? `${r.date.slice(0, 4)} ${month(r.date)} ayında su bastı` : "Daha önce su bastı (tarihi kayıtta yok)";
 
 /** Dereye yakın alçak yerde oturan kişi (scripts/build_lowland.py). Hesap 0 çıkarsa bir şey söylenmez: "güvenli" demek değildir. */
+const bare = (s: string) => s.replace(/\s+Mahalle(si)?$/, "");
+const hoods = new WeakMap<MapInfo, Map<string, LonLat[][] | null>>();
+/** Yerleşimin kendi mahalle sınırı: adı aynı olan ve yeri içeren sınır. Açık haritada yoksa null. */
+export function hoodOf(info: MapInfo, at: LonLat, name: string): LonLat[][] | null {
+  const m = hoods.get(info) ?? hoods.set(info, new Map()).get(info)!, k = at.join();
+  if (!m.has(k)) m.set(k, info.boundaries.find((b) => bare(b.name) === name && inside(b.rings, at))?.rings ?? null);
+  return m.get(k)!;
+}
+/** Dokunulan yerin mahallesi: sınırın içindeki; kıyıda az dışına düşerse 400 m içindeki sınır; sınır yoksa 2 km içindeki en yakın yerleşim. */
+export function hoodAt(info: MapInfo, checks: FloodCheck[], p: LonLat): FloodCheck | null {
+  const own = checks.find((c) => { const h = hoodOf(info, c.n.at, c.n.name); return !!h && inside(h, p); });
+  if (own) return own;
+  const edge = checks.flatMap((x) => (hoodOf(info, x.n.at, x.n.name) ?? []).map((r) => ({ x, km: distanceTo(r, p) }))).sort((a, b) => a.km - b.km)[0];
+  if (edge && edge.km <= 0.4) return edge.x;
+  const c = checks.filter((x) => !hoodOf(info, x.n.at, x.n.name)).map((x) => ({ x, km: kmBearing(x.n.at, p).km })).sort((a, b) => a.km - b.km)[0];
+  return c && c.km <= 2 ? c.x : null;
+}
+/** Haritada boyanacak su: mahalle sınırları (whole: görevli bütününü seçti; değilse çizilen alan değiyor), çizilen alanlar, sınırı bilinmeyen yerler. */
+const covers = (info: MapInfo, c: FloodCheck, r: Report) => { const h = hoodOf(info, c.n.at, c.n.name); return r.id === c.id || (!!r.ring && (inside([r.ring], c.n.at) || (!!h && touches(r.ring, h)))); };
+/** Çizilen alanın değdiği yerler; hiçbirine değmiyorsa en yakın yer "yakını" diye yazılır. */
+export function wetNames(info: MapInfo, i: Incident, ring: LonLat[], at: LonLat): string[] {
+  const r: Report = { id: "taslak", at, place: "-", kind: "flooded", open: true, ring }, hit = floodChecks(info, { ...i, reports: [r] }).filter((c) => c.reports.length), real = hit.filter((c) => covers(info, c, r));
+  return real.length ? real.map((c) => c.n.name) : hit.slice(0, 1).map((c) => `${c.n.name} yakını`);
+}
+export interface Wet { hoods: { rings: LonLat[][]; whole: boolean }[]; areas: LonLat[][]; spots: LonLat[] }
+export function wetOf(info: MapInfo, i: Incident, checks: FloodCheck[]): Wet {
+  // tek nokta bildirimi bütün mahalleyi boyamaz: yalnız seçilen mahalle ya da çizilen alanın değdiği mahalle
+  const wet = checks.filter((c) => c.reports.some((r) => r.kind === "flooded" && covers(info, c, r)));
+  return { hoods: wet.flatMap((c) => { const h = hoodOf(info, c.n.at, c.n.name); return h ? [{ rings: h, whole: c.reports.some((r) => r.id === c.id && r.kind === "flooded") }] : []; }), areas: i.reports.flatMap((r) => (r.ring ? [r.ring] : [])),
+    spots: wet.filter((c) => !hoodOf(info, c.n.at, c.n.name)).map((c) => c.n.at) };
+}
 const LOW = lowRaw as Record<string, number>;
 export const lowText = (c: FloodCheck) => (c.low >= 100 ? `Dereye yakın alçak yerde yaklaşık ${rough(c.low)} kişi (tahmin)` : null);
 
 export interface FloodCheck extends Check { records: FloodRecord[]; low: number }
 /** İldeki yerleşimler: önce bildirim gelen, sonra ulaşılamayan, sonra kaydı olan (en yeni önce), sonra kalabalık olan. */
 export function floodChecks(info: MapInfo, i: Incident): FloodCheck[] {
-  const near = nearby(info, i, null, Infinity), of = attach(near, i.reports), size = (c: FloodCheck) => (c.n.pop ?? 0) + (c.n.guests?.[1] ?? 0);
+  const near = nearby(info, i, null, Infinity), of = attach(near, i.reports, (n) => hoodOf(info, n.at, n.name)), size = (c: FloodCheck) => (c.n.pop ?? 0) + (c.n.guests?.[1] ?? 0);
   return near.map((n) => ({ n, band: 0, ...of(n), records: recordsAt(n.at), low: LOW[n.at.join()] ?? 0 }))
     .sort((a, b) => RANK[a.state] - RANK[b.state] || (a.records[0] ? ORDER[a.records[0].kind] : 3) - (b.records[0] ? ORDER[b.records[0].kind] : 3)
       || (a.records[0]?.kind === "flood" ? b.records[0].date.localeCompare(a.records[0].date) : 0) || size(b) - size(a));

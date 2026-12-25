@@ -1,7 +1,7 @@
 // Sel ve heyelan ekranı: başlatma, yağış, kontrol listesi.
-import { useEffect, useState } from "react";
-import { api, clock, dayClock, num, people, type Entry, type Incident, type LonLat, type MapInfo, type Rain } from "./data";
-import { CheckRows } from "./Quake";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, clock, dayClock, num, people, rough, type Entry, type Incident, type LonLat, type MapInfo, type Rain } from "./data";
+import { CheckRows, MarkKeys } from "./Quake";
 import { centreOf, lowText, recordText, type FloodCheck, type FloodRecord } from "./floodLogic";
 
 export function FloodForm({ info, busy, failed, onStart, onCancel }: { info: MapInfo; busy: boolean; failed: boolean; onStart: (district: string, at: LonLat) => void; onCancel: () => void }) {
@@ -30,21 +30,22 @@ function RainBox({ at }: { at: LonLat }) {
   if (!rain) return <div className="pcard prain"><p>Yağış tahmini alınıyor…</p></div>;
   if (rain === "error") return <div className="pcard prain"><p>Yağış tahmini alınamadı. Meteoroloji'nin uyarısına bakın: mgm.gov.tr</p></div>;
   const past = rain.hours.slice(0, 24), next = rain.hours.slice(24), sum = (h: Rain["hours"]) => num(Math.round(h.reduce((a, x) => a + x.mm, 0))), top = next.reduce((a, x) => (x.mm > a.mm ? x : a)), max = Math.max(4, ...rain.hours.map((h) => h.mm));
-  return <div className="pcard prain"><h2>Yağış <span className="src src--forecast">tahmin, {rain.provider} {clock(rain.fetched_at)}</span></h2>
-    <div className="prain__n"><p><b>{sum(past)} mm</b>son 24 saat</p><p><b>{sum(next)} mm</b>gelecek 24 saat</p></div>
+  return <details className="pcard prain"><summary>Yağış: son 24 saat <b>{sum(past)} mm</b>, gelecek 24 saat <b>{sum(next)} mm</b> <span className="src src--forecast">tahmin</span></summary>
     <svg viewBox="0 0 48 16" preserveAspectRatio="none" role="img" aria-label={`Saatlik yağış: son 24 saatte ${sum(past)}, gelecek 24 saatte ${sum(next)} milimetre`}>
       {rain.hours.map((h, k) => <rect key={k} x={k + 0.12} width={0.76} y={16 - (h.mm / max) * 15} height={(h.mm / max) * 15} className={k < 24 ? "prain__past" : "prain__next"} />)}<line x1={24} x2={24} y1={0} y2={16} /></svg>
-    <p>{top.mm >= 0.5 ? `En yoğun saat ${dayClock(top.valid_at)}, ${num(top.mm)} mm.` : "Gelecek 24 saatte belirgin yağış beklenmiyor."}</p>
-    <p className="pnote">Ölçüm değildir. Bilinen dört kuvvetli yağışın ikisinde model gerçeğin yarısını gösterdi: düşük değer güvence sayılmaz. Resmî uyarı: mgm.gov.tr</p></div>;
+    <p>{top.mm >= 0.5 ? `En yoğun saat ${dayClock(top.valid_at)}, ${num(top.mm)} mm.` : "Gelecek 24 saatte belirgin yağış beklenmiyor."} {rain.provider}, {clock(rain.fetched_at)}.</p>
+    <p className="pnote">Ölçüm değildir. Bilinen dört kuvvetli yağışın ikisinde model gerçeğin yarısını gösterdi: düşük değer güvence sayılmaz. Resmî uyarı: mgm.gov.tr</p></details>;
 }
 const Record = ({ r }: { r: FloodRecord }) => <span>{recordText(r)}{r.source.startsWith("http") && <> <a href={r.source} target="_blank" rel="noreferrer">haber</a></>}</span>;
 
-export function FloodStatus({ incident: i, checks, busy, record }: { incident: Incident; checks: FloodCheck[]; busy: boolean; record: (b: Entry) => Promise<boolean> }) {
+export function FloodStatus({ incident: i, checks, all, busy, record, tools }: { incident: Incident; checks: FloodCheck[]; all: FloodCheck[]; busy: boolean; record: (b: Entry) => Promise<boolean>; tools: ReactNode }) {
   const told = checks.filter((c) => c.state !== "none").length, known = checks.filter((c) => c.records.length).length, first = checks.find((c) => c.state === "none");
-  const count = (k: string) => i.reports.filter((r) => r.kind === k).length;
+  const count = (k: string) => i.reports.filter((r) => r.kind === k).length, wet = all.filter((c) => c.reports.some((r) => r.kind === "flooded")), living = wet.reduce((a, c) => a + (c.n.pop ?? 0), 0);
+  const parts = [wet.length ? `${wet.length} mahallede su baskını` : "", count("trapped") ? `${count("trapped")} yerde mahsur kalan` : "", count("landslide") ? `${count("landslide")} heyelan` : "", i.roads.length ? `${i.roads.length} kapalı yol` : ""].filter(Boolean);
   return <section className="psum pquake" aria-labelledby="f-h">
-    <div><p>Sel ve heyelan masası, {i.district}</p><h1 id="f-h">{count("trapped") + count("flooded") + count("landslide") > 0 ? `${count("trapped") ? `${count("trapped")} mahsur, ` : ""}${count("flooded")} su baskını, ${count("landslide")} heyelan bildirimi` : "Henüz bildirim yok"}</h1></div>
-    <p>Başlangıç: {dayClock(i.started_at)}</p>
+    <div><p>Sel ve heyelan masası, {i.district}. Başlangıç: {dayClock(i.started_at)}</p><h1 id="f-h">{parts.length ? parts.join(", ") : "Henüz bildirim yok"}</h1></div>
+    {wet.length > 0 && <p className="pwet"><strong>{wet.map((c) => c.n.name).join(", ")}</strong>{living >= 100 && <span>Bu mahallelerde yaklaşık {rough(living)} kişi yaşıyor. Hepsinin su altında olduğu anlamına gelmez.</span>}</p>}
+    {tools}
     {!i.closed && <RainBox at={[i.lon, i.lat]} />}
     <h2>Önce nereyi arayalım?</h2>
     <p>{checks.length} yerleşimden {told} tanesinden bilgi var. {known ? `${known} yerleşimin geçmiş sel ya da heyelan kaydı var.` : "Bu ilçe için derlenmiş geçmiş kayıt yok; sıra kişi sayısına göredir."}</p>
@@ -56,8 +57,9 @@ export function FloodStatus({ incident: i, checks, busy, record }: { incident: I
     <p className="pnote">Haritadaki mor alan, dereye yakın alçak yerdir ve araziden hesaplandı. Su basmış 34 yerin 24'ünü yakaladı, 10'unu kaçırdı: mor olmayan yer güvenli demek değildir. Örneğin Çiftlik'i Aralık 2026'da su bastı, burada mor görünmez.</p>
   </section>;
 }
-export function FloodLegend({ low }: { low: boolean }) {
-  return <div className="psteps" aria-label="Harita açıklaması">{low && <span className="pkey"><i className="pkey__low" />Dereye yakın alçak yer (tahmin)</span>}<span className="pkey pkey--wide">Numaralar arama sırası</span>{[["M", "Mahsur"], ["S", "Su baskını"], ["K", "Heyelan"]].map(([l, t]) => <span key={l} className="pkey"><b className="pkey__m">{l}</b>{t}</span>)}<span className="pkey"><b className="pkey__m">?</b>Ulaşılamadı</span></div>;
+export function FloodLegend({ low, incident: i }: { low: boolean; incident: Incident }) {
+  return <div className="psteps" aria-label="Harita açıklaması">{i.reports.some((r) => r.kind === "flooded" && r.id.startsWith("p-")) && <span className="pkey"><i className="pkey__wet" />Su basan mahalle</span>}{i.reports.some((r) => r.ring) && <span className="pkey"><i className="pkey__wet pkey__wet--area" />Çizilen su alanı</span>}
+    {low && <span className="pkey"><i className="pkey__low" />Dereye yakın alçak yer (tahmin)</span>}<MarkKeys incident={{ ...i, reports: i.reports.filter((r) => r.kind !== "flooded" || !(r.ring || r.id.startsWith("p-"))) }} /></div>;
 }
 export function FloodTechnical({ info }: { info: MapInfo }) {
   return <details className="ptech"><summary>Kaynaklar ve varsayımlar</summary><ul>

@@ -149,6 +149,13 @@ class Report(_In):
     place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     kind: Literal["collapse", "fire", "flooded", "landslide", "trapped", "unreached", "ok"]
     open: bool = True                              # False: kaldırıldı
+    ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None   # haritada çizilen su alanı
+
+    @model_validator(mode="after")
+    def _area(self) -> Report:
+        if self.ring and (self.kind != "flooded" or _crosses(self.ring)):
+            raise ValueError("only a flooded place can have an area, and its line must not cross itself")
+        return self
 
 
 ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "report"}, "flood": {"report"}}   # başka türün kaydı yazılamaz

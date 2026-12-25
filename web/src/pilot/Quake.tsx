@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, areaApi, dayClock, num, people, type Entry, type Incident, type LonLat, type MapInfo, type OwnArea, type Quake, type QuakeEvent, type QuakeIn, type Report, type ReportKind, type Roads } from "./data";
 import { BANDS, KIND, depthText, inDistrict, isLong, magText, quakeWhere, sourceText, type Check, shakeRange, shakeText, topShake } from "./quakeLogic";
+import { MARK_KEYS, MarkIcon, type MarkKey } from "./marks";
 
 export interface QuakeDraft { mode: "list" | "manual" | "1957"; event: string; lat: string; lon: string; mag: string; depth: string; district: string }
 export const NEW_QUAKE: QuakeDraft = { mode: "list", event: "", lat: "", lon: "", mag: "", depth: "", district: "Fethiye" };
@@ -83,17 +84,24 @@ export function QuakeStatus({ info, incident: i, checks, others, busy, record, o
   </section>;
 }
 
-/** Haritada işaretlenebilen bildirimler, olay türüne göre. */
-export const MARKS: Record<Incident["hazard"], [MarkKind, string][]> = { wildfire: [], earthquake: [["collapse", "Yıkık bina"], ["fire", "Yangın"]], flood: [["trapped", "Mahsur kalan"], ["flooded", "Su baskını"], ["landslide", "Heyelan"]] };
-export function ReportMarks({ incident: i, tool, busy, start, record, reopen, onFire, go }: { incident: Incident; tool: string | null; busy: boolean; start: (t: MarkKind | "road") => void; record: Rec; reopen: (id: string) => void; onFire: (r: Report) => void; go: (p: LonLat) => void }) {
-  const marks = i.reports.filter((r) => !r.id.startsWith("p-"));
-  if (i.closed && !marks.length && !i.roads.length) return null;
-  return <section className="pmarks" aria-labelledby="qm-h"><h2 id="qm-h">Haritada işaretle</h2>
-    {!i.closed && <div className="papprove__row">{[...MARKS[i.hazard], ["road", "Yol kapat"] as const].map(([t, label]) => <button key={t} className="pbtn" aria-pressed={tool === t} onClick={() => start(t)}>{label}</button>)}</div>}
-    {marks.length + i.roads.length > 0 && <ul>{marks.map((r) => <li key={r.id}><span>{KIND[r.kind]}: <button className="plink" onClick={() => go(r.at)}>{r.place}</button></span>
+/** Haritada işaretlenebilen bildirimler, olay türüne göre. "hood" ve "wet": su basan mahalle ve çizilen su alanı. */
+type MapTool = MarkKind | "road" | "hood" | "wet";
+const MARKS: Record<Incident["hazard"], [MapTool, MarkKey, string][]> = { wildfire: [], earthquake: [["collapse", "collapse", "Yıkık bina"], ["fire", "fire", "Yangın"]],
+  flood: [["hood", "flooded", "Mahalle seç"], ["wet", "flooded", "Su alanı çiz"], ["trapped", "trapped", "Mahsur kalan"], ["landslide", "landslide", "Heyelan"]] };
+export function ReportMarks({ incident: i, tool, busy, start, record, reopen, onFire, go }: { incident: Incident; tool: string | null; busy: boolean; start: (t: MapTool) => void; record: Rec; reopen: (id: string) => void; onFire: (r: Report) => void; go: (p: LonLat) => void }) {
+  const marks = i.reports.filter((r) => !r.id.startsWith("p-")).sort((a, b) => MARK_KEYS.indexOf(a.kind) - MARK_KEYS.indexOf(b.kind)), n = marks.length + i.roads.length;
+  if (i.closed && !n) return null;
+  return <section className="pmarks" aria-labelledby="qm-h"><h2 id="qm-h">{i.closed ? "Haritadaki işaretler" : "Haritada işaretle"}</h2>
+    {!i.closed && <div className="ptools">{[...MARKS[i.hazard], ["road", "road", "Yol kapat"] as const].map(([t, k, label]) => <button key={t} className="pbtn" aria-pressed={tool === t} onClick={() => start(t)}><MarkIcon k={k} />{label}</button>)}</div>}
+    {n > 0 && <details key={n > 4 ? "çok" : "az"} open={n <= 4}><summary>İşaretler ({n})</summary><ul>{marks.map((r) => <li key={r.id}><span><MarkIcon k={r.kind} /> {r.ring ? "Su alanı" : KIND[r.kind]}: <button className="plink" onClick={() => go(r.at)}>{r.place}</button></span>
       {!i.closed && <span className="pmarks__act">{r.kind === "fire" && <button className="plink" onClick={() => onFire(r)}>Orman yangını olarak aç</button>}<button className="plink" disabled={busy} onClick={() => record({ kind: "report", report: { id: r.id, at: r.at, place: r.place, kind: r.kind, open: false } })}>Kaldır</button></span>}</li>)}
-      {i.roads.map((r) => <li key={r.id}><span>Kapalı: <strong>{r.name ?? "adsız yol"}</strong></span>{!i.closed && <button className="plink" disabled={busy} onClick={() => reopen(r.id)}>Yeniden aç</button>}</li>)}</ul>}
+      {i.roads.map((r) => <li key={r.id}><span><MarkIcon k="road" /> Kapalı: <button className="plink" onClick={() => go(r.at)}>{r.name ?? "adsız yol"}</button></span>{!i.closed && <button className="plink" disabled={busy} onClick={() => reopen(r.id)}>Yeniden aç</button>}</li>)}</ul></details>}
   </section>;
+}
+/** Açıklamada yalnız haritada bulunan işaretler durur. */
+export function MarkKeys({ incident: i }: { incident: Incident }) {
+  const on = MARK_KEYS.filter((k) => (k === "road" ? i.roads.length > 0 : i.reports.some((r) => r.kind === k)));
+  return <>{on.map((k) => <span key={k} className="pkey"><MarkIcon k={k} />{k === "road" ? "Kapalı yol" : KIND[k]}</span>)}</>;
 }
 
 export function QuakeRoads({ roads, failed, district }: { roads: Roads | null; failed: boolean; district: string | null }) {
@@ -121,8 +129,8 @@ export function AreaForm({ at, saved, cancel }: { at: LonLat; saved: (l: OwnArea
     <div className="pdialog__end"><button type="button" className="pbtn" onClick={cancel}>Vazgeç</button><button className="pbtn pbtn--main" disabled={state === "busy" || !name.trim()}>Kaydet</button></div></form>;
 }
 
-export function QuakeLegend({ q }: { q: Quake }) {
-  return <div className="psteps" aria-label="Harita açıklaması"><span className="pkey"><i className="pkey__epi" />Depremin merkezi ({magText(q)})</span><span className="pkey pkey--wide">Kesik halkalar: kuşak sınırı</span><span className="pkey"><b className="pkey__m">!</b>Yıkım, yangın</span><span className="pkey"><b className="pkey__m">?</b>Ulaşılamadı</span></div>;
+export function QuakeLegend({ incident: i }: { incident: Incident }) {
+  return <div className="psteps" aria-label="Harita açıklaması"><span className="pkey"><i className="pkey__epi" />Depremin merkezi ({magText(i.quake!)})</span><span className="pkey pkey--wide">Kesik halkalar: kuşak sınırı</span><MarkKeys incident={i} /></div>;
 }
 export function QuakeTechnical({ info }: { info: MapInfo }) {
   return <details className="ptech"><summary>Kaynaklar ve varsayımlar</summary><ul>

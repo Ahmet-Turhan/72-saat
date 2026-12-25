@@ -45,6 +45,16 @@ def test_entries_of_other_hazards_are_refused(client):
     assert _log(client, quake, kind="report", report={**WET, "open": True}).status_code >= 400
 
 
+def test_drawn_flood_area_is_kept_and_checked(client):
+    iid = client.post("/api/incidents", json=BASE).json()["id"]
+    ring = [[29.11, 36.64], [29.12, 36.64], [29.12, 36.65], [29.11, 36.65]]
+    now = _log(client, iid, kind="report", report={**WET, "ring": ring, "open": True})
+    assert now.status_code == 201 and now.json()["reports"][0]["ring"] == ring
+    bow = [ring[0], ring[2], ring[1], ring[3]]                           # kendini kesen çizgi
+    assert _log(client, iid, kind="report", report={**WET, "ring": bow, "open": True}).status_code == 422
+    assert _log(client, iid, kind="report", report={**WET, "kind": "trapped", "ring": ring, "open": True}).status_code == 422
+
+
 def test_road_state_covers_the_whole_province(client):
     iid = client.post("/api/incidents", json=BASE).json()["id"]
     places = client.get(f"/api/incidents/{iid}/access").json()["places"]

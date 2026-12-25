@@ -26,7 +26,7 @@ export type QuakeIn = { event: string } | { lon: number; lat: number; mag: numbe
 export type ReportKind = "collapse" | "fire" | "flooded" | "landslide" | "trapped" | "unreached" | "ok";
 export interface Rain { provider: string; fetched_at: string; hours: { valid_at: string; mm: number }[] }
 /** Saha bildirimi. "p-" ile başlayan kimlik yerleşimin durumudur, diğerleri haritadaki işaretlerdir. */
-export interface Report { id: string; at: LonLat; place: string; kind: ReportKind; open: boolean }
+export interface Report { id: string; at: LonLat; place: string; kind: ReportKind; open: boolean; ring?: LonLat[] | null }
 export interface OwnArea { id: number; name: string; lon: number; lat: number }
 export interface Incident {
   hazard: "wildfire" | "earthquake" | "flood"; quake: Quake | null; district: string | null; parent: number | null; reports: Report[];
@@ -196,3 +196,9 @@ export const missing = (i: MapInfo): string[] => [
   "Rüzgâr ölçümü: yok. Gösterilen rüzgâr hava tahmini ya da elle girilen değerdir.",
   "Kapalı yollar: yalnız elle işaretlenenler görünür.",
 ];
+/** Kapalı yol adları; aynı yolda birden çok nokta varsa "(3 yerde)" yazılır. */
+export function roadNames(roads: { name: string | null }[]): string[] {
+  const n = new Map<string, number>();
+  for (const r of roads) n.set(r.name ?? "adsız yol", (n.get(r.name ?? "adsız yol") ?? 0) + 1);
+  return [...n].map(([name, k]) => (k > 1 ? `${name} (${k} yerde)` : name));
+}

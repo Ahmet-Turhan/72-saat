@@ -14,6 +14,19 @@ export function inside(rings: LonLat[][], [x, y]: LonLat): boolean {
     if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd;
   return odd;
 }
+/** Çizilen alan mahalleye değiyor mu? Köşelerden biri öbürünün içindeyse değiyor sayılır. */
+export const touches = (ring: LonLat[], rings: LonLat[][]) => ring.some((p) => inside(rings, p)) || rings.some((r) => r.some((p) => inside([ring], p)));
+/** Serbest çizilen çizgiyi az köşeye indirir (Douglas-Peucker, ekran pikseliyle). */
+export function simplify<T extends { x: number; y: number }>(line: T[], px: number): T[] {
+  if (line.length < 3) return line;
+  const a = line[0], b = line[line.length - 1], len = Math.hypot(b.x - a.x, b.y - a.y);
+  let far = 0, at = 0;
+  for (let i = 1; i < line.length - 1; i++) {
+    const p = line[i], d = len < 1 ? Math.hypot(p.x - a.x, p.y - a.y) : Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len;
+    if (d > far) { far = d; at = i; }
+  }
+  return far <= px ? [a, b] : [...simplify(line.slice(0, at + 1), px).slice(0, -1), ...simplify(line.slice(at), px)];
+}
 const side = (a: LonLat, b: LonLat, c: LonLat) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 /** Çizilen sınır kendini kesiyor mu? (sunucu da aynı denetimi yapar) */
 export function crosses(ring: LonLat[]): boolean {

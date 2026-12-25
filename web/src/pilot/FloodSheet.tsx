@@ -1,5 +1,5 @@
 // Sel ve heyelanın yazdırılan formu.
-import { clock, dayClock, monthName, people, type Incident, type MapInfo, type OwnArea, type Roads } from "./data";
+import { clock, dayClock, monthName, people, roadNames, type Incident, type MapInfo, type OwnArea, type Roads } from "./data";
 import { lowText, recordText, type FloodCheck } from "./floodLogic";
 import { KIND, inDistrict } from "./quakeLogic";
 import { SheetTasks } from "./Sheet";
@@ -12,16 +12,16 @@ export function FloodSheet({ info, incident: i, all, roads, areas, shot, low }: 
     <header><div><p className="psheet__kind">Sel ve heyelan durum ve görev formu</p><h1>{i.district} ilçesi</h1></div><p className="psheet__mode"><strong>TATBİKAT</strong>gerçek olay değil</p></header>
     <dl className="psheet__facts">
       <div><dt>Kayıt no ve başlangıç</dt><dd>{i.id} · {dayClock(i.started_at)}</dd></div>
-      <div><dt>Bildirimler</dt><dd>{count("trapped")} mahsur, {count("flooded")} su baskını, {count("landslide")} heyelan</dd><small>ekranda işaretlenenler</small></div>
+      <div><dt>Bildirimler</dt><dd>{count("trapped")} mahsur, {checks.filter((c) => c.reports.some((r) => r.kind === "flooded")).length} mahallede su, {count("landslide")} heyelan</dd><small>ekranda işaretlenenler</small></div>
       <div><dt>Bilgi alınan yerleşim</dt><dd>{told.length} / {checks.length}</dd><small>ulaşılamayan: {some(told.filter((c) => c.state === "unreached").map((c) => c.n.name), 3)}</small></div>
       <div><dt>Toplanma alanları</dt><dd>{here.length ? some(here.map((a) => a.name), 3) : "Ekranda kayıtlı alan yok"}</dd><small>belediyenin eklediği alanlar</small></div>
     </dl>
     {(lines.length > 0 || i.roads.length > 0 || !!roads?.cut.length) && <ul className="psheet__alert">
       {lines.map(([k, l]) => <li key={k}><strong>{KIND[k]}:</strong> {some(l)}.</li>)}
-      {i.roads.length > 0 && <li><strong>Kapalı yollar:</strong> {some(i.roads.map((r) => r.name ?? "adsız yol"))}.</li>}
+      {i.roads.length > 0 && <li><strong>Kapalı yollar:</strong> {some(roadNames(i.roads))}.</li>}
       {!!roads?.cut.length && <li><strong>Araç yolu kalmayan yerler (açık haritaya göre):</strong> {some(roads.cut.map((e) => e.name))}.</li>}</ul>}
     <div className="psheet__mid">
-      <figure>{shot && <img src={shot} alt="Olay haritası" />}<figcaption>Numaralar arama sırasıdır.{low && " Mor alan: dereye yakın alçak yer (tahmin)."}</figcaption></figure>
+      <figure>{shot && <img src={shot} alt="Olay haritası" />}<figcaption>Numaralar arama sırasıdır. Mavi: su basan mahalle ve çizilen su alanı.{low && " Mor alan: dereye yakın alçak yer (tahmin)."}</figcaption></figure>
       <div><h2>Önce aranacak yerler</h2><table><tbody>{checks.filter((c) => c.state !== "ok").slice(0, 6).map((c, k) => <tr key={c.id}><td>{k + 1}</td><td><strong>{c.n.name}</strong>{c.state !== "none" && <small> {KIND[c.state].toLocaleLowerCase("tr")}</small>}<br />{c.records[0] ? recordText(c.records[0]) : people(c.n)}{lowText(c) && <><br />{lowText(c)}</>}</td></tr>)}</tbody></table></div>
     </div>
     <SheetTasks incident={i} />
