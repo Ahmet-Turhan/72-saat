@@ -7,7 +7,7 @@ export const PHASES = ["İlk 15 dakika", "İlk saat", "Sonrası"];
 export interface Task { id: string; title: string; why: string; alt?: string; who: Owner; units?: string[] }
 /** Görevin zaman grubu; elle eklenen görev "İlk saat" altında durur. */
 const PHASE: Record<string, number> = { haber: 0, mahsur: 0, tekyol: 0, ruzgar: 0, muhtar: 0, itfaiye: 0, hava: 0, bakim: 2, hayvan: 2, lojistik: 2, elektrik: 2,
-  artci: 0, yikim: 0, yangin: 0, ulasilamayan: 0, yoklama: 0, kiyi: 0, barinma: 2, hasar: 2, kurtarma: 0, uyari: 0, sukenari: 0, subasan: 0, heyelan: 0, temizlik: 2, zarar: 2 };
+  artci: 0, buyukluk: 0, yikim: 0, yangin: 0, ulasilamayan: 0, yoklama: 0, kiyi: 0, barinma: 2, hasar: 2, kurtarma: 0, uyari: 0, sukenari: 0, subasan: 0, heyelan: 0, temizlik: 2, zarar: 2 };
 /** Başlamış bir görevin yeni hâli ayrı satır olur ("muhtar-2"): eskisinin kaydı bozulmaz. */
 export const baseId = (id: string) => id.replace(/^([a-z]+)-\d$/, "$1");
 export const phaseOf = (id: string) => PHASE[baseId(id)] ?? 1;

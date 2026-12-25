@@ -305,7 +305,7 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Not used:** the number of buildings, because the population data are themselves derived from buildings and would count the same thing twice.
 - **Start:** from the lists of AFAD and USGS (merged, since AFAD keeps only recent weeks and either may lack an event), by hand, or the 25 April 1957 Fethiye earthquake (M 7.3, ISC-GEM) as a drill. The server writes the listed values itself. If a source does not answer, the screen says so.
 - **Field reports:** a collapse or fire marked on the map counts for the nearest settlement. A fire can be opened as a wildfire incident linked to the earthquake. Closed roads give the settlements without vehicle access (D-037).
-- **Assembly areas:** entered by the municipality; no open official list was found and OpenStreetMap has none in Fethiye.
+- **Assembly areas:** entered by the municipality; OpenStreetMap has none in Fethiye. The official list was found later (D-046).
 - **Tasks:** only municipal work under the regulation on disaster response services (2022). Search and rescue belongs to AFAD, evacuation orders to the governor and district governor, damage assessment to the ministry. From M 5.5 (own choice) a task asks to check the official tsunami warning; tsunami is not calculated.
 - **Not verified** with an officer. The full text of the national response plan (TAMP) could not be reached.
 
@@ -340,3 +340,18 @@ Each entry records a decision, the alternatives considered and the rationale.
 - **Marks:** one symbol per kind; marks closer than about 58 pixels are merged into one label with a count per kind. Place names move aside instead of being covered.
 - **Low ground near streams** (D-044) is drawn fainter, so that an estimate is not taken for reported water.
 - **Closing from the list:** each open incident can be closed there after a confirmation. The record stays; it cannot be reopened.
+
+## D-046 Pilot: earthquake desk without a magnitude, official assembly areas, readiness screen
+- **Start without values:** in the first minutes the magnitude and the epicentre are not known. An earthquake incident now needs only the district. Settlements are then ordered by reports, unreached places and population; there are no distance bands and no shaking range. The values are added later as a log entry and the reports stay. The tsunami check is always on the task list while the magnitude is unknown.
+- **Assembly areas:** the district governorship of Fethiye publishes 131 areas in 33 neighbourhoods with coordinates (9 July 2021). They are on the map, in the settlement list (nearest area, straight line), in the tasks and on the printed form. The date is shown, since the list may have changed. For other districts the screen says that the data are missing. Two areas lie outside the open boundary of the neighbourhood written in the list; they are named on screen, not moved.
+- **Readiness screen:** for the time without an earthquake: people living more than 1 km from an area (30 m population grid, own limit, about a 15-minute walk), places on soft ground, single-exit settlements, health and fire stations, and what must be asked from the municipality.
+- **No readiness score:** building age and type, the size and equipment of the areas and the approved microzonation map are not open. One number would hide that.
+- **On the flood map** the official areas are off at the start, since some of them can be under water.
+
+## D-047 Pilot: soft plain ground as an estimate
+- **Estimate:** ground with a mean slope below 5% over 300 m, parts under 0.25 km² removed (`scripts/check_ground.py`). The limit comes from the slope and Vs30 table of Wald and Allen (2007), not from the local data.
+- **Test:** against the published geological map of Fethiye (Işık et al. 2016, Figure 1), about 100 m point spacing. Rule fixed in advance: at least 80% of the young deposits marked and at most 20% of the rock.
+- **Result: just missed.** 74% of the young deposits and 0% of the rock are marked. The missed parts are slope debris and narrow valley floors. Not tuned further. Shown as an estimate with this result, and the screen says that unmarked ground is not proven safe.
+- **It does not say where liquefaction occurs.** All 40 boreholes of the 2016 study lie on marked ground, but for an M 7.0 earthquake 15 show none, 16 low and 9 moderate or high severity (higher value of the two methods). The estimate cannot separate them, so the boreholes are drawn as measured points. Their positions were read from a figure and can be about 100 m off.
+- **The studies differ:** the 2016 study finds mostly low severity; Türe and Çelikkollu (EGU 2025, 256 boreholes) report up to very high hazard toward the coast. Their map is not open. The screen states both.
+- **Not used** for the check order, and no damage is derived from it.

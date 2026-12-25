@@ -81,7 +81,7 @@ class NewIncident(_In):
     lat: Annotated[float, Field(ge=BBOX[1], le=BBOX[3])] | None = None
     started_at: AwareDatetime
     wind: Wind | Literal["forecast"] | None = None   # bilinmiyorsa boş kalır, uydurulmaz
-    quake: ManualQuake | ListedQuake | None = None
+    quake: ManualQuake | ListedQuake | None = None   # depremde boşsa büyüklük ve merkez henüz bilinmiyor
     district: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None  # deprem ve sel masası hangi ilçenin
     parent: int | None = None                      # bu olaya yol açan olay (deprem → yangın)
     role: Role = "Nöbetçi görevli"
@@ -101,8 +101,9 @@ class NewIncident(_In):
             raise ValueError("a wildfire has no district")
         if self.hazard == "flood" and (self.district is None or self.wind is not None):
             raise ValueError("a flood needs a district and no wind")
-        if self.hazard == "earthquake" and (self.quake is None or self.lon is not None or self.lat is not None or self.wind is not None):
-            raise ValueError("an earthquake needs its own values only")
+        if self.hazard == "earthquake" and (self.wind is not None or (self.lon is None or self.lat is None or self.district is None if self.quake is None
+                                                                     else self.lon is not None or self.lat is not None)):
+            raise ValueError("an earthquake needs its own values, or a district and its position while they are unknown")
         return self
 
 
@@ -225,7 +226,7 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
     roads = {e["road"]["id"]: e["road"] for e in log if e["kind"] == "road"}
     newest = lambda kind: {e[kind]["id"]: {"at": e["at"], **e[kind]} for e in log if e["kind"] == kind}
     row, start = dict(row), log[0]
-    q = last("quake") or (start if row["hazard"] == "earthquake" else None)
+    q = last("quake") or (start if start.get("quake") else None)   # büyüklük bilinmeden açılan depremde boş
     if q:                                          # düzeltilen merkez geçerlidir; ilk değer günlükte kalır
         row |= {"lon": q["quake"]["lon"], "lat": q["quake"]["lat"]}
     return {**row, "wind": last("open", "wind")["wind"], "quake": q and q["quake"], "district": start.get("district"), "parent": start.get("parent"),

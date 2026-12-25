@@ -97,7 +97,7 @@ export const roadName = (e: Exit) => e.road?.name ?? "adı haritada yok";
 export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
-  open: (b: { mode: "drill"; started_at: string } & ({ lon: number; lat: number; wind: WindIn; parent?: number } | { hazard: "earthquake"; quake: QuakeIn; district: string } | { hazard: "flood"; lon: number; lat: number; district: string })) => call<Incident>("/api/incidents", b),
+  open: (b: { mode: "drill"; started_at: string } & ({ lon: number; lat: number; wind: WindIn; parent?: number } | { hazard: "earthquake"; quake: QuakeIn; district: string } | { hazard: "earthquake"; lon: number; lat: number; district: string } | { hazard: "flood"; lon: number; lat: number; district: string })) => call<Incident>("/api/incidents", b),
   add: (id: number, b: Entry) => call<Incident>(`/api/incidents/${id}/log`, b),
   access: (id: number) => call<Access>(`/api/incidents/${id}/access`),
   supply: (id: number) => call<Supply>(`/api/incidents/${id}/supply`),
@@ -187,7 +187,8 @@ export const missing = (i: MapInfo): string[] => [
   `İtfaiye: ${i.facilities.fire_station.length} istasyon var, ${i.facilities.fire_station.filter((f) => f[3]).length} tanesinin yeri yaklaşık (adresi açık veride yok).`,
   "Su: havuz ve göletler açık haritadan. Suyun bulunup bulunmadığı ve alınabilirliği bilinmiyor. Dere ve çaylar listede yok.",
   "Taşkın ve heyelan haritaları: resmî haritalar açık veri değil; geçmiş kayıtlar haber ve raporlardan derlendi, eksiktir.",
-  "Toplanma alanları: resmî liste açık veri değil, elle eklenir.",
+  "Toplanma alanları: yalnız Fethiye'nin resmî listesi var (Kaymakamlık, 2021). Büyüklükleri ve donanımları bilinmiyor. Diğer ilçelerde elle eklenir.",
+  "Zemin: ova zemini araziden tahmindir. Belediyenin onaylı mikrobölgeleme haritası açık veri değil.",
   "Binaların yaşı, kat sayısı ve taşıyıcı türü: açık veri yok. Bu yüzden deprem hasarı tahmin edilmez.",
   "Kapı numaraları: açık adres listesi yok. Çoğu ev numarayla bulunamaz, sokağı bulunur.",
   "İşletme adları: açık kaynaklardan derlendi, resmî liste değil. Bir kısmının yeri hatalı olabilir.",

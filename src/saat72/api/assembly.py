@@ -1,4 +1,4 @@
-"""Toplanma alanları: açık veride Fethiye için kayıt yok, görevli ekler. Kaldırılan alan silinmez, işaretlenir."""
+"""Görevlinin eklediği toplanma alanları. Resmî Fethiye listesi ekranla gelir (scripts/build_readiness.py). Kaldırılan alan silinmez, işaretlenir."""
 
 from __future__ import annotations
 

@@ -85,6 +85,18 @@ def test_corrected_centre_moves_the_incident_and_keeps_the_first_value(client):
     assert r["log"][0]["quake"]["mag"] == 6.2 and client.get(f"/api/incidents/{i['id']}").json() == r
 
 
+def test_quake_can_start_before_its_size_is_known(client):
+    at = {"lon": 29.11, "lat": 36.62}
+    i = client.post("/api/incidents", json={**BASE, **at}).json()
+    assert (i["quake"], i["lon"], i["district"]) == (None, 29.11, "Fethiye")
+    r = client.post(f"/api/incidents/{i['id']}/log", json={"kind": "report", "report": SPOT}).json()
+    assert r["quake"] is None and len(r["reports"]) == 1
+    r = client.post(f"/api/incidents/{i['id']}/log", json={"kind": "quake", "quake": MANUAL}).json()
+    assert (r["quake"]["mag"], r["lon"], len(r["reports"])) == (6.2, 28.9, 1)      # değerler gelince merkez taşınır, bildirim durur
+    for bad in ({**BASE, "lon": 29.11}, {**BASE, **at, "district": None}, {**BASE, **at, "wind": {"from_deg": 1, "kmh": 5}}, {**BASE, **at, "quake": MANUAL}):
+        assert client.post("/api/incidents", json=bad).status_code == 422
+
+
 def test_last_report_counts_and_all_stay_in_the_log(client):
     url = f"/api/incidents/{client.post('/api/incidents', json={**BASE, 'quake': MANUAL}).json()['id']}/log"
     client.post(url, json={"kind": "report", "report": SPOT})
