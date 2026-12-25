@@ -119,4 +119,5 @@ if WEB.exists():  # derlenmiş arayüz (docker/demo); geliştirmede Vite kendi s
         f = (WEB / path).resolve()
         if path and f.is_file() and WEB.resolve() in f.parents:
             return FileResponse(f)
-        return FileResponse(WEB / "index.html")
+        # tarayıcı eski sayfayı saklamasın: her açılışta güncel sürümü sorar
+        return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})

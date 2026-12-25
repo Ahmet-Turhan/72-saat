@@ -43,6 +43,7 @@ def test_spa_fallback_keeps_api_404(client, tmp_path, monkeypatch):
     assert c.get("/api/areas/..%2F..%2Fx/cells").status_code == 404
     assert c.get("/api/nope").status_code == 404
     assert c.get("/some/route").text == "<!doctype html>"
+    assert c.get("/").headers["cache-control"] == "no-cache"   # tarayıcı eski sürümü göstermesin
     assert c.get("/..%2Fsecret.txt").text == "<!doctype html>"
     monkeypatch.delenv("SAAT72_WEB_DIST")
     monkeypatch.delenv("SAAT72_PANEL_DATA")
