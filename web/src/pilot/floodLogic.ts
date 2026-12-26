@@ -91,7 +91,7 @@ export function proposeFloodTasks(info: MapInfo, i: Incident, all: FloodCheck[],
     id: "sukenari", who: "Zabıta", units: ["patrol", "traffic"], title: "Su altındaki yolları, dere geçişlerini ve alt geçitleri trafiğe kapattır",
     why: "Akan su araç sürükler. Kapanan yolu ekranda işaretleyin: hangi yerleşimlerin yolsuz kaldığı hesaplanır.", alt: "Trafik ekibi gelene kadar yolun iki ucuna zabıta ve bariyer koy" });
   if (wet.length) t.push({
-    id: "subasan", who: "Fen İşleri", units: ["pump", "engine"], title: `Su boşaltma ekibi gönder, MUSKİ ve itfaiyeden destek iste: ${list(wet)}`,
+    id: "subasan", who: "Fen İşleri", units: ["pump", "muski", "engine"], title: `Su boşaltma ekibi gönder, MUSKİ ve itfaiyeden destek iste: ${list(wet)}`,
     why: "Ekranda işaretlenen bildirimlere göre. Elektriği kesilmeyen su basmış bodruma girilmez." });
   if (slid.length) t.push({
     id: "heyelan", who: "Fen İşleri", units: ["loader", "traffic"], title: `Heyelan bildirilen yeri iki yönden kapat: ${list(slid)}`,
@@ -100,25 +100,25 @@ export function proposeFloodTasks(info: MapInfo, i: Incident, all: FloodCheck[],
     id: "mahsur", who: "Nöbetçi görevli", title: `Kaymakamlığa ve 112'ye bildir, araç yolu kalmayan yerler: ${list(roads.cut.map((e) => e.name))}`,
     why: "İşaretlenen kapalı yollara göre buralara araç giremez." });
   if (lost.length) t.push({
-    id: "ulasilamayan", who: "Zabıta", units: ["patrol"], title: `Telefonla ulaşılamayan yerlere ekip gönder: ${list(lost)}`,
+    id: "ulasilamayan", who: "Zabıta", units: ["patrol", "heads"], title: `Telefonla ulaşılamayan yerlere ekip gönder: ${list(lost)}`,
     why: "Hat ya da yol kesilmiş olabilir. Ekip su altındaki yoldan geçmez, geri dönüp bildirir." });
   if (next.length) t.push({
     id: "yoklama", who: "Nöbetçi görevli", title: `Muhtarları sırayla ara, önce ${next.map((c) => c.n.name).join(", ")}`,
     why: `${next.map((c) => `${c.n.name}: ${c.records[0] ? recordText(c.records[0]).toLocaleLowerCase("tr") : people(c.n)}`).join("; ")}. Sıra geçmiş kayda göredir, tahmin değildir.` });
   t.push({
-    id: "menfez", who: "Fen İşleri", units: ["loader", "pump"], title: "Tıkanan menfez, mazgal ve kanalları açtır",
+    id: "menfez", who: "Fen İşleri", units: ["loader", "pump", "muski"], title: "Tıkanan menfez, mazgal ve kanalları açtır",
     why: "Aralık 2026 Fethiye selinde ekipler dere, kanal, menfez ve mazgalları açtı (Muğla Valiliği açıklaması)." }, {
-    id: "dere", who: "Fen İşleri", units: ["loader"], title: "Taşan dere ve kanal için DSİ'den iş makinesi iste",
+    id: "dere", who: "Fen İşleri", units: ["dsi", "loader"], title: "Taşan dere ve kanal için DSİ'den iş makinesi iste",
     why: "Taşkın koruma tesislerini DSİ yapar, büyük iş makinesi onda bulunur. Dere ağzı tıkalıysa bildirin." }, {
     id: "enerji", who: "Nöbetçi görevli", units: ["power"], title: "Su basan yerlerde elektriğin kesilmesini dağıtım şirketinden iste",
     why: "Su basmış binada elektrik çarpabilir. Kesintiyi dağıtım şirketi yapar." }, {
-    id: "oncelikli", who: "Sosyal Hizmetler", units: ["access"], title: "Tıbbi cihaza bağlı, yaşlı ve engelli kişiler için araç hazırla",
+    id: "oncelikli", who: "Sosyal Yardım İşleri", units: ["access", "van"], title: "Tıbbi cihaza bağlı, yaşlı ve engelli kişiler için araç hazırla",
     why: "Elektrik kesilirse tıbbi cihaz durur. Kimin ihtiyacı olduğunu muhtar bilir; ekrana kişi adı yazılmaz." }, {
-    id: "tahliye", who: "Ulaşım", units: ["bus"], title: `Boşaltma kararı çıkarsa diye otobüs hazırla${open.length ? `, önerilen toplanma yeri: ${list(open)}` : ", yüksekte bir toplanma yeri belirle"}`,
+    id: "tahliye", who: "Nöbetçi görevli", units: ["bus", "van"], title: `Boşaltma kararı çıkarsa diye Büyükşehir'den otobüs iste${open.length ? `, önerilen toplanma yeri: ${list(open)}` : ", yüksekte bir toplanma yeri belirle"}`,
     why: `Kararı kaymakamlık verir. Toplanma yeri dereden uzak ve yüksekte olmalıdır.${open.length ? " Önerilenler araziye göre dere yanında ya da kıyıda alçakta görünmüyor; bu bir tahmindir, yerin kuru olduğunu gidip doğrulayın." : ""}${lowest.length ? ` Araziye göre dereye yakın alçakta en çok kişi: ${lowest.join(", ")} (tahmin).` : ""}` }, {
-    id: "duyuru", who: "Basın", units: ["speaker"], title: "Kaymakamlığın onayladığı uyarıyı halka duyur",
+    id: "duyuru", who: "Basın Yayın", units: ["press", "speaker"], title: "Kaymakamlığın onayladığı uyarıyı halka duyur",
     why: "Bodruma inilmemesi, araçla sudan geçilmemesi ve dereden uzak durulması duyurulur." }, {
-    id: "barinma", who: "Sosyal Hizmetler", units: ["supply"], title: "Evine dönemeyenler için kapalı bir yer, battaniye ve sıcak yemek hazırla",
+    id: "barinma", who: "Sosyal Yardım İşleri", units: ["supply"], title: "Evine dönemeyenler için kapalı bir yer, battaniye ve sıcak yemek hazırla",
     why: "Geçici barınma alanlarının altyapısını belediyeler hazırlar (Afet ve Acil Durum Müdahale Hizmetleri Yönetmeliği, m.15/4)." }, {
     id: "temizlik", who: "Fen İşleri", units: ["loader", "tanker"], title: "Su çekilince çamur temizliği ve ilaçlama yap, içme suyunu MUSKİ'ye sor",
     why: "Sel suyu şebekeye karışmış olabilir." }, {
@@ -126,3 +126,5 @@ export function proposeFloodTasks(info: MapInfo, i: Incident, all: FloodCheck[],
     why: "Zarar tespitini resmî ekipler yapar, adres listesi işlerini hızlandırır. Listeye kişi adı değil adres yazılır." });
   return t;
 }
+/** Geçmiş kayıtlar harita katmanı olarak; aynı yerde en önemlisi yazılır. */
+export const pastPlaces = () => [...new Map(RECORDS.map((r) => [r.at.join(), r.at])).values()].map((at): [string, number, number] => [recordText(recordsAt(at)[0]), at[0], at[1]]);

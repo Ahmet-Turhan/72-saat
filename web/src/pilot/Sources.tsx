@@ -14,13 +14,15 @@ export function Sources({ info, onClose }: { info: MapInfo; onClose: () => void 
     <Part title="Harita, yollar ve yerler">
       <li>Yollar ve yer adları: OpenStreetMap ({info.osm_date}). Haritada eksik yol olabilir. Yolun genişliği, köprülerin durumu ve olaydan sonra açık olup olmadığı bilinmez; yalnız işaretlediğiniz yollar kapalı sayılır.</li>
       <li>Arazi örtüsü: ESA WorldCover ({info.landcover_date}). Binalar: Microsoft. İşletme adları: Overture Maps, bir kısmının yeri hatalı olabilir. Uydu görüntüsü: Sentinel-2, 2024.</li>
-      <li>Hastane, okul, göl ve su deposu: OpenStreetMap, {info.osm_date.slice(0, 7)}. Su deposu ve hidrant kayıtları çok eksiktir.</li>
+      <li>Hastane, okul, göl, su deposu, eczane, market, akaryakıt, polis ve jandarma, köprü, liman ve kamp yeri: OpenStreetMap, {info.osm_date.slice(0, 7)}. Haritada olmayan yer yok demek değildir; açık olup olmadıkları ve stokları bilinmez. Su deposu ve hidrant kayıtları çok eksiktir.</li>
+      <li>Helikopter pisti ve hidrant katmanı yok: açık haritada bütün ilde bir pist, Fethiye'de bir hidrant kayıtlı.</li>
       <li>İtfaiye: Muğla Büyükşehir Belediyesi 2023 faaliyet raporundaki {f.fire_station.length} istasyon. {f.fire_station.filter((x) => x[3]).length} tanesinin adresi açık veride yok; bunlar yerleşim merkezine kondu ve haritada içi boş görünür.</li>
       <li>Yerleşime uzaklık, haritadaki yerleşim merkezine kuş uçuşu ölçülür; dış mahalle evleri daha yakın olabilir. Su, itfaiye, çıkış yolu ve yüksek yer uzaklıkları yoldandır. Hiçbiri süre değildir.</li>
     </Part>
     <Part title="Kişi sayıları">
       <li>Oturanlar: Meta HRSL nüfus tahmini, en yakın yerleşim adına toplandı. Resmî mahalle nüfusu değildir.</li>
       <li>Konaklayanlar: Kültür ve Turizm Bakanlığı {v.year} geceleme sayıları. İlçe toplamı ve ay dağılımı resmîdir ({v.year} Ağustos ayında Fethiye'de gecede ortalama {num(Math.round(v.districts.Fethiye / 1000) * 1000)} kişi). Mahallelere dağılım, haritadaki konaklama yerlerinden üç ayrı yöntemle tahmin edilir.</li>
+      <li>Nüfus yoğunluğu katmanı aynı Meta HRSL tahminidir, yaklaşık 250 metrelik karelere toplandı. Kilometrekarede 100 kişinin altı boyanmaz. Yazın gelenleri içermez.</li>
       <li>İkinci konut, günübirlikçi ve kayıtsız kiralık ev sayılara dahil değildir: açık veri yok.</li>
       <li>Otobüs seferi, herkesin 45 kişilik otobüse bindiği varsayımıdır.</li>
     </Part>
@@ -40,6 +42,11 @@ export function Sources({ info, onClose }: { info: MapInfo; onClose: () => void 
       <li>Ova zemini: ortalama eğimi %5'in altındaki yerler (Wald ve Allen, 2007). Fethiye'nin jeoloji haritasındaki genç çökellerin %74'ünü buldu; hedef %80 idi. Boyalı olmayan yer güvenli demek değildir.</li>
       <li>Sondajlar: Işık, Ünsal, Gürbüz ve Şişman (2016), 7,0 büyüklüğünde deprem varsayımı. Yerleri şekilden okundu, 100 metre kadar kayabilir. 256 sondajlı 2025 çalışması (Türe ve Çelikkollu, EGU25-103) kıyıya doğru daha yüksek risk bildirdi; haritası açık değil.</li>
     </Part>
+    <Part title="Fethiye depreme hazır mı?">
+      <li>Eksikler eldeki veriden hesaplanır, resmî denetim sonucu değildir. "Yapılacak" ve "kim" satırları öneridir; durumu ve notu görevli yazar. Tek bir hazırlık puanı verilmez: bilinmeyen çok, puan yanıltır.</li>
+      <li>"Bu yol kapanırsa" denemesi açık haritadaki araç yollarına bakar. Toprak yol çıkış sayılmaz, varsa ayrıca yazılır. Hangi yolun depremde kapanacağını tahmin etmez.</li>
+      <li>Sağlık yerine ve itfaiyeye 15 km sınırı bizim seçimimizdir, kuş uçuşu ölçülür.</li>
+    </Part>
     <Part title="Kıyı ve tsunami">
       <li>Alçak kıyı: denizden en çok 10 m yüksek, kıyıya en çok 2 km uzak yer. Dalga tahmini değildir. Yavuz ve ark. (2022) çalışmasında 3,5 m'lik dalga için hesaplanan su basma alanının %99,6'sını kapsıyor, ondan 2,2 kat geniş. O çalışma ilçe merkezinin güney kıyısını ve diğer ilçeleri içermiyor.</li>
       <li>Yüksek yer: denizden 30 m yüksek ya da kıyıdan 3 km içeride (Kızılhaç ve NOAA önerisi). Yol bazı yerlerde önce kıyıdan geçebilir.</li>
@@ -53,13 +60,15 @@ export function Sources({ info, onClose }: { info: MapInfo; onClose: () => void 
     </Part>
     <Part title="Görev önerileri">
       <li>Orman Yangınlarıyla Mücadele Yönetmeliği (5 Eylül 2026), Afet ve Acil Durum Müdahale Hizmetleri Yönetmeliği (2022), Muğla afet planı (İRAP), Aralık 2026 selinde açıklanan işler ve genel hazırlık işlerinden derlendi. Bir görevliyle henüz doğrulanmadı.</li>
-      <li>Ekip listesi ilk açılışta örnektir: belediyenin ekip ve araç sayısı açık veri değildir. Ekibin uzaklığı, beklediği mahallenin merkezinden kuş uçuşudur. Ekran hiçbir ekibe kendiliğinden haber göndermez.</li>
-      <li>Zamana karşı tatbikatta olaylar kurgudur ve sıkıştırılmıştır: gerçekte saatlere yayılan işler 10 dakikada gelir. Ekiplerin yola çıkma, varma ve bitirme süreleri tatbikat içindir, varış tahmini değildir. Karnedeki 2 dakikalık sınır resmî bir süre değildir.</li>
-      <li>Saha ekranı telefonun konumunu ve kişi adını almaz: bildirim, görevin ya da mahallenin yerine yazılır. Telefonlara yalnız masadaki görevli açar: Windows'ta "özel" işaretli ağda, altı haneli PIN ile, en çok dört saat. Telefon yalnız ekip durumu, saha bildirimi ve destek isteği yazabilir. Bağlantı şifreli değildir.</li>
+      <li>Birimler, Fethiye Belediyesi 2025 Faaliyet Raporu'ndaki müdürlüklerdir. Hangi işin hangi birime gideceğini biz dağıttık: su tankeri raporda Temizlik İşleri'nin araçları arasında geçiyor, kalanı müdürlüklerin adına ve görevine göre öneridir.</li>
+      <li>Masa işi birime iletir, ekibi birim çıkarır: afet yönetmeliğinde de çalışma grubunun yöneticisi kendi ekiplerini görevlendirir. Birimlerin hazır ekip sayısı açık veri değildir, birim yazana kadar boş kalır. Ekran hiçbir birimi kendiliğinden aramaz.</li>
+      <li>Araç parkı aynı raporun 1.3 numaralı tablosudur. Raporun toplamı 258, satırların toplamı 270; hangi aracın hangi birimde olduğu yazmıyor.</li>
+      <li>Zamana karşı tatbikatta olaylar kurgudur ve sıkıştırılmıştır: gerçekte saatlere yayılan işler 10 dakikada gelir. Birimlerin yanıt verme, varma ve bitirme süreleri ile aynı anda en çok iki işe ekip çıkarması tatbikat kuralıdır, gerçek kapasite değildir. Karnedeki 2 dakikalık sınır resmî bir süre değildir.</li>
+      <li>Saha ekranı telefonun konumunu ve kişi adını almaz: bildirim mahallenin yerine yazılır, muhtar isterse tam yerini haritada seçer. Nota telefon ya da kimlik numarası yazılırsa kaydedilmez. Telefonlara yalnız masadaki görevli açar: Windows'ta "özel" işaretli ağda, altı haneli PIN ile, en çok dört saat. Telefon yalnız birimin yanıtını, saha bildirimini, mahalle durumunu ve destek isteğini yazabilir. Bağlantı şifreli değildir.</li>
       <li>Kayıtlar silinmez, yalnız eklenir. Giriş sistemi olmadığı için kaydı yapanın kimliği doğrulanmaz.</li>
     </Part>
     <Part title="Belediyeden öğrenilecekler">
-      <li>Gerçek ekip ve araç listesi, bekledikleri yerler.</li>
+      <li>Birimlerin afette çıkarabildiği ekip sayısı, araçların hangi birimde olduğu.</li>
       <li>Binaların yaşı, kat sayısı ve riskli yapı listesi.</li>
       <li>Toplanma alanlarının güncel listesi, büyüklüğü, suyu, tuvaleti ve elektriği. Diğer ilçelerin listeleri.</li>
       <li>Geçici barınma alanlarının yeri: belediye 9 alan olduğunu açıkladı, yerleri yayımlanmadı.</li>

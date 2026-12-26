@@ -18,12 +18,15 @@ Point = tuple[float, float]
 # Fethiye'nin alçak kıyıda yeri olan yerleşimleri (web/src/pilot/kiyi.json; test ikisini karşılaştırır)
 COAST = frozenset({"İnlice", "Faralya", "Kargı", "Yanıklar", "Göcek", "Çiftlik", "Cumhuriyet", "Karagözler", "Kesikkapı", "Tuzla", "Babataşı", "Taşyaka",
                    "Patlangıç", "Pazaryeri", "Karagedik", "Akarca", "Foça", "Günlükbaşı", "Kabak", "Belceğiz", "Hisar", "Deliktaş", "Çalış"})
-MUNICIPAL = frozenset({"tanker", "pump", "loader", "bus", "access", "supply", "patrol", "speaker", "animal"})
+# Belediye birimlerinin yaptığı işler (web/src/pilot/units.ts; test ikisini karşılaştırır)
+MUNICIPAL = frozenset({"patrol", "speaker", "loader", "pump", "fuel", "van", "tanker", "tree", "access", "supply", "heads", "rescue", "animal", "press"})
+CENTRE = (29.11207, 36.62212)                      # birimlerin çıktığı yer: Fethiye merkezi
+CAP = 2                                            # bir birim aynı anda bu kadar işe ekip çıkarır, sonraki iş sırada bekler
 
 
 @dataclass(frozen=True)
 class Event:
-    """Tatbikatın bir olayı. `own`: gönderilebilecek belediye ekipleri, `ext`: haber verilecek dış kurum ekipleri; ikisi de boşsa karneye girmez."""
+    """Tatbikatın bir olayı. `own`: belediye birimlerinin yapabileceği işler, `ext`: haber verilecek dış kurum ekipleri; ikisi de boşsa karneye girmez."""
     id: str
     t: int
     say: str
@@ -50,10 +53,10 @@ class Scenario:
     quake: str = ""
 
 
-_HEAVY, _LOOK = frozenset({"loader", "patrol"}), frozenset({"patrol"})
+_HEAVY, _LOOK = frozenset({"loader", "patrol", "rescue"}), frozenset({"patrol", "heads"})
 _RESCUE = frozenset({"afad", "ambulance", "engine"})
-_DIG = "Enkazdan çıkarma AFAD'ın işidir: hem AFAD'dan ekip isteyin hem yolu açacak kepçeyi ya da çevreyi kapatacak zabıtayı gönderin."
-_CHECK = "Telefonla ulaşılamayan yer unutulmaz: en yakın zabıta ekibini gönderip durumu öğrenin."
+_DIG = "Enkazdan çıkarma AFAD'ın işidir: hem AFAD'dan ekip isteyin hem de yolu açması için Fen İşleri'ne ya da çevreyi kapatması için Zabıta'ya iletin."
+_CHECK = "Telefonla ulaşılamayan yer unutulmaz: Zabıta'ya ya da Muhtarlık İşleri'ne iletip durumu öğrenin."
 SCENARIOS = {
     "deprem": Scenario("Deprem ve tsunami uyarısı", "earthquake", "Fethiye", (29.12, 36.62), quake="senaryo-1957", events=(
         Event("d1", 20, "Çamköy'de yıkık bina var", "Çamköy", (29.1822, 36.6612), "collapse", own=_HEAVY, ext=_RESCUE, tip=_DIG),
@@ -61,22 +64,22 @@ SCENARIOS = {
         Event("d3", 110, "Fethiye - Ölüdeniz yolu kapandı", road="Fethiye - Ölüdeniz Yolu", road_at=(29.15171, 36.6103)),
         Event("d4", 150, "AFAD tsunami uyarısı yayımladı", shore="warning"),
         Event("d5", 185, "Babataşı'nda yangın var", "Babataşı", (29.1301, 36.6389), "fire", own=frozenset({"tanker", "patrol"}), ext=frozenset({"engine"}), hold=True,
-              tip="Burası alçak kıyıda: yangını itfaiyeye bildirin, belediye ekibini uyarı kalkınca gönderin."),
+              tip="Burası alçak kıyıda: yangını itfaiyeye bildirin, belediye birimine uyarı kalkınca iletin."),
         Event("d6", 235, "Karaçulha'da yıkık bina var", "Karaçulha", (29.2091, 36.6601), "collapse", own=_HEAVY, ext=_RESCUE, tip=_DIG),
         Event("d7", 290, "Yeşilüzümlü muhtarına ulaşılamıyor", "Yeşilüzümlü", (29.23408, 36.73349), "unreached", pid="p-2923408-3673349", own=_LOOK, tip=_CHECK),
         Event("d8", 360, "AFAD tsunami uyarısını kaldırdı", shore="none"),
         Event("d9", 420, "Ovacık'ta yıkık bina var", "Ovacık", (29.1549, 36.5802), "collapse", own=_HEAVY, ext=_RESCUE, tip=_DIG))),
     "sel": Scenario("Sel ve heyelan", "flood", "Fethiye", (29.12, 36.62), events=(
-        Event("s1", 20, "Yanıklar'da evleri su bastı", "Yanıklar", (29.0537, 36.7052), "flooded", own=frozenset({"pump"}), tip="Su boşaltma işi motopompun: sayısı az olduğu için önce insan yaşayan yere gönderin."),
+        Event("s1", 20, "Yanıklar'da evleri su bastı", "Yanıklar", (29.0537, 36.7052), "flooded", own=frozenset({"pump"}), tip="Su boşaltmayı Fen İşleri yapar: motopomp sayısı az olduğu için önce insan yaşayan yeri iletin."),
         Event("s2", 75, "Patlangıç'ta mahsur kalan var", "Patlangıç", (29.1462, 36.6190), "trapped", own=_HEAVY, ext=_RESCUE | {"boat"},
               tip="Kurtarma 112 ve AFAD'ın işidir: önce onlardan ekip isteyin, belediye yolu açar ve çevreyi kapatır."),
         Event("s3", 130, "Faralya yolunda heyelan var, yol kapandı", "Faralya", (29.1366, 36.5001), "landslide", road="Faralya yolu", road_at=(29.13659, 36.50013), own=frozenset({"loader"}),
-              tip="Bu yol Faralya, Kabak ve Hisar'ın tek çıkışıdır: kepçeyi bekletmeden gönderin."),
+              tip="Bu yol Faralya, Kabak ve Hisar'ın tek çıkışıdır: Fen İşleri'ne bekletmeden iletin."),
         Event("s4", 190, "Kayaköy muhtarına ulaşılamıyor", "Kayaköy", (29.08746, 36.57813), "unreached", pid="p-2908746-3657813", own=_LOOK, tip=_CHECK),
         Event("s5", 250, "Çatalarık'ta mahsur kalan var", "Çatalarık", (29.1494, 36.6652), "trapped", own=_HEAVY, ext=_RESCUE | {"boat"},
               tip="Kurtarma 112 ve AFAD'ın işidir: önce onlardan ekip isteyin, belediye yolu açar ve çevreyi kapatır."),
-        Event("s6", 320, "Karagedik'te evleri su bastı", "Karagedik", (29.1110, 36.6859), "flooded", own=frozenset({"pump"}), tip="İki su boşaltma aracınız varsa ikincisini bu işe ayırın."),
-        Event("s7", 400, "Arpacık'ta heyelan var", "Arpacık", (29.1724, 36.8301), "landslide", own=frozenset({"loader"}), tip="Yeri iki yönden kapatın, yolu açacak kepçeyi gönderin."))),
+        Event("s6", 320, "Karagedik'te evleri su bastı", "Karagedik", (29.1110, 36.6859), "flooded", own=frozenset({"pump"}), tip="Fen İşleri aynı anda iki işe ekip çıkarabiliyor: iletmezseniz bu yer sıraya hiç girmez."),
+        Event("s7", 400, "Arpacık'ta heyelan var", "Arpacık", (29.1724, 36.8301), "landslide", own=frozenset({"loader"}), tip="Yolu açması için Fen İşleri'ne iletin, yeri iki yönden kapatması için Zabıta'ya da yazın."))),
 }
 
 
@@ -125,13 +128,13 @@ def _km(a: Point, b: Point) -> float:
     return hypot((a[0] - b[0]) * 111.32 * cos(radians(a[1])), (a[1] - b[1]) * 110.57)
 
 
-def _step(u: dict, sites: dict[str, Point], bases: dict[int, Point]) -> tuple[int, str] | None:
-    """Ekibin sıradaki adımı ve kaç saniye sonra olacağı. Uzaktan gelen ekip daha geç varır."""
+def _step(u: dict, sites: dict[str, Point]) -> tuple[int, str] | None:
+    """İşin sıradaki adımı ve kaç saniye sonra olacağı. Uzak yere daha geç varılır."""
     ext = u["type"] not in MUNICIPAL
     if u["state"] == "enroute":
-        base, site = bases.get(u.get("team") or 0), sites.get(u["place"])
-        return (round(min(15 + 4 * _km(base, site), 90)) if base and site and not ext else 45), "onscene"
-    return {"asked": (30, "enroute"), "ready": (10, "enroute"), "onscene": (60, "done")}.get(u["state"])
+        site = sites.get(u["place"])
+        return (round(min(15 + 4 * _km(CENTRE, site), 90)) if site and not ext else 45), "onscene"
+    return {"asked": (30, "enroute") if ext else (15, "ready"), "ready": (10, "enroute"), "onscene": (60, "done")}.get(u["state"])
 
 
 def _entries(e: Event) -> list[tuple[str, dict]]:
@@ -146,12 +149,13 @@ def _entries(e: Event) -> list[tuple[str, dict]]:
     return [(k, {**d, "sim": e.id}) for k, d in out]
 
 
-def advance(log: list[dict], bases: dict[int, Point], now: datetime) -> list[dict]:
+def advance(log: list[dict], now: datetime) -> list[dict]:
     """`now` anına kadar olması gereken ama henüz yazılmamış kayıtlar, sırasıyla."""
     s = scenario_of(log)
     if s is None or closed(log):
         return []
     log, new, sites = list(log), [], {e.place: e.at for e in s.events if e.place}
+    sec = lambda e: seconds(log, datetime.fromisoformat(e["at"]))
     while True:
         # her turda en erken olan yazılır: ekibin varışı bir sonraki adımını doğurur
         done, units = {e.get("sim") for e in log}, {}
@@ -159,9 +163,22 @@ def advance(log: list[dict], bases: dict[int, Point], now: datetime) -> list[dic
             if e["kind"] == "unit":
                 units[e["unit"]["id"]] = e
         due = [(e.t, _entries(e)) for e in s.events if e.id not in done]
+        queued: set[str] = set()
         for e in units.values():
-            if step := _step(e["unit"], sites, bases):
-                due.append((seconds(log, datetime.fromisoformat(e["at"])) + step[0], [("unit", {"unit": {**e["unit"], "state": step[1]}})]))
+            u = e["unit"]
+            if not (step := _step(u, sites)):
+                continue
+            since = sec(e)
+            if u["state"] == "asked" and u["type"] in MUNICIPAL:
+                # birimin ekipleri doluysa iş sırada bekler; önce iletilen önce alınır
+                mine = [x for x in units.values() if x["unit"]["owner"] == u["owner"] and x["unit"]["type"] in MUNICIPAL]
+                free = CAP - sum(x["unit"]["state"] in ("ready", "enroute", "onscene") for x in mine)
+                if u["owner"] in queued or free <= 0:
+                    continue
+                queued.add(u["owner"])
+                ends = sorted((sec(x) for x in mine if x["unit"]["state"] == "done"), reverse=True)
+                since = max([since, *ends[free - 1:free]])      # bekleyen işe yer açıldığı an
+            due.append((since + step[0], [("unit", {"unit": {**u, "state": step[1]}})]))
         t, rows = min([*due, (TOTAL, [("close", {})])], key=lambda d: d[0])
         if t > seconds(log, now):
             return new
@@ -174,7 +191,7 @@ def advance(log: list[dict], bases: dict[int, Point], now: datetime) -> list[dic
 
 
 def card(log: list[dict], now: datetime) -> list[dict]:
-    """Karne: gelen her bildirimde belediye ekibi ve dış kurum ne kadar sürede yazıldı.
+    """Karne: gelen her bildirim belediye birimine ve dış kurumlara ne kadar sürede iletildi.
 
     state: ok (hepsi zamanında), late (hepsi yazıldı ama geç), miss (eksik ya da yanlış zamanda), open (tatbikat süre dolmadan bitti; sayılmaz).
     """
@@ -209,13 +226,13 @@ def card(log: list[dict], now: datetime) -> list[dict]:
             continue
         t0, parts = came[e.id], []
         here = [(t, u) for t, u in sent if u["place"] == e.place and t >= t0]
-        name = lambda u: u.get("name") or ""
+        name = lambda u: u.get("name") or u["owner"]
         if e.own:
             own, since = [(t, name(u)) for t, u in here if u["type"] in e.own], t0
             if e.hold and warn is not None:
                 since = end if lift is None else lift
                 own = [x for x in own if lift is not None and x[0] >= lift]
-            parts.append(part("Belediye ekibi", since, own))
+            parts.append(part("Belediye birimi", since, own))
         if e.ext:
             told = [(t, "") for t, title in asks if t >= t0 and e.place in title]
             parts.append(part("Dış kurum", t0, [(t, "") for t, u in here if u["type"] in e.ext] + told))
@@ -223,7 +240,7 @@ def card(log: list[dict], now: datetime) -> list[dict]:
     if warn is not None:
         wrong = [u for t, u in sent if u["type"] in MUNICIPAL and u["place"] in COAST and t >= warn and (lift is None or t < lift)]
         rows.append({"id": "kiyi", "title": "Uyarı sürerken alçak kıyıya ekip gönderme", "state": "miss" if wrong else "ok", "parts": [],
-                     "tip": f"Uyarı sürerken kıyıya gönderilen: {', '.join(u.get('name') or u['place'] for u in wrong)}. Ekipler uyarı kalkana kadar yüksekte bekler." if wrong else ""})
+                     "tip": f"Uyarı sürerken kıyıya gönderilen: {', '.join(u.get('name') or u['owner'] + ', ' + u['place'] for u in wrong)}. Ekipler uyarı kalkana kadar yüksekte bekler." if wrong else ""})
     return rows
 
 

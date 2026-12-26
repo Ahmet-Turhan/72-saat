@@ -11,15 +11,15 @@ setWorkerUrl(workerUrl);
 registerLand();
 export const MUGLA: [LonLat, LonLat] = [[27.2, 36.28], [29.78, 37.6]];
 
-/** Haritaya dokunulan yer: yol ve su katmanı yüklü mü (`loaded`; değilse "yol yok" denemez), su mu, yakınında yol var mı (varsa yolun üstündeki nokta ve bilinen adı). */
-export interface Pick { at: LonLat; zoom: number; loaded: boolean; water: boolean; road: { at: LonLat; name: string | null } | null }
+/** Haritaya dokunulan yer (x, y piksel; `mark`: orada işaret var): yol ve su katmanı yüklü mü (`loaded`; değilse "yol yok" denemez), su mu, yakınında yol var mı (varsa yolun üstündeki nokta ve bilinen adı). */
+export interface Pick { x: number; y: number; mark: boolean; at: LonLat; zoom: number; loaded: boolean; water: boolean; road: { at: LonLat; name: string | null } | null }
 const lines = (g: GeoJSON.Geometry): LonLat[][] => (g.type === "LineString" ? [g.coordinates as LonLat[]] : g.type === "MultiLineString" ? (g.coordinates as LonLat[][]) : []);
 function readPick(m: MlMap, at: LonLat, { x, y }: { x: number; y: number }): Pick {
   const seen = (box: [[number, number], [number, number]], ids: string[]) => m.queryRenderedFeatures(box, { layers: ids.filter((l) => m.getLayer(l)) });
   const hit = seen([[x - 14, y - 14], [x + 14, y + 14]], ["main", "minor", "street", "track"])
     .flatMap((f) => lines(f.geometry).map((l) => ({ p: f.properties, ...nearestOnLine(l, at) }))).sort((a, b) => a.km - b.km)[0];
   const loaded = m.isSourceLoaded("base") && ["water", "main", "minor", "street"].some((l) => m.querySourceFeatures("base", { sourceLayer: l }).length > 0);
-  return { at, zoom: m.getZoom(), loaded, water: seen([[x, y], [x, y]], ["water"]).length > 0, road: hit ? { at: hit.at, name: [hit.p.ref, hit.p.name].filter(Boolean).join(" ") || null } : null };
+  return { x, y, mark: seen([[x - 16, y - 16], [x + 16, y + 16]], ["marks", "closed"]).length > 0, at, zoom: m.getZoom(), loaded, water: seen([[x, y], [x, y]], ["water"]).length > 0, road: hit ? { at: hit.at, name: [hit.p.ref, hit.p.name].filter(Boolean).join(" ") || null } : null };
 }
 
 /** Sınır noktasını basılı tutup çekme: fare ve parmak. Kenar ortası çekilirse oraya yeni nokta eklenir. */
@@ -76,6 +76,17 @@ function lasso(m: MlMap, on: () => boolean, done: (r: LonLat[]) => void) {
   m.on("mousedown", start); m.on("touchstart", start);
 }
 
+/** Basılı tutma: parmakla yarım saniye, farede sağ tık. Kaydırma, iki parmak ve çizim sırasında sayılmaz. */
+function hold(m: MlMap, on: () => boolean, done: (p: Pick) => void) {
+  let timer = 0, from = { x: 0, y: 0 }, touched = 0, held = 0;
+  const off = () => { clearTimeout(timer); timer = 0; };
+  m.on("touchstart", (e) => { off(); touched = Date.now(); if (!on() || e.points.length > 1) return; from = e.point; timer = window.setTimeout(() => { held = Date.now(); done(readPick(m, [e.lngLat.lng, e.lngLat.lat], e.point)); }, 550); });
+  m.on("touchmove", (e) => { if (e.points.length > 1 || Math.hypot(e.point.x - from.x, e.point.y - from.y) > 10) off(); });
+  m.on("touchend", () => { touched = Date.now(); if (held) held = Date.now(); off(); }); m.on("touchcancel", off); m.on("dragstart", off);
+  m.on("contextmenu", (e) => { e.preventDefault(); if (on() && Date.now() - touched > 1500) done(readPick(m, [e.lngLat.lng, e.lngLat.lat], e.point)); });
+  return () => Date.now() - held < 700;   // parmak kalkınca gelen dokunuş ayrıca sayılmaz
+}
+
 const TILT = 60;
 /** 3D'ye eğer ya da kuzeye bakan düz haritaya döndürür. Döndürme yalnız 3D'de açıktır; düzde pusula hep kuzeyi gösterir. */
 export function tilt(m: MlMap, on: boolean) {
@@ -91,7 +102,7 @@ export function tilt(m: MlMap, on: boolean) {
   m.setMaxPitch(0);
 }
 
-interface Props extends MapState { onLasso: (r: LonLat[]) => void; onRing: (r: LonLat[]) => void; onPick: (p: Pick) => void; onReady: (m: MlMap | null) => void }
+interface Props extends MapState { onLasso: (r: LonLat[]) => void; onRing: (r: LonLat[]) => void; onPick: (p: Pick) => void; onHold?: (p: Pick) => void; onReady: (m: MlMap | null) => void }
 
 export default function PilotMap(p: Props) {
   const box = useRef<HTMLDivElement>(null), map = useRef<MlMap | null>(null);
@@ -112,7 +123,8 @@ export default function PilotMap(p: Props) {
     m.setMissingStyleImageResolver(async (id) => { const img = drawMark(id); if (img && !m.hasImage(id)) m.addImage(id, img, { pixelRatio: MARK_RATIO }); });
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.addControl(new ScaleControl({ unit: "metric" }), "bottom-right");
-    m.on("click", (e) => { if (!onPoint(e.point)) live.current.onPick(readPick(m, [e.lngLat.lng, e.lngLat.lat], e.point)); });
+    const justHeld = hold(m, () => !!live.current.onHold && !live.current.draft.length && !live.current.lasso, (h) => live.current.onHold?.(h));
+    m.on("click", (e) => { if (!onPoint(e.point) && !justHeld()) live.current.onPick(readPick(m, [e.lngLat.lng, e.lngLat.lat], e.point)); });
     const ro = new ResizeObserver(() => m.resize());
     ro.observe(box.current);
     map.current = m;
@@ -124,7 +136,7 @@ export default function PilotMap(p: Props) {
     map.current?.setStyle(buildStyle(p), { diff: true });
     if (box.current) { if (p.lasso) box.current.dataset.lasso = "1"; else delete box.current.dataset.lasso; }
     if (box.current) box.current.dataset.theme = p.theme;  // çıktı alınırken açık temanın uygulandığı buradan anlaşılır
-  }, [p.theme, p.info, p.focus, p.sat, p.showLand, p.shade, p.low, p.ground, p.coast, p.holes, p.facilities, p.fire, p.others, p.draft, p.ahead, p.pin, p.relief, p.exits, p.route, p.own, p.shock, p.areas, p.wet, p.lasso]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.theme, p.info, p.focus, p.sat, p.showLand, p.shade, p.low, p.people, p.ground, p.coast, p.holes, p.facilities, p.fire, p.others, p.draft, p.ahead, p.pin, p.relief, p.exits, p.route, p.own, p.shock, p.areas, p.wet, p.lasso]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // sınıf adı sabit kalmalı: harita kütüphanesi kendi sınıfını bu öğeye ekler
   return <div ref={box} className="pmap" role="application" aria-label="Muğla haritası" />;

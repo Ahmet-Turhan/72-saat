@@ -3,16 +3,19 @@ import type { Map as MlMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   shortKm, FACILITIES, NEAR_KM, api, roadName, roadsOf, clock, dayClock, describe, differs, distText, hasDir, isOld, loadInfo, nearby, nearest, nextShift, num, people, shapeOf, windText, windTo,
-  areaApi, teamApi, phoneApi, type PhoneDoor, type OwnArea, type QuakeIn, type Report,
+  areaApi, deptApi, gapApi, phoneApi, type GapState, type PhoneDoor, type OwnArea, type QuakeIn, type Report,
   type Access, type DrillKey, type OwnWater, type Supply, waterApi, type Exit, type FacilityKey, type Forecast, type Hit, type Incident, type LogEntry, type LonLat, type MapInfo, type Near, type PlanItem, type Road, type Roads, type Wind, type WindIn,
 } from "./data";
 import { TaskBoard, TeamBoard, useNow, type Item } from "./Board";
 import { DrillBar, DrillCard, DrillForm } from "./Drill";
 import { Summary, type Tile } from "./Summary";
-import { alertsOf, countsOf, type Send } from "./alerts";
+import { alertsOf, countsOf, sendOf, type Send } from "./alerts";
+import { Inbox, hoodText, unseen } from "./Inbox";
+import { HereMenu, MarkBar, MarkCard, TOOLS, closeTo, type Mark, type PopAt } from "./MapTools";
+import type { MarkKey } from "./marks";
 import { Intro, SCENES, SCENE_BOX } from "./Intro";
 import { PhonesDialog } from "./Phones";
-import { TeamsDialog, type Crew } from "./Teams";
+import { DeptsDialog, type Crew } from "./Depts";
 import { Saved, Search, zoomFor } from "./Finder";
 import { Compass, Dir, WindFields } from "./Compass";
 import { ringAt, center, crosses, hectares, insertPoint, inside, kmBearing } from "./geo";
@@ -23,27 +26,29 @@ import { Changes, applyChanges, planChanges, type Change } from "./Changes";
 import { OwnWaterList, WaterBox, WaterForm, WaysOut, type Route } from "./Supply";
 import { FloodForm, FloodLegend, FloodStatus } from "./Flood";
 import { FloodSheet } from "./FloodSheet";
-import { centreOf, floodChecks, hoodAt, proposeFloodTasks, wetNames, wetOf, type FloodCheck } from "./floodLogic";
+import { centreOf, floodChecks, hoodAt, pastPlaces, proposeFloodTasks, wetNames, wetOf, type FloodCheck } from "./floodLogic";
 import { AreaForm, Areas, FormEnd, ReportMarks, GroundKeys, NEW_QUAKE, QuakeForm, QuakeLegend, QuakeRoads, QuakeStatus, draftOf, spotOf, type QuakeDraft } from "./Quake";
-import { ReadyScreen } from "./Ready";
+import { ReadyScreen, type Trial } from "./Ready";
+import { ReadySheet } from "./ReadySheet";
+import { gapsOf, necksOf } from "./gaps";
 import { Layers, type LayerKey, type LayerSet } from "./Layers";
 import { Sources } from "./Sources";
 import { highPoints, onCoast, shoreOf } from "./coast";
 import { READY, farPlaces, singleIn, withOfficial, type SafeArea } from "./readiness";
 import { QuakeSheet } from "./QuakeSheet";
-import { KIND, bandRings, checksOf, magText, proposeQuakeTasks, ringLine, type Check } from "./quakeLogic";
+import { KIND, bandRings, factsOf, checksOf, magText, proposeQuakeTasks, ringLine, type Check } from "./quakeLogic";
 import { baseId, proposeTasks, type Task } from "./tasks";
-import { NEED, STATE, active, dutiesOf, unitName, type Team } from "./units";
+import { NEED, active, isExt, jobsOf, stateText, unitName, type DeptState } from "./units";
 import "./pilot.css";  // en sonda: harita kütüphanesinin stilinden sonra gelmeli, yoksa haritanın boyu sıfır olur
 
 type Tab = "durum" | "gorev" | "ekip" | "kayit";
 type Phase = "intro" | "list" | "placing" | "confirm" | "open" | "quake" | "epicentre" | "flood" | "ready" | "drill";  // deprem formu, merkezini haritada seçme, sel formu, depreme hazırlık ekranı, zamana karşı tatbikat formu
-type Mark = "collapse" | "fire" | "flooded" | "landslide" | "trapped";
-type Tool = "ring" | "road" | "water" | "area" | "hood" | "wet" | Mark | null;  // açık olayda haritada yapılan iş
+type Tool = "ring" | "road" | "water" | "area" | "hood" | "wet" | "try" | Mark | null;  // açık olayda haritada yapılan iş
 type Air = { point: string; data: Forecast | null; old?: boolean } | null;  // data null: tahmin alınamadı ya da olay eski tarihli
 const MARK_ASK: Record<Mark, string> = { collapse: "Yıkık binanın yerine dokunun.", fire: "Yangının yerine dokunun.", flooded: "Su basan yere dokunun.", landslide: "Heyelanın yerine dokunun.", trapped: "Mahsur kalan kişilerin yerine dokunun." };
+type PopState = { at: PopAt } & ({ pick: Pick } | { ids: string[] });  // haritadaki kutu: basılı tutulan yerin menüsü ya da işaretin kartı
 const isMark = (t: Tool): t is Mark => !!t && t in MARK_ASK;
-const NO_RING: LonLat[] = [], NO_CHECKS: Check[] = [], NO_WATER: OwnWater[] = [], NO_AREAS: SafeArea[] = [];
+const NO_RING: LonLat[] = [], NO_CHECKS: Check[] = [], NO_WATER: OwnWater[] = [], NO_AREAS: SafeArea[] = [], NO_ROADS: Road[] = [];
 const PICK_ZOOM = 11;  // daha uzaktan yapılan işaret kilometrelerce şaşar: önce yakınlaştırılır
 
 const q = () => new URLSearchParams(location.search);
@@ -103,14 +108,21 @@ export default function Pilot() {
   const [rings, setRings] = useState<LonLat[][]>([]);  // çizim adımları: "Geri al" bir öncekine döner
   const ring = rings.at(-1) ?? NO_RING;
   const [tab, setTab] = useState<Tab>("durum");
-  const [teams, setTeams] = useState<Team[]>([]), [teamList, setTeamList] = useState(false), [sendTo, setSendTo] = useState<Send | null>(null), now = useNow();
-  useEffect(() => { teamApi.list().then(setTeams).catch(() => null); }, []);
-  const duty = useMemo(() => dutiesOf(incidents), [incidents]);
+  const [depts, setDepts] = useState<DeptState[]>([]), [teamList, setTeamList] = useState(false), [sendTo, setSendTo] = useState<Send | null>(null), now = useNow();
+  const jobs = useMemo(() => jobsOf(incidents), [incidents]);
+  const [pop, setPop] = useState<PopState | null>(null), [last, setLast] = useState<Report | null>(null);  // last: çubuktaki düğmeyle konan son işaret
+  useEffect(() => { setPop(null); }, [tool, phase, current, tab]);
+  useEffect(() => {
+    if (!map) return;
+    const shut = (e: { originalEvent?: unknown }) => { if (e.originalEvent) setPop(null); };
+    map.on("movestart", shut);
+    return () => { map.off("movestart", shut); };
+  }, [map]);
   const [air, setAir] = useState<Air>(null);
   const [found, setFound] = useState<Hit | null>(null);
   const pin = useMemo(() => found && { name: found.name, at: [found.lon, found.lat] as LonLat }, [found]);
 
-  useEffect(() => { Promise.all([loadInfo(), api.list()]).then(([i, l]) => { setInfo(i); setIncidents(l); }).catch(() => setError("load")); }, []);
+  useEffect(() => { Promise.all([loadInfo(), api.list()]).then(([i, l]) => { setInfo({ ...i, facilities: { ...i.facilities, past: pastPlaces() } }); setIncidents(l); }).catch(() => setError("load")); }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     const u = q();
@@ -130,11 +142,13 @@ export default function Pilot() {
   useEffect(() => { const e = document.querySelector(".pside"); if (e) e.scrollTop = 0; if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView(); }, [tab, current, phase === "ready"]); // eslint-disable-line react-hooks/exhaustive-deps
   const incident = phase === "open" ? incidents.find((i) => i.id === current) ?? null : null;
   const busy = saving || !!incident?.drill?.paused, over = !!incident?.drill && incident.closed;  // duraklatılan tatbikatta iş yapılmaz
+  // haritadaki kısa bilgi yazısı kendiliğinden kalkar
+  useEffect(() => { if (!hint || tool || phase !== "open") return; const t = setTimeout(() => setHint(null), 6000); return () => clearTimeout(t); }, [hint, tool, phase]);
   useEffect(() => { if (over) { setTab("durum"); setSendTo(null); setTool(null); } }, [over]);
   const desk = !!incident && incident.hazard !== "wildfire", flood = incident?.hazard === "flood", prep = phase === "ready";  // desk: ilçe masası (deprem, sel)
   // afete göre açılan katmanlar
   const quakeOn = prep || incident?.hazard === "earthquake", warned = incident?.shore?.state === "warning";
-  const layers = useMemo((): LayerSet => ({ land: true, shade: true, low: flood, coast: prep ? coastOpen : warned, ground: prep && groundOpen && !coastOpen, areas: !flood, fire_station: true, hospital: quakeOn, school: false, lookout: false, pond: false, water_tank: false, hydrant: false, ...pick }), [flood, prep, coastOpen, groundOpen, warned, quakeOn, pick]);
+  const layers = useMemo((): LayerSet => ({ ...(Object.fromEntries(FACILITIES.map((x) => [x.key, false])) as Record<FacilityKey, boolean>), land: true, shade: true, people: false, single: false, low: flood, coast: prep ? coastOpen : warned, ground: prep && groundOpen && !coastOpen, areas: !flood, fire_station: true, hospital: quakeOn, ...pick }), [flood, prep, coastOpen, groundOpen, warned, quakeOn, pick]);
   const { low: lowOn, coast: coastOn, ground: groundOn, areas: showAreas } = layers, areaPick = pick.areas;
   const facilities = useMemo(() => new Set(FACILITIES.map((f) => f.key).filter((k) => layers[k])), [layers]);
   // bildirme formu yan panelde açılır; deprem ve selde panel büyür, harita bütün Muğla'yı gösterir
@@ -152,7 +166,7 @@ export default function Pilot() {
   const near = useMemo(() => (desk ? local.map((c) => c.n) : info && incident ? nearby(info, incident, incident.wind) : []), [info, incident, desk, local]);
   // numaralanan yerler: boyalı dilimin içindekiler; orada yerleşim yoksa o yöndeki ilk iki yer
   const front = useMemo(() => { if (desk) return local.filter((c) => c.state !== "ok").slice(0, 8).map((c) => ({ ...c.n, state: c.state })); const d = near.filter((n) => n.downwind), close = d.filter((n) => n.km <= RINGS_KM[2]); return close.length ? close.slice(0, 5) : d.slice(0, 2); }, [near, desk, local]);
-  const shock = useMemo(() => (info && incident && desk ? { at: incident.quake && ([incident.quake.lon, incident.quake.lat] as LonLat), label: incident.quake ? magText(incident.quake) : "", rings: incident.quake ? bandRings(info, incident).map((km) => ringLine(incident.quake!, km)) : [], reports: incident.reports, roads: incident.roads } : null), [info, incident, desk]);
+  const shock = useMemo(() => (info && incident && desk ? { at: incident.quake && ([incident.quake.lon, incident.quake.lat] as LonLat), label: incident.quake ? magText(incident.quake) : "", rings: incident.quake ? bandRings(info, incident).map((km) => ringLine(incident.quake!, km)) : [], reports: incident.reports, roads: incident.roads } : incident?.reports.length ? { at: null, label: "", rings: [], reports: incident.reports, roads: NO_ROADS } : null), [info, incident, desk]);
   const wet = useMemo(() => (info && incident && flood ? wetOf(info, incident, checks as FloodCheck[]) : null), [info, incident, flood, checks]);
   const fire = useMemo(() => {
     if (desk) return null;
@@ -189,7 +203,18 @@ export default function Pilot() {
   const applyThese = (c: Change[]) => { setItems(applyChanges(items, c, tips!)); setDirty(true); };
   const [single, setSingle] = useState<Access | null>(null), [showSingle, setShowSingle] = useState(false);
   useEffect(() => { api.single().then(setSingle).catch(() => null); }, []);
-  const exits = useMemo(() => (incident ? roads && (roads.risk.length || roads.cut.length) ? roads : null : showSingle && single ? { risk: prep ? singleIn(info!, single, READY.district) : single.places, cut: [] } : null), [incident, roads, showSingle, single, prep, info]);
+  const [trial, setTrial] = useState<Trial | null>(null), [gapStates, setGapStates] = useState<GapState[]>([]);
+  useEffect(() => { gapApi.list().then(setGapStates).catch(() => null); }, []);
+  const lone = layers.single && single ? (prep ? singleIn(info!, single, READY.district) : single.places) : null;
+  const exits = useMemo(() => (incident ? (roads && (roads.risk.length || roads.cut.length)) || lone ? { risk: lone ?? roads!.risk, cut: roads?.cut ?? [] } : null : lone || showSingle || (prep && trial) ? { risk: lone ?? (showSingle && single ? single.places : []), cut: prep ? trial?.cut ?? [] : [] } : null), [incident, roads, showSingle, single, prep, info, layers.single, trial]); // eslint-disable-line react-hooks/exhaustive-deps
+  const necks = useMemo(() => (prep && info && single ? necksOf(info, single) : null), [prep, info, single]), gapList = useMemo(() => (prep && info ? gapsOf(info, necks ?? [], depts) : []), [prep, info, necks, depts]);
+  /** Yol kapatma denemesi: kayıt açılmaz, sonuç yalnız ekranda durur. */
+  const tryRoads = async (at: LonLat[]) => {
+    setTrial((t) => ({ at, cut: t?.cut ?? [], one: t?.one ?? [], state: "busy" }));
+    try { const r = await api.tryRoads(at); setTrial({ at, ...r, state: "ok" }); if (r.cut.length) { view3d(false); map?.fitBounds(boundsOf([...r.cut.map((e) => e.at), ...at]), { padding: { top: 90, right: 90, bottom: 110, left: 60 }, maxZoom: 13.5, duration: 700 }); } }
+    catch { setTrial({ at, cut: [], one: [], state: "error" }); }
+  };
+  const trialMarks = useMemo(() => (prep && trial?.at.length ? { at: null, label: "", rings: [], reports: [], roads: trial.at.map((at, k): Road => ({ id: `d${k}`, at, name: "deneme", closed: true })) } : null), [prep, trial]);
   const others = useMemo(() => (desk ? NO_RING : incidents.filter((i) => !i.closed && i.id !== incident?.id).map((i): LonLat => [i.lon, i.lat])), [incidents, incident, desk]);
 
   /** Olayın harita kutusu. Deprem merkezi çok uzaksa kutuya girmez: ilçe okunmaz olur. */
@@ -218,7 +243,7 @@ export default function Pilot() {
   const leaveIntro = (next: Phase) => { try { localStorage.setItem(INTRO, "1"); } catch { /* depolama kapalıysa yeniden görünür */ } setPhase(next); };
   // telefon girişi açıkken üst çubukta görünür kalır
   const [door, setDoor] = useState<PhoneDoor | null>(null), [phones, setPhones] = useState(false);
-  useEffect(() => { const ask = () => void phoneApi.get().then(setDoor).catch(() => null); ask(); const t = setInterval(ask, phones ? 3000 : 15000); return () => clearInterval(t); }, [phones]);
+  useEffect(() => { const ask = () => { void phoneApi.get().then(setDoor).catch(() => null); void deptApi.list().then(setDepts).catch(() => null); }; ask(); const t = setInterval(ask, phones ? 3000 : 15000); return () => clearInterval(t); }, [phones]);
   const toIncident = () => { if (map && incident) map.fitBounds(frame(incident), { maxZoom: 14, padding: desk ? { top: 90, right: 90, bottom: 90, left: 60 } : { top: 56, right: 48, bottom: 72, left: 24 }, duration: 700 }); };
   useEffect(() => {
     if (!map || !incident) return;
@@ -238,14 +263,55 @@ export default function Pilot() {
   }, [airKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const here: Air = incident && isOld(incident.started_at) ? { point: airKey, data: null, old: true } : air?.point === airKey ? air : null;
 
-  const onPick = useCallback(({ at: p, zoom, loaded, water, road }: Pick) => {
+  const popAt = (x: number, y: number): PopAt => ({ x, y, w: map!.getContainer().clientWidth, h: map!.getContainer().clientHeight });
+  /** İşareti koyar. `held`: basılı tutularak seçildi, sonunda işaretin kartı açılır. */
+  const putMark = async (kind: Mark, { at: p, zoom, water, x, y }: Pick, held: boolean) => {
+    setPop(null);
+    if (!inside(info!.province, p)) { setHint("Burası Muğla sınırı dışında."); return; }
+    if (zoom < PICK_ZOOM) { setHint(held ? "Yakınlaştırdım. Şimdi tam yerine yeniden basılı tutun." : "Yakınlaştırdım. Şimdi tam yerine dokunun."); map?.easeTo({ center: p, zoom: 13, duration: 600 }); return; }
+    if (water && kind !== "trapped") { setHint("Burası su. Karadaki yerine dokunun."); return; }
+    if (busy) return;
+    const r: Report = { id: `b${Date.now().toString(36)}`, at: p, place: `${nearest(info!, p)?.n[0]} yakını`, kind, open: true };
+    if (!await update({ kind: "report", report: r })) { if (held) setHint("Kayıt yapılamadı, yeniden deneyin."); return; }
+    if (held) { setHint(null); setPop({ at: popAt(x, y), ids: [r.id] }); }
+    else { setLast(r); setHint(`İşaretlendi: ${KIND[kind].toLocaleLowerCase("tr")}, ${r.place}. Başka varsa ona da dokunun.`); }
+  };
+  const roadAt = (r: NonNullable<Pick["road"]>): Road => ({ id: `y${Date.now().toString(36)}`, at: r.at, name: r.name ?? `${nearest(info!, r.at)?.n[0]} yakınındaki yol`, closed: true });
+  const canHold = !tool && (phase === "open" ? !!incident && !incident.closed && !busy : phase === "list");
+  const onHold = (p: Pick) => setPop({ at: popAt(p.x, p.y), pick: p });
+  /** Basılı tutulan yerde seçilebilecekler. */
+  const choicesAt = (p: Pick): [MarkKey, string, () => void][] => {
+    if (!incident) return [["fire", "Yangın bildir", () => { setPop(null); firePlace(p); }]];
+    const hood = flood && p.zoom >= 10 ? hoodAt(info!, checks as FloodCheck[], p.at) : null;
+    return [
+      ...(hood ? [["flooded", `Su basan mahalle: ${hood.n.name}`, () => { setPop(null); void update({ kind: "report", report: { id: hood.id, at: hood.n.at, place: hood.n.name, kind: "flooded", open: true } }).then((ok) => { if (ok) setHint(`${hood.n.name} işaretlendi.`); }); }] as [MarkKey, string, () => void]] : []),
+      ...TOOLS[incident.hazard].flatMap(([t, k, label]): [MarkKey, string, () => void][] => (isMark(t) && (!p.water || t === "trapped") ? [[k as MarkKey, label, () => void putMark(t, p, true)]] : [])),
+      ...(p.road ? [["road", `Kapalı yol${p.road.name ? `: ${p.road.name}` : ""}`, () => { const r = roadAt(p.road!); setPop(null); void update({ kind: "road", road: r }).then((ok) => { if (ok) setPop({ at: popAt(p.x, p.y), ids: [r.id] }); }); }] as [MarkKey, string, () => void]] : [])];
+  };
+  /** Yangının yeri: Muğla içinde, karada ve yeterince yakından seçilir. */
+  const firePlace = ({ at: p, zoom, loaded, water }: Pick) => {
+    if (!inside(info!.province, p)) { setHint("Burası Muğla sınırı dışında. İl içinde bir yere dokunun."); setPhase("placing"); return; }
+    if (zoom < PICK_ZOOM) { setHint("Yakınlaştırdım. Şimdi tam yerine dokunun."); setPhase("placing"); map?.easeTo({ center: p, zoom: 12.5, duration: 600 }); return; }
+    if (water) { setHint("Burası su. Yangının karadaki yerine dokunun."); setPhase("placing"); return; }
+    setHint(loaded ? null : "Su haritası yüklenmedi: noktanın karada olduğunu kontrol edin."); setDraft(p); setPhase("confirm");
+  };
+  const onPick = useCallback((pick: Pick) => {
+    const { at: p, zoom, loaded, road, x, y } = pick;
+    if (!tool && phase === "open" && incident) {
+      // işarete dokunuldu: toplu etikette yakındakilerin hepsi sıralanır
+      const px = (q: LonLat) => map!.project(q), all = [...incident.reports.filter((r) => r.kind !== "ok"), ...incident.roads.filter((r) => r.closed)];
+      const hit = closeTo(all, px, x, y, 30), l = hit.length || !pick.mark ? hit : closeTo(all, px, x, y, 75);
+      setPop(l.length ? { at: popAt(x, y), ids: l.slice(0, 6).map((r) => r.id) } : null);
+      return;
+    }
     if (tool === "wet" && !ring.length) { setHint("Dokunup bırakmayın: basılı tutarak suyun çevresini dolaşın."); return; }
     if (tool === "ring" || tool === "wet") { setRings((r) => (r.at(-1)!.length < 200 ? [...r, insertPoint(r.at(-1)!, p)] : r)); setHint(null); return; }
     if (tool === "road") {
       if (!road) { setHint(loaded ? "Burada yol yok. Yakınlaştırıp yolun üstüne dokunun." : "Yol haritası yüklenmedi, yol seçilemiyor. Birkaç saniye sonra yeniden dokunun."); return; }
-      if (!busy) void addRoad({ id: `y${Date.now().toString(36)}`, at: road.at, name: road.name ?? `${nearest(info!, road.at)?.n[0]} yakınındaki yol`, closed: true });
+      if (!busy) void addRoad(roadAt(road));
       return;
     }
+    if (tool === "try") { if (!road) { setHint(loaded ? "Burada yol yok. Yakınlaştırıp yolun üstüne dokunun." : "Yol haritası yükleniyor. Birkaç saniye sonra yeniden dokunun."); return; } setTool(null); setHint(null); void tryRoads([...(trial?.at ?? []), road.at].slice(-10)); return; }
     if (tool === "water" || tool === "area") { setSpot(p); return; }
     if (tool === "hood") {
       if (zoom < 10) { setHint("Yakınlaştırdım. Şimdi mahalleye dokunun."); map?.easeTo({ center: p, zoom: 12, duration: 600 }); return; }
@@ -255,20 +321,10 @@ export default function Pilot() {
       if (!busy) void update({ kind: "report", report: { id: c.id, at: c.n.at, place: c.n.name, kind: "flooded", open: !on } }).then((ok) => { if (ok) setHint(on ? `${c.n.name} işareti kaldırıldı.` : `${c.n.name} işaretlendi. Başka mahalle varsa ona da dokunun.`); });
       return;
     }
-    if (isMark(tool)) {
-      if (!inside(info!.province, p)) { setHint("Burası Muğla sınırı dışında."); return; }
-      if (zoom < PICK_ZOOM) { setHint("Yakınlaştırdım. Şimdi tam yerine dokunun."); map?.easeTo({ center: p, zoom: 13, duration: 600 }); return; }
-      if (water && tool !== "trapped") { setHint("Burası su. Karadaki yerine dokunun."); return; }
-      if (!busy) void addReport({ id: `b${Date.now().toString(36)}`, at: p, place: `${nearest(info!, p)?.n[0]} yakını`, kind: tool, open: true });
-      return;
-    }
+    if (isMark(tool)) { void putMark(tool, pick, false); return; }
     if (phase === "epicentre") { setQuakeDraft((d) => ({ ...d, mode: "manual", lon: p[0].toFixed(3), lat: p[1].toFixed(3) })); setPhase(current == null ? "quake" : "open"); if (current != null) setEditQuake(true); return; }
-    if (phase !== "placing" || !info) return;
-    if (!inside(info.province, p)) { setHint("Burası Muğla sınırı dışında. İl içinde bir yere dokunun."); return; }
-    if (zoom < PICK_ZOOM) { setHint("Yakınlaştırdım. Şimdi tam yerine dokunun."); map?.easeTo({ center: p, zoom: 12.5, duration: 600 }); return; }
-    if (water) { setHint("Burası su. Yangının karadaki yerine dokunun."); return; }
-    setHint(loaded ? null : "Su haritası yüklenmedi: noktanın karada olduğunu kontrol edin."); setDraft(p); setPhase("confirm");
-  }, [phase, info, map, tool, busy, incident, ring, checks]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (phase === "placing" && info) firePlace(pick);
+  }, [phase, info, map, tool, busy, incident, ring, checks, trial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Sunucuya yazar; yazılamazsa ekran "kaydedildi" demez. */
   const save = async (work: () => Promise<Incident>): Promise<Incident | null> => {
@@ -295,14 +351,13 @@ export default function Pilot() {
     if (r) show(r);
   };
   const openReady = () => {
-    view3d(false); setTool(null); setSpot(null); setError(null); setFound(null); setShowSingle(false); setPick({}); setCoastOpen(false); setGroundOpen(false); setPhase("ready"); if (map) foldSources(map);
+    view3d(false); setTool(null); setSpot(null); setError(null); setFound(null); setShowSingle(false); setPick({}); setTrial(null); setCoastOpen(false); setGroundOpen(false); setPhase("ready"); if (map) foldSources(map);
     const [x, y] = centreOf(info!, READY.district);
     map?.fitBounds(boundsOf([...farPlaces(info!).slice(0, 8).map((f) => f.at), [x, y]]), { padding: 70, duration: 700 }); window.scrollTo({ top: 0 });
   };
   const newQuake = (tsunami = false) => { view3d(false); setTool(null); setSpot(null); setError(null); setShowSingle(false); setQuakeDraft({ ...NEW_QUAKE, tsunami }); setPhase("quake"); };
   const startFlood = async (district: string, at: LonLat) => { const r = await save(() => api.open({ hazard: "flood", mode: "drill", started_at: new Date().toISOString(), district, lon: at[0], lat: at[1] })); if (r) show(r); };
   const startDrill = async (k: DrillKey) => { const r = await save(() => api.drill(k)); if (r) show(r); };
-  const addReport = async (report: Report) => { if (await update({ kind: "report", report })) setHint(`İşaretlendi: ${KIND[report.kind].toLocaleLowerCase("tr")}, ${report.place}. Başka varsa ona da dokunun.`); };
   /** Depremden çıkan yangın ayrı bir yangın olayı olur, deprem kaydına bağlanır. */
   const fireFrom = (r: Report) => { const id = incident!.id; setTool(null); setCurrent(null); setParent(id); setHint(null); setDraft(r.at); setPhase("confirm"); };
   /** Durum kaydı (rüzgâr, sınır, yol): onaylanmamış ve düzeltilmemiş öneriler yenilenir, görevlinin düzelttiği işler ezilmez. */
@@ -327,8 +382,8 @@ export default function Pilot() {
     if (await update({ kind: "report", report: { id: `s${Date.now().toString(36)}`, at: center(ring), place, kind: "flooded", open: true, ring } })) { setTool(null); setRings([]); }
   };
   const startTool = (t: Tool) => {
-    setSpot(null);
-    if (t === "water" || t === "area" || !incident) { if (t) view3d(false); setTool(t); setHint(null); setError(null); window.scrollTo({ top: 0 }); return; }
+    setSpot(null); setLast(null);
+    if (t === "water" || t === "area" || t === "try" || !incident) { if (t) view3d(false); setTool(t); setHint(null); setError(null); window.scrollTo({ top: 0 }); return; }
     if (t) view3d(false);  // eğik haritada nokta yanlış yere düşer
     // boş haritaya nokta dizmek yerine hazır bir çember açılır; görevli noktaları yangının kenarına çeker
     const at: LonLat = [incident!.lon, incident!.lat];
@@ -372,20 +427,24 @@ export default function Pilot() {
   if (error === "load") return <main className="pmsg"><p>Harita veya kayıtlar yüklenemedi. Sayfayı yenileyin; sürerse sunucunun açık olduğunu kontrol edin.</p></main>;
   if (!info) return <main className="pmsg"><p>Harita yükleniyor…</p></main>;
   const warnedAt = (at: LonLat) => warned && onCoast(at), spots = front.concat(near.filter((n) => !n.downwind)).map(({ name, at }) => ({ name, at }));
-  const crew: Crew | null = incident && { incident, teams, duty, busy, record: update, low: warnedAt, spots: spots.filter((s, k) => spots.findIndex((x) => x.name === s.name) === k).sort((x, y) => Number(warnedAt(x.at)) - Number(warnedAt(y.at))) };   // uyarıda alçak kıyı sona
-  const count = incident && countsOf(incident, items, teams, duty), told = local.filter((c) => c.state !== "none").length;
+  const send = (s: Send) => { setPop(null); if (tool) startTool(null); setSendTo(s); setTab("ekip"); };
+  const crew: Crew | null = incident && { incident, depts, jobs, busy, record: update, low: warnedAt, spots: spots.filter((s, k) => spots.findIndex((x) => x.name === s.name) === k).sort((x, y) => Number(warnedAt(x.at)) - Number(warnedAt(y.at))) };   // uyarıda alçak kıyı sona
+  const count = incident && countsOf(incident, items, now), told = local.filter((c) => c.state !== "none").length;
   const tiles: Tile[] = !incident || !count ? [] : [
     { key: "gorev", big: incident.plan ? `${count.done}/${count.tasks}` : String(count.tasks), text: incident.plan ? "görev bitti" : "görev önerildi", sub: incident.plan ? undefined : "onay bekliyor", go: () => setTab("gorev") },
-    { key: "ekip", big: String(count.free), text: "ekip boşta", sub: `${count.busy} görevde`, go: () => setTab("ekip") },
-    { key: "dis", big: String(count.asked), text: "istek yanıt bekliyor", sub: count.coming ? `${count.coming} yolda veya yerinde` : undefined, go: () => setTab("ekip") },
+    { key: "ekip", big: String(count.own), text: "iş birimlerde", sub: count.waiting ? `${count.waiting} iş yanıt bekliyor` : undefined, go: () => setTab("ekip") },
+    { key: "dis", big: String(count.asked), text: "dış istek yanıt bekliyor", sub: count.coming ? `${count.coming} yolda veya yerinde` : undefined, go: () => setTab("ekip") },
     { key: "yer", ...(desk ? { big: `${told}/${local.length}`, text: "yerden bilgi var" } : { big: String(near.filter((n) => n.downwind && n.km <= RINGS_KM[2]).length), text: "yerleşim rüzgâr yönünde", sub: `${RINGS_KM[2]} km içinde` }), go: () => document.getElementById("sira")?.scrollIntoView({ behavior: "smooth", block: "start" }) }];
-  const board = over ? <DrillCard incident={incident!} busy={saving} again={() => startDrill(incident!.drill!.scenario)} /> : incident && !incident.closed && <Summary tiles={tiles} alerts={alertsOf(incident, items, roads, now, (p) => { const s = spots.find((x) => x.name === p); return !!s && warnedAt(s.at); }, (p) => spots.find((x) => x.name === p)?.at)} onSend={(s) => { setSendTo(s); setTab("ekip"); }} onTab={setTab} />;
-  const marks = incident && desk && <ReportMarks incident={incident} tool={tool} busy={busy} start={startTool} record={update} reopen={(id) => addRoad({ ...incident.roads.find((r) => r.id === id)!, closed: false })} onFire={fireFrom} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 800 })} />;
+  const inbox = incident && <Inbox incident={incident} busy={busy} record={update} onSend={send} go={(p) => map?.flyTo({ center: p, zoom: 14.5, duration: 800 })} />, fresh = incident ? unseen(incident) : 0;
+  const board = over ? <DrillCard incident={incident!} busy={saving} again={() => startDrill(incident!.drill!.scenario)} /> : incident && !incident.closed && <><Summary tiles={tiles} alerts={alertsOf(incident, items, roads, now, (p) => { const s = spots.find((x) => x.name === p); return !!s && warnedAt(s.at); }, (p) => spots.find((x) => x.name === p)?.at)} onSend={send} onTab={setTab} />{inbox}</>;
+  const marks = incident && <ReportMarks incident={incident} busy={busy} record={update} reopen={(id) => addRoad({ ...incident.roads.find((r) => r.id === id)!, closed: false })} clearRing={() => void update({ kind: "perimeter", ring: null })} onFire={desk ? fireFrom : null} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 800 })} />;
 
   const quakeForm = (phase === "quake" || (phase === "epicentre" && current == null) || (editQuake && phase === "open")) && <QuakeForm info={info} draft={quakeDraft} set={setQuakeDraft} stage={!editQuake ? "new" : incident?.quake ? "fix" : "add"} busy={busy} failed={error === "save"} onPick={() => { setEditQuake(false); setPhase("epicentre"); window.scrollTo({ top: 0 }); }} onStart={startQuake} onCancel={() => { if (editQuake) setEditQuake(false); else toList(); }} />;
   const form = phase === "confirm" && draft ? <Confirm where={describe(info, draft)} note={hint} air={here} busy={busy} failed={error === "save"} onStart={start} onCancel={() => { const p = incidents.find((i) => i.id === parent); if (p) show(p); else toList(); }} />
     : quakeForm || (phase === "drill" && <DrillForm busy={busy} failed={error === "save"} onStart={startDrill} onCancel={toList} />) || (phase === "flood" && <FloodForm info={info} district={floodDistrict} setDistrict={setFloodDistrict} busy={busy} failed={error === "save"} onStart={startFlood} onCancel={toList} />);
 
+  const bar = !!incident && !incident.closed && !form && !asking && tool !== "water" && tool !== "area", drawing = rings.length > (tool === "ring" ? 1 : 0);
+  const seen = pop && "ids" in pop && incident ? { reports: incident.reports.filter((r) => pop.ids.includes(r.id)), roads: incident.roads.filter((r) => r.closed && pop.ids.includes(r.id)) } : null;
   return (
     <div className="pilot" data-mode={incident || form ? "drill" : "none"}>
       <header className="ptop">
@@ -402,8 +461,8 @@ export default function Pilot() {
       {incident?.drill && !incident.closed && <DrillBar key={incident.id} incident={incident} busy={saving} onNews={(r) => setIncidents((v) => newer(v, r))}
         onClock={(k) => void save(() => api.add(incident.id, { kind: "drill", drill: k }))} onEnd={() => void close()} go={(p) => map?.flyTo({ center: p, zoom: 13.5, duration: 800 })} />}
       <div className="pa" data-asking={asking || undefined} data-intro={intro || undefined}>
-        <div className={phase === "placing" || phase === "epicentre" || tool ? "pmapwrap pmapwrap--placing" : "pmapwrap"}>
-          <PilotMap theme={theme} info={info} focus={focus} sat={sat} showLand={layers.land} shade={layers.shade} low={lowOn} ground={groundOn} coast={coastOn} holes={prep && groundOn} facilities={facilities} fire={fire} others={prep || asking ? NO_RING : others} ahead={intro ? SCENES[scene].ahead : prep ? gaps : front} relief={relief} exits={exits} route={route} own={desk ? NO_WATER : own} shock={intro ? SCENES[scene].shock : shock} areas={intro ? NO_AREAS : !incident || desk ? shown : NO_AREAS} pin={intro ? SCENES[scene].pin : spot ? { name: tool === "area" ? "Yeni toplanma alanı" : "Yeni su noktası", at: spot } : spotted ?? pin} wet={wet} lasso={tool === "wet" && !ring.length} onLasso={(r) => { if (crosses(r)) setHint("Çizgi kendini kesti. Yeniden çizin."); else { setRings([r]); setHint(null); } }} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onReady={setMap} />
+        <div data-bar={bar || undefined} className={phase === "placing" || phase === "epicentre" || tool ? "pmapwrap pmapwrap--placing" : "pmapwrap"}>
+          <PilotMap theme={theme} info={info} focus={focus} sat={sat} showLand={layers.land} shade={layers.shade} low={lowOn} people={layers.people} ground={groundOn} coast={coastOn} holes={prep && groundOn} facilities={facilities} fire={fire} others={prep || asking ? NO_RING : others} ahead={intro ? SCENES[scene].ahead : prep ? gaps : front} relief={relief} exits={exits} route={route} own={desk ? NO_WATER : own} shock={intro ? SCENES[scene].shock : trialMarks ?? shock} areas={intro ? NO_AREAS : !incident || desk ? shown : NO_AREAS} pin={intro ? SCENES[scene].pin : spot ? { name: tool === "area" ? "Yeni toplanma alanı" : "Yeni su noktası", at: spot } : spotted ?? pin} wet={wet} lasso={tool === "wet" && !ring.length} onLasso={(r) => { if (crosses(r)) setHint("Çizgi kendini kesti. Yeniden çizin."); else { setRings([r]); setHint(null); } }} draft={ring} onRing={(r) => { setRings((v) => [...v, r]); setHint(crosses(r) ? "Çizgi kendini kesiyor. Noktayı başka yere çekin." : null); }} onPick={onPick} onHold={canHold ? onHold : undefined} onReady={setMap} />
           <div className="prose" hidden={intro}><div ref={rose}><Compass to={incident && hasDir(incident.wind) ? incident.wind.from_deg + 180 : null} size={84} /></div>
             {phase !== "placing" && !tool && <div className="p3d">
               <button type="button" aria-pressed={relief} aria-label={relief ? "Düz haritaya dön" : "Araziyi 3 boyutlu göster"} onClick={() => view3d(!relief)}>{relief ? "2D" : "3D"}</button>
@@ -426,8 +485,14 @@ export default function Pilot() {
             {spot ? <AreaForm key={spot.join()} at={spot} saved={(l) => { setAreas(l); startTool(null); }} cancel={() => startTool(null)} />
               : <><p><strong>Toplanma alanının yerine dokunun.</strong></p><button className="pbtn" onClick={() => startTool(null)}>Vazgeç</button></>}
           </div>}
+          {tool === "try" && <div className="pplace" role="status"><p><strong>Kapandığını düşündüğünüz yola dokunun.</strong> {hint ?? "Kayıt açılmaz, yalnız denemedir."}</p><button className="pbtn" onClick={() => startTool(null)}>Vazgeç</button></div>}
           {isMark(tool) && <div className="pplace" role="status"><p><strong>{MARK_ASK[tool]}</strong> {error === "save" ? "Kayıt yapılamadı, yeniden deneyin." : hint ?? "Yaklaşık yer yeterli."}</p>
+            {last && <><button className="pbtn" disabled={busy} onClick={() => { void update({ kind: "report", report: { id: last.id, at: last.at, place: last.place, kind: last.kind, open: false } }); setLast(null); setHint("Son işaret geri alındı."); }}>Geri al</button><button className="pbtn" onClick={() => send(sendOf(last)!)}>Birime ilet</button></>}
             <button className="pbtn pbtn--main" onClick={() => startTool(null)}>Bitti</button></div>}
+          {!tool && hint && phase === "open" && !form && <div className="pplace" role="status"><p>{hint}</p></div>}
+          {pop && "pick" in pop && <HereMenu at={pop.at} choices={choicesAt(pop.pick)} close={() => setPop(null)} />}
+          {seen && incident && seen.reports.length + seen.roads.length > 0 && <MarkCard at={pop!.at} {...seen} incident={incident} busy={busy} send={send} close={() => setPop(null)} onFire={desk ? fireFrom : null}
+            remove={(r) => void update({ kind: "report", report: { id: r.id, at: r.at, place: r.place, kind: r.kind, open: false } })} reopen={(r) => void addRoad({ ...r, closed: false })} />}
           {tool === "water" && <div className="pplace" role="status">
             {spot ? <WaterForm key={spot.join()} at={spot} saved={(l) => { setOwn(l); startTool(null); }} cancel={() => startTool(null)} />
               : <><p><strong>Su noktasının yerine dokunun.</strong> Hidrant, depo, havuz veya gölet.</p><button className="pbtn" onClick={() => startTool(null)}>Vazgeç</button></>}
@@ -445,25 +510,27 @@ export default function Pilot() {
               <button className="pbtn" onClick={() => startTool(null)}>Vazgeç</button><button className="pbtn pbtn--main" disabled={rings.length < 2 || busy} onClick={saveRing}>Kaydet</button></>
               : <button className="pbtn pbtn--main" onClick={() => startTool(null)}>Bitti</button>}
           </div>}
+          <div className="pfoot">{bar && <MarkBar hazard={incident!.hazard} tool={tool} busy={saving} locked={drawing} start={startTool} />}
           {incident?.hazard === "earthquake" && !tool && <QuakeLegend incident={incident} areas={showAreas} ground={groundOn} coast={coastOn} />}
-          {prep && !tool && <div className="psteps" aria-label="Harita açıklaması"><span className="pkey"><i className="pkey__far">1</i>Alana uzak yer</span><GroundKeys areas={showAreas} ground={groundOn} holes={groundOn} coast={coastOn} /></div>}
+          {prep && !tool && <div className="psteps" aria-label="Harita açıklaması"><span className="pkey"><i className="pkey__far">1</i>Alana uzak yer</span><GroundKeys areas={showAreas} ground={groundOn} holes={groundOn} coast={coastOn} />{layers.people && <PeopleKeys />}</div>}
+          {!prep && !tool && layers.people && <div className="psteps" aria-label="Nüfus yoğunluğu"><PeopleKeys /></div>}
           {flood && !tool && phase === "open" && <FloodLegend low={lowOn} incident={incident!} />}
-          {incident && !desk && !tool && <Legend theme={theme} wind={incident.wind} exit={!!exits?.risk.length} />}
+          {incident && !desk && !tool && <Legend theme={theme} wind={incident.wind} exit={!!exits?.risk.length} />}</div>
         </div>
         <aside className="pside">
           {intro ? <Intro scene={scene} setScene={(n) => { setStill(true); setScene(n); }} onDrill={() => leaveIntro("drill")} onDesk={() => leaveIntro("list")} /> : form || (incident ? <>
             <button className="plink pback" onClick={toList}>← Olay listesi</button>
             {incident.closed && !incident.drill && <p className="pwarn">Bu olay kapandı, değiştirilemez.</p>}
-            <nav className="ptabs" aria-label="Olay bölümleri">{([["durum", "Durum"], ["gorev", `Görevler${items.length ? ` (${items.filter((t) => t.state === "ok").length})` : ""}`], ["ekip", `Ekipler${incident.units.some(active) ? ` (${incident.units.filter(active).length})` : ""}`], ["kayit", "Kayıtlar"]] as [Tab, string][]).map(([k, t]) =>
+            <nav className="ptabs" aria-label="Olay bölümleri">{([["durum", `Durum${fresh ? ` (${fresh} yeni)` : ""}`], ["gorev", `Görevler${items.length ? ` (${items.filter((t) => t.state === "ok").length})` : ""}`], ["ekip", `Birimler${incident.units.some(active) ? ` (${incident.units.filter(active).length})` : ""}`], ["kayit", "Kayıtlar"]] as [Tab, string][]).map(([k, t]) =>
               <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => { setSendTo(null); setTab(k); }}>{t}</button>)}</nav>
             {incident.parent != null && incidents.some((i) => i.id === incident.parent) && <p>Bu yangın bir depremin ardından çıktı. <button className="plink" onClick={() => show(incidents.find((i) => i.id === incident.parent)!)}>Deprem kaydını aç</button></p>}
-            {tab === "durum" && desk && <>{incident.drill && board /* tatbikatta acil liste ve karne en üstte */}{flood ? <FloodStatus key={incident.id} incident={incident} checks={local as FloodCheck[]} all={checks as FloodCheck[]} busy={busy} record={update} top={<>{!incident.drill && board}{marks}</>} /> : <QuakeStatus key={incident.id} info={info} incident={incident} checks={local} others={checks} own={areas} areas={safe} roads={roads} busy={busy} record={update} board={!incident.drill && board} marks={marks} onEdit={() => { setQuakeDraft(draftOf(incident)); setEditQuake(true); }} go={(p, zoom = 15) => { map?.flyTo({ center: p, zoom, duration: 800 }); }} />}
+            {tab === "durum" && desk && <>{incident.drill && board /* tatbikatta acil liste ve karne en üstte */}{over && inbox}{flood ? <FloodStatus key={incident.id} incident={incident} checks={local as FloodCheck[]} all={checks as FloodCheck[]} busy={busy} record={update} top={<>{!incident.drill && board}{marks}</>} /> : <QuakeStatus key={incident.id} info={info} incident={incident} checks={local} others={checks} own={areas} areas={safe} roads={roads} busy={busy} record={update} board={!incident.drill && board} marks={marks} onEdit={() => { setQuakeDraft(draftOf(incident)); setEditQuake(true); }} go={(p, zoom = 15) => { map?.flyTo({ center: p, zoom, duration: 800 }); }} />}
               {error === "save" && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}
               {incidents.some((i) => i.parent === incident.id) && <section><h2>Bu depreme bağlı yangınlar</h2><ul className="pinc">{incidents.filter((i) => i.parent === incident.id).map((i) => <li key={i.id}><button onClick={() => show(i)}><strong>{describe(info, [i.lon, i.lat])}</strong><span>{i.closed ? "kapandı" : "açık"}</span></button></li>)}</ul></section>}
               <QuakeRoads roads={roads} failed={access?.key === roadKey && !access.data} district={incident.district} />
               <Areas info={info} list={areas} set={setAreas} district={incident.district} add={incident.closed ? null : () => startTool("area")} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 800 })} /></>}
             {tab === "durum" && !desk && <><Status key={incident.id} info={info} incident={incident} near={near} front={front} air={here} changeWind={changeWind} busy={busy} top={board} />
-              <Marks incident={incident} tool={tool} busy={busy} startTool={startTool} clearRing={() => update({ kind: "perimeter", ring: null })} addRoad={addRoad} />
+              {marks}
               <Exits roads={roads} failed={access?.key === roadKey && !access.data} near={near} />
               <WaysOut supply={supply} near={near} wind={hasDir(incident.wind)} route={route} setRoute={showRoute} />
               <WaterBox info={info} supply={supply} failed={supplies?.key === supplyKey && !supplies.data} route={route} setRoute={showRoute} add={incident.closed ? null : () => startTool("water")} />
@@ -474,21 +541,22 @@ export default function Pilot() {
             {tab === "kayit" && <><Log incident={incident} />{!incident.closed && <button className="pbtn" disabled={busy} onClick={close}>Olayı kapat</button>}</>}
             {tab === "durum" && !incident.plan && !incident.closed ? <div className="papprove">{error === "save" && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}<button className="pbtn pbtn--main" onClick={() => setTab("gorev")}>Yapılacak görevlere geç</button></div>
               : <Approve incident={incident} count={items.filter((t) => t.state === "ok").length} dirty={dirty} busy={busy} failed={error === "save"} approve={approve} print={print} ready={ready} changes={changes.length} look={tab === "gorev" ? null : () => setTab("gorev")} />}
-          </> : prep ? <ReadyScreen info={info} single={single} areas={areas} setAreas={setAreas} go={(p, zoom = 15) => map?.flyTo({ center: p, zoom, duration: 800 })} add={() => startTool("area")} onQuake={() => newQuake()} onBack={() => { setShowSingle(false); toList(); }} showExits={setShowSingle} showCoast={setCoastOpen} showGround={setGroundOpen} />
-          : <List onPhones={() => setPhones(true)} onDrill={() => { view3d(false); setTool(null); setSpot(null); setError(null); setShowSingle(false); setPhase("drill"); }} teams={teams} free={teams.filter((t) => !duty.has(t.id)).length} onTeams={() => setTeamList(true)} onReady={openReady} info={info} areas={areas} setAreas={setAreas} onArea={() => startTool("area")} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 900 })} onFlood={() => { view3d(false); setTool(null); setSpot(null); setError(null); setShowSingle(false); setPhase("flood"); }} onQuake={newQuake} own={own} setOwn={setOwn} onWater={() => startTool("water")} onOwn={(w) => map?.flyTo({ center: [w.lon, w.lat], zoom: 15, duration: 900 })} single={single} showSingle={showSingle} setShowSingle={setShowSingle} onPlace={(e) => map?.flyTo({ center: e.at, zoom: 12, duration: 900 })} incidents={incidents} onClose={closeFromList} busy={busy} failed={error === "save"} placing={phase === "placing"} onStart={() => { view3d(false); setTool(null); setSpot(null); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />)}
+          </> : prep ? <ReadyScreen info={info} gaps={gapList} necks={necks} states={gapStates} setStates={setGapStates} trial={trial} startTrial={() => startTool(tool === "try" ? null : "try")} tryAt={(p) => void tryRoads([p])} clearTrial={() => setTrial(null)} trying={tool === "try"} onPrint={() => { fitSheet(); window.print(); }} areas={areas} setAreas={setAreas} go={(p, zoom = 15) => map?.flyTo({ center: p, zoom, duration: 800 })} add={() => startTool("area")} onQuake={() => newQuake()} onBack={() => { setTrial(null); toList(); }} showCoast={setCoastOpen} showGround={setGroundOpen} />
+          : <List onPhones={() => setPhones(true)} onDrill={() => { view3d(false); setTool(null); setSpot(null); setError(null); setShowSingle(false); setPhase("drill"); }} told={depts.filter((d) => d.ready != null).length} onDepts={() => setTeamList(true)} onReady={openReady} info={info} areas={areas} setAreas={setAreas} onArea={() => startTool("area")} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 900 })} onFlood={() => { view3d(false); setTool(null); setSpot(null); setError(null); setShowSingle(false); setPhase("flood"); }} onQuake={newQuake} own={own} setOwn={setOwn} onWater={() => startTool("water")} onOwn={(w) => map?.flyTo({ center: [w.lon, w.lat], zoom: 15, duration: 900 })} single={single} showSingle={showSingle} setShowSingle={setShowSingle} onPlace={(e) => map?.flyTo({ center: e.at, zoom: 12, duration: 900 })} incidents={incidents} onClose={closeFromList} busy={busy} failed={error === "save"} placing={phase === "placing"} onStart={() => { view3d(false); setTool(null); setSpot(null); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />)}
         </aside>
       </div>
-      {teamList && <TeamsDialog info={info} teams={teams} set={setTeams} duty={duty} onClose={() => setTeamList(false)} />}
+      {teamList && <DeptsDialog depts={depts} set={setDepts} jobs={jobs} onClose={() => setTeamList(false)} />}
       {phones && <PhonesDialog door={door} set={setDoor} onClose={() => setPhones(false)} />}
       {sources && <Sources info={info} onClose={() => setSources(false)} />}
       {flood && <FloodSheet info={info} incident={incident} all={checks as FloodCheck[]} roads={roads} areas={areas} shot={shot} low={lowOn} />}
+      {prep && <ReadySheet info={info} gaps={gapList} necks={necks ?? []} states={gapStates} />}
       {incident?.hazard === "earthquake" && <QuakeSheet info={info} incident={incident} all={checks} roads={roads} areas={areas} shot={shot} />}
       {incident && !desk && <Sheet info={info} incident={incident} near={near} roads={roads} supply={supply} forecast={here?.data ?? null} shot={shot} sat={sat} />}
     </div>
   );
 }
 
-function List({ onPhones, onDrill, teams, free, onTeams, onReady, onClose, busy, failed, areas, setAreas, onArea, go, onQuake, onFlood, info, incidents, placing, onStart, onOpen, single, showSingle, setShowSingle, onPlace, own, setOwn, onWater, onOwn }: { onPhones: () => void; onDrill: () => void; teams: Team[]; free: number; onTeams: () => void; onReady: () => void; onClose: (id: number) => Promise<unknown>; busy: boolean; failed: boolean; areas: OwnArea[]; setAreas: (l: OwnArea[]) => void; onArea: () => void; go: (p: LonLat) => void; onQuake: (tsunami?: boolean) => void; onFlood: () => void; own: OwnWater[]; setOwn: (l: OwnWater[]) => void; onWater: () => void; onOwn: (w: OwnWater) => void; single: Access | null; showSingle: boolean; setShowSingle: (v: boolean) => void; onPlace: (e: Exit) => void; info: MapInfo; incidents: Incident[]; placing: boolean; onStart: () => void; onOpen: (i: Incident) => void }) {
+function List({ onPhones, onDrill, told, onDepts, onReady, onClose, busy, failed, areas, setAreas, onArea, go, onQuake, onFlood, info, incidents, placing, onStart, onOpen, single, showSingle, setShowSingle, onPlace, own, setOwn, onWater, onOwn }: { onPhones: () => void; onDrill: () => void; told: number; onDepts: () => void; onReady: () => void; onClose: (id: number) => Promise<unknown>; busy: boolean; failed: boolean; areas: OwnArea[]; setAreas: (l: OwnArea[]) => void; onArea: () => void; go: (p: LonLat) => void; onQuake: (tsunami?: boolean) => void; onFlood: () => void; own: OwnWater[]; setOwn: (l: OwnWater[]) => void; onWater: () => void; onOwn: (w: OwnWater) => void; single: Access | null; showSingle: boolean; setShowSingle: (v: boolean) => void; onPlace: (e: Exit) => void; info: MapInfo; incidents: Incident[]; placing: boolean; onStart: () => void; onOpen: (i: Incident) => void }) {
   const open = incidents.filter((i) => !i.closed), past = incidents.filter((i) => i.closed);
   const [ask, setAsk] = useState<number | null>(null);   // kapatılması sorulan olay
   const row = (i: Incident) => <li key={i.id} className={i.closed ? undefined : "pinc__open"}><button onClick={() => onOpen(i)}><strong>{i.drill ? `Zamana karşı tatbikat: ${i.drill.title}` : i.hazard === "flood" ? `Sel ve heyelan, ${i.district}` : i.hazard === "earthquake" && !i.quake ? `Deprem, ${i.district} (büyüklüğü bilinmiyor)${i.shore?.state === "warning" ? ", tsunami uyarısı var" : ""}` : `${i.quake ? `${magText(i.quake)}, ` : ""}${describe(info, [i.lon, i.lat])}`}</strong>
@@ -502,10 +570,10 @@ function List({ onPhones, onDrill, teams, free, onTeams, onReady, onClose, busy,
     {open.length === 0 && <p>Yangında yeri haritada işaretlenir, deprem ve selde ilçe seçilir. Durum özeti ve belediyenin yapabileceği ilk işler hazırlanır.</p>}
     <h2>{open.length ? `${open.length} açık olay var` : "Açık olay yok"}</h2>
     {open.length > 0 && <ul className="pinc">{open.map(row)}</ul>}
-    <button className="pprep pprep--drill" onClick={onDrill}><strong>Zamana karşı tatbikat</strong><span>10 dakika: olaylar peş peşe gelir, siz ekip gönderirsiniz, sonunda karne çıkar</span></button>
-    <button className="pprep pprep--field" onClick={onPhones}><strong>Saha ekranı</strong><span>Ekip görevini görür ve durumunu yazar, muhtar mahallesini bildirir. Telefondan da açılabilir</span></button>
-    <button className="pprep" onClick={onReady}><strong>Fethiye depreme hazır mı?</strong><span>Toplanma alanları, uzak kalan mahalleler, kıyı, tek yollu yerler</span></button>
-    <button className="pprep pprep--team" onClick={onTeams}><strong>Ekipler ve araçlar</strong><span>{teams.length ? `${teams.length} kayıtlı, ${free} boşta${teams.some((t) => t.example) ? ". Liste örnektir, kendi ekiplerinizi yazın" : ""}` : "Kayıtlı ekip yok, ekleyin"}</span></button>
+    <button className="pprep pprep--drill" onClick={onDrill}><strong>Zamana karşı tatbikat</strong><span>10 dakika: olaylar peş peşe gelir, siz birimlere iletirsiniz, sonunda karne çıkar</span></button>
+    <button className="pprep pprep--field" onClick={onPhones}><strong>Saha ekranı</strong><span>Belediye birimi işini görür ve yanıtlar, muhtar mahallesini anlatır. Telefondan da açılabilir</span></button>
+    <button className="pprep" onClick={onReady}><strong>Fethiye depreme hazır mı?</strong><span>Eksikler, kimin ne yapacağı, hangi yol kapanırsa kimin mahsur kalacağı</span></button>
+    <button className="pprep pprep--team" onClick={onDepts}><strong>Birimler ve araçlar</strong><span>Hangi birim ne yapar, elinde ne var{told ? `. ${told} birim hazır ekibini bildirdi` : ""}</span></button>
     {past.length > 0 && <details><summary>Kapanan olaylar ({past.length})</summary><ul className="pinc">{past.map(row)}</ul></details>}
     {single && <details onToggle={(e) => setShowSingle(e.currentTarget.open)}><summary>Tek çıkışlı yerleşimler ({single.places.length})</summary><SingleList info={info} single={single} shown={showSingle} onPlace={onPlace} /></details>}
     <details><summary>Eklenen su noktaları ({own.length})</summary><p>Hidrant ve depo gibi açık haritada olmayan yerleri buraya ekleyin; olaylarda uzaklıkları hesaplanır.</p><OwnWaterList list={own} set={setOwn} go={onOwn} /><button className="pbtn pbtn--s" onClick={onWater}>+ Su noktası ekle</button></details>
@@ -557,17 +625,6 @@ function WindAhead({ info, incident, air, changeWind, busy }: { info: MapInfo; i
     <details className="plog"><summary>Önümüzdeki saatlerin rüzgâr tahmini</summary><ol>{hours.map((h) => <li key={h.valid_at}><time dateTime={h.valid_at}>{clock(h.valid_at)}</time><span>{windText(h)}</span></li>)}</ol>
       <p className="pnote">{provider}, saat {clock(air.data.fetched_at)}</p></details>
   </>;
-}
-
-function Marks({ incident, tool, busy, startTool, clearRing, addRoad }: { incident: Incident; tool: Tool; busy: boolean; startTool: (t: Tool) => void; clearRing: () => void; addRoad: (r: Road) => void }) {
-  const { ring, roads, closed } = incident;
-  if (closed && !ring && !roads.length) return null;
-  return <section className="pmarks" aria-labelledby="mk-h"><h2 id="mk-h">Haritada işaretle</h2>
-    {!closed && <div className="papprove__row"><button className="pbtn" aria-pressed={tool === "ring"} onClick={() => startTool("ring")}>{ring ? "Yangın sınırını düzelt" : "Yangın sınırını çiz"}</button>
-      <button className="pbtn" aria-pressed={tool === "road"} onClick={() => startTool("road")}>Yol kapat</button></div>}
-    {ring && <p>Çizilen alan yaklaşık {num(Math.round(hectares(ring)))} hektar <Src k="manual" /> {!closed && <button className="plink" disabled={busy} onClick={clearRing}>Sınırı kaldır</button>}</p>}
-    {roads.length > 0 && <ul>{roads.map((r) => <li key={r.id}><span>Kapalı: <strong>{r.name ?? "adsız yol"}</strong> <Src k="manual" /></span>{!closed && <button className="plink" disabled={busy} onClick={() => addRoad({ ...r, closed: false })}>Yeniden aç</button>}</li>)}</ul>}
-  </section>;
 }
 
 /** Yangın yokken hazırlık listesi: ilçe ilçe, kalabalık olan önce. Açıkken yollar haritada da görünür. */
@@ -644,13 +701,14 @@ function Places({ list }: { list: Near[] }) {
 }
 
 const logText = (e: LogEntry, titles: Record<string, string>, hazard: Incident["hazard"]) => ({
-  quake: () => `Deprem bilgisi kaydedildi: ${magText(e.quake!)}`, report: () => (e.report!.open ? `Bildirim: ${KIND[e.report!.kind].toLocaleLowerCase("tr")}, ${e.report!.place}` : `Bildirim kaldırıldı: ${e.report!.place}`),
+  quake: () => `Deprem bilgisi kaydedildi: ${magText(e.quake!)}`, report: () => (e.report!.open ? `Bildirim: ${KIND[e.report!.kind].toLocaleLowerCase("tr")}${factsOf(e.report!) && ` (${factsOf(e.report!)})`}, ${e.report!.place}${e.report!.note ? `. Not: ${e.report!.note}` : ""}` : `Bildirim kaldırıldı: ${e.report!.place}`),
   help: () => `${e.help!.open ? "Saha destek istedi" : "Destek isteği kalktı"}: ${NEED[e.help!.need].toLocaleLowerCase("tr")}`,
+  hood: () => `Mahalle durumu: ${e.hood!.place}, ${(hoodText(e.hood!) || "Sorun bildirilmedi").toLocaleLowerCase("tr")}${e.hood!.note ? `. Not: ${e.hood!.note}` : ""}`, seen: () => (e.seen!.note ? `Sahaya yanıt: ${e.seen!.note}` : "Sahadan gelen görüldü"),
   drill: () => (e.drill === "pause" ? "Tatbikat duraklatıldı" : "Tatbikat sürdürüldü"),
   open: () => e.drill ? "Zamana karşı tatbikat başladı" : e.quake ? `Olay açıldı. Deprem: ${magText(e.quake)} (${e.quake.source === "manual" ? "elle girildi" : e.quake.source})` : e.district ? `Olay açıldı. ${hazard === "flood" ? "Sel ve heyelan" : "Deprem"} masası: ${e.district}${hazard === "flood" ? "" : ", büyüklük bilinmiyor"}` : `Olay açıldı. Rüzgâr: ${windText(e.wind ?? null)}${e.wind?.source === "forecast" ? " (tahmin)" : ""}`, wind: () => `Rüzgâr ${e.wind?.source === "forecast" ? "tahminden kaydedildi" : "elle girildi"}: ${windText(e.wind ?? null)}`,
   shore: () => (e.shore === "warning" ? "Tsunami uyarısı var, kıyı görevleri eklendi" : "Tsunami uyarısı yok ya da kalktı"),
   perimeter: () => (e.ring ? `Yangın sınırı çizildi: yaklaşık ${num(Math.round(hectares(e.ring)))} hektar` : "Yangın sınırı kaldırıldı"), road: () => `Yol ${e.road!.closed ? "kapatıldı" : "yeniden açıldı"}: ${e.road!.name ?? "adsız yol"}`,
-  unit: () => `${unitName(e.unit!)} (${e.unit!.owner}, ${e.unit!.place}): ${STATE[e.unit!.state].toLocaleLowerCase("tr")}`,
+  unit: () => `${unitName(e.unit!)} (${isExt(e.unit!) ? `${e.unit!.owner}, ` : ""}${e.unit!.place}): ${stateText(e.unit!).toLocaleLowerCase("tr")}${e.unit!.reply ? `. ${e.unit!.reply}` : ""}`,
   task: () => `Görev ${{ todo: "başlamadı", doing: "başladı", done: "bitti" }[e.task!.state]}: ${titles[e.task!.id] ?? e.task!.id}`,
   plan: () => `Plan onaylandı: ${e.items!.filter((i) => i.state === "ok").length} görev`, close: () => (e.role === "Tatbikat" ? "Süre doldu, tatbikat bitti" : "Olay kapatıldı"),
 })[e.kind]();
@@ -659,6 +717,7 @@ function Log({ incident: { log, hazard } }: { incident: Incident }) {
   return <section className="plog"><h2>Kayıtlar, yeniden eskiye</h2><ol>{[...log].reverse().map((e, i) => <li key={i}><time dateTime={e.at}>{clock(e.at)}</time><span>{logText(e, titles, hazard)}</span><small>{e.role}</small></li>)}</ol></section>;
 }
 
+const PeopleKeys = () => <span className="pkey pkey--holes">Kilometrekarede kişi (tahmin):&nbsp; {[["#f6c1dc", "100+"], ["#e57fb5", "500+"], ["#b8387f", "2.000+"], ["#6d0f4a", "5.000+"]].map(([c, t]) => <span key={t} className="pkey__pop"><i style={{ background: c }} />{t}</span>)}</span>;
 function Legend({ theme, wind, exit }: { theme: Theme; wind: Wind | null; exit: boolean }) {
   return <div className="psteps" aria-label="Harita açıklaması">
     <span className="pkey">{hasDir(wind) ? <><i style={{ background: COLORS[theme].fire[2], opacity: 0.6 }} />Rüzgârın ittiği yön</> : wind ? "Rüzgâr çok hafif, yön gösterilmiyor" : "Rüzgâr girilmedi, yön gösterilmiyor"}</span>

@@ -3,7 +3,7 @@ import { Compass, Dir } from "./Compass";
 import { shortKm, clock, dayClock, describe, dirIn, hasDir, monthName, nextShift, num, people, roadNames, split, windText, windTo, type Forecast, type Incident, type MapInfo, type Near, type Roads, type Supply, via, waterName } from "./data";
 import { hectares } from "./geo";
 import { PHASES, phaseOf } from "./tasks";
-import { STATE, unitName } from "./units";
+import { isExt, stateText, typeOf, unitName } from "./units";
 
 const where = (n: Near) => (n.km === 0 ? "sınırın içinde" : n.km < 0.1 ? "hemen yanında" : `${shortKm(n.km)} ${dirIn(n.deg)}`);
 const W_MM = 188, H_PX = 1036;  // A4 eksi kenar boşlukları (pilot.css @page), biraz pay ile
@@ -25,7 +25,7 @@ export function SheetTasks({ incident: { plan, units, progress } }: { incident: 
     <table className="psheet__tasks"><thead><tr><th>No</th><th>Görev</th><th>Kim</th><th>Durum / saat</th></tr></thead>
       {PHASES.map((name, p) => { const list = tasks.filter((t) => phaseOf(t.id) === p); return list.length > 0 && <tbody key={name}><tr className="psheet__phase"><th colSpan={4}>{name}</th></tr>
         {list.map((t) => { const s = progress[t.id]; return <tr key={t.id}><td>{tasks.indexOf(t) + 1}</td><td>{t.title}</td><td>{t.who}</td><td>{s && s.state !== "todo" && `${s.state === "done" ? "Bitti" : "Başladı"} ${clock(s.at)}`}</td></tr>; })}</tbody>; })}</table>
-    {units.length > 0 && <><h2>Ekip ve araçlar</h2><table className="psheet__tasks"><thead><tr><th>Ekip veya araç</th><th>Kurum</th><th>Yer</th><th>Durum / saat</th></tr></thead><tbody>{units.map((u) => <tr key={u.id}><td>{unitName(u)}</td><td>{u.owner}</td><td>{u.place}</td><td>{STATE[u.state]} {clock(u.at!)}</td></tr>)}</tbody></table></>}
+    {units.length > 0 && <><h2>Birimler ve istenen destek</h2><table className="psheet__tasks"><thead><tr><th>Birim veya araç</th><th>İş / kurum</th><th>Yer</th><th>Durum / saat</th></tr></thead><tbody>{units.map((u) => <tr key={u.id}><td>{unitName(u)}</td><td>{isExt(u) ? u.owner : typeOf(u.type).label}</td><td>{u.place}</td><td>{stateText(u)}{u.reply ? ` (${u.reply})` : ""} {clock(u.at!)}</td></tr>)}</tbody></table></>}
     <div className="psheet__sign"><p>Hazırlayan (görev, imza)</p><p>Teslim alan (görev, imza, saat)</p></div>
   </>;
 }

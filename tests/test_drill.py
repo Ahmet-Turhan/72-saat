@@ -8,9 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from saat72.api import app as api
-from saat72.api import drill, incidents, teams
+from saat72.api import drill, incidents
 
 ROOT = Path(__file__).resolve().parents[1]
+OWNER = {"loader": "Fen İşleri", "pump": "Fen İşleri", "patrol": "Zabıta", "tanker": "Temizlik İşleri"}
 
 
 @pytest.fixture
@@ -23,7 +24,6 @@ def game(tmp_path, monkeypatch):
         client = TestClient(api.app)
 
         def start(self, scenario="deprem"):
-            self.teams = self.client.get("/api/teams").json()
             r = self.client.post("/api/incidents/drill", json={"scenario": scenario})
             assert r.status_code == 201
             self.url = f"/api/incidents/{r.json()['id']}"
@@ -39,9 +39,8 @@ def game(tmp_path, monkeypatch):
             assert r.status_code == code, r.text
             return r.json()
 
-        def send(self, name, place, code=201):
-            t = next(t for t in self.teams if t["name"] == name)
-            return self.add("unit", code, unit={"id": f"e-{t['id']}-{len(place)}", "type": t["type"], "owner": "Zabıta", "count": 1, "place": place, "state": "ready", "team": t["id"]})
+        def send(self, kind, place, code=201):
+            return self.add("unit", code, unit={"id": f"e-{kind}-{len(place)}", "type": kind, "owner": OWNER[kind], "count": 1, "place": place, "state": "asked"})
 
         def ask(self, kind, place):
             return self.add("unit", unit={"id": f"x-{kind}-{len(place)}", "type": kind, "owner": "AFAD", "count": 1, "place": place, "state": "asked"})
@@ -80,7 +79,7 @@ def test_pause_stops_the_clock(game):
     game.add("drill", drill="pause")
     i = game.at(500)
     assert i["drill"]["paused"] and i["drill"]["elapsed"] == 30 and len(i["drill"]["news"]) == 1
-    game.send("Zabıta 1", "Çamköy", 409)                   # duraklatılmışken iş yapılmaz
+    game.send("patrol", "Çamköy", 409)                   # duraklatılmışken iş yapılmaz
     game.add("drill", 409, drill="pause")
     game.add("drill", drill="resume")
     assert len(game.at(539)["drill"]["news"]) == 1 and len(game.at(540)["drill"]["news"]) == 2     # 30 + 40 = 70. saniye
@@ -88,51 +87,64 @@ def test_pause_stops_the_clock(game):
     assert game.at(900)["drill"]["elapsed"] == 70
 
 
-def test_teams_move_on_their_own_and_get_free(game):
+def test_jobs_move_on_their_own(game):
     game.start()
     game.at(30)
-    game.send("Kamyon 1", "Çamköy")
+    game.send("loader", "Çamköy")
     game.ask("afad", "Çamköy")
     states = lambda s: [u["state"] for u in game.at(s)["units"]]
-    assert states(39) == ["ready", "asked"] and states(41) == ["enroute", "asked"] and states(61) == ["enroute", "enroute"]
-    near = [e for e in game.at(300)["log"] if e["kind"] == "unit" and e["unit"].get("team")]
-    assert [e["unit"]["state"] for e in near] == ["ready", "enroute", "onscene", "done"]
-    game.send("Kamyon 1", "Karaçulha")                     # işi biten ekip yeniden gönderilebilir
+    assert states(44) == ["asked", "asked"] and states(46) == ["ready", "asked"] and states(56) == ["enroute", "asked"] and states(61) == ["enroute", "enroute"]
+    near = [e for e in game.at(300)["log"] if e["kind"] == "unit" and e["unit"]["type"] == "loader"]
+    assert [e["unit"]["state"] for e in near] == ["asked", "ready", "enroute", "onscene", "done"]
+
+
+def test_a_department_works_on_two_jobs_and_the_third_waits(game):
+    game.start()
+    game.at(30)
+    for place in ("Çamköy", "Karaçulha", "Göcek yolu"):
+        game.send("loader", place)
+    game.send("patrol", "Kayaköy")
+    states = [u["state"] for u in game.at(80)["units"]]
+    assert states[2] == "asked" and "asked" not in (states[0], states[1], states[3])       # başka birim beklemez
+    log = [(e["at"], e["unit"]) for e in game.at(400)["log"] if e["kind"] == "unit" and e["unit"]["owner"] == "Fen İşleri"]
+    freed = min(at for at, u in log if u["state"] == "done")
+    third = [at for at, u in log if u["place"] == "Göcek yolu" and u["state"] == "ready"]
+    assert len(third) == 1 and (datetime.fromisoformat(third[0]) - datetime.fromisoformat(freed)).total_seconds() == 15
 
 
 def test_card_counts_what_was_done(game):
     game.start()
     game.at(40)
-    game.send("Kepçe 1", "Çamköy")
+    game.send("loader", "Çamköy")
     game.ask("afad", "Çamköy")
     game.at(100)
     game.add("plan", items=[{"id": "yangin", "title": "Büyükşehir İtfaiyesi'ne bildir, yangın bildirilen yerler: Babataşı", "who": "Nöbetçi görevli", "state": "ok"}])
     game.at(200)
-    game.send("Zabıta 1", "Kayaköy")                       # 70'te geldi, 130 saniye sonra: geç
+    game.send("patrol", "Kayaköy")                       # 70'te geldi, 130 saniye sonra: geç
     game.add("task", task={"id": "yangin", "state": "doing"})
     game.at(240)
-    game.send("Kepçe 2", "Karaçulha")                      # AFAD istenmedi: eksik
+    game.send("loader", "Karaçulha")                      # AFAD istenmedi: eksik
     game.at(400)
-    game.send("Su tankeri 1", "Babataşı")                  # uyarı 360'ta kalktı
+    game.send("tanker", "Babataşı")                        # uyarı 360'ta kalktı
     r = rows(game.at(700))
     assert {k: v["state"] for k, v in r.items()} == {"plan": "ok", "d1": "ok", "d2": "late", "d5": "ok", "d6": "miss", "d7": "miss", "d9": "miss", "kiyi": "ok"}
-    assert [(p["label"], p["who"], p["seconds"]) for p in r["d1"]["parts"]] == [("Belediye ekibi", "Kepçe 1", 20), ("Dış kurum", "", 20)]
+    assert [(p["label"], p["who"], p["seconds"]) for p in r["d1"]["parts"]] == [("Belediye birimi", "Fen İşleri", 20), ("Dış kurum", "", 20)]
     assert [p["seconds"] for p in r["d5"]["parts"]] == [40, 15]
 
 
-def test_team_on_the_low_coast_during_the_warning_is_a_mistake(game):
+def test_job_on_the_low_coast_during_the_warning_is_a_mistake(game):
     game.start()
     game.at(200)
-    game.send("Su tankeri 1", "Babataşı")
+    game.send("tanker", "Babataşı")
     r = rows(game.at(700))
-    assert r["kiyi"]["state"] == "miss" and "Su tankeri 1" in r["kiyi"]["tip"] and r["d5"]["parts"][0]["state"] == "miss"
+    assert r["kiyi"]["state"] == "miss" and "Temizlik İşleri" in r["kiyi"]["tip"] and r["d5"]["parts"][0]["state"] == "miss"
 
 
-def test_cancelled_team_does_not_count_and_early_end_is_fair(game):
+def test_cancelled_job_does_not_count_and_early_end_is_fair(game):
     game.start("sel")
     i = game.at(30)
-    u = game.send("Motopomp 1", "Yanıklar")["units"][0]
-    game.add("unit", unit={k: v for k, v in u.items() if k not in ("at", "name")} | {"state": "cancelled"})
+    u = game.send("pump", "Yanıklar")["units"][0]
+    game.add("unit", unit={k: v for k, v in u.items() if k != "at"} | {"state": "cancelled"})
     game.at(100)
     game.add("close")
     r = rows(game.at(100))
@@ -145,17 +157,16 @@ def test_ordinary_incident_has_no_drill_clock(game):
     assert game.client.post(f"/api/incidents/{i['id']}/log", json={"kind": "drill", "drill": "pause"}).status_code == 409
 
 
-def test_scenarios_fit_the_map_and_the_example_teams():
+def test_scenarios_fit_the_map_and_the_departments():
     info = json.loads((ROOT / "web/public/pilot/harita.json").read_text(encoding="utf-8"))
     low = json.loads((ROOT / "web/src/pilot/kiyi.json").read_text(encoding="utf-8"))["places"]
     places = {p[0]: p for p in info["places"] if p[4] == "Fethiye"}
     assert {n for n, p in places.items() if f"{p[2]},{p[3]}" in low} == drill.COAST
-    have = {t for t, *_ in teams.EXAMPLES}
     for s in drill.SCENARIOS.values():
         assert [e.t for e in s.events] == sorted(e.t for e in s.events) and s.events[-1].t + drill.TARGET <= drill.TOTAL
         assert len({e.place for e in s.events if e.place}) == sum(bool(e.place) for e in s.events)     # karne ekibi yerin adından bulur
         for e in s.events:
             if e.kind:
-                assert e.kind in incidents.REPORTS[s.hazard] and e.place in places and e.own & have and e.tip
+                assert e.kind in incidents.REPORTS[s.hazard] and e.place in places and e.own and e.own <= drill.MUNICIPAL and e.tip
             if e.pid:
                 assert e.pid == f"p-{round(places[e.place][2] * 1e5)}-{round(places[e.place][3] * 1e5)}"

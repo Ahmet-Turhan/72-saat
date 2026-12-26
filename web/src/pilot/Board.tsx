@@ -1,11 +1,10 @@
-// Görev ve ekip ekranları. Durumlar sunucudaki günlüğe yazılır; ekran hiçbir kuruma kendiliğinden haber göndermez.
+// Görev ve birim ekranları. Durumlar sunucudaki günlüğe yazılır; ekran hiçbir kuruma kendiliğinden haber göndermez.
 import { useEffect, useState } from "react";
-import { clock, shortKm, type Entry, type Incident, type PlanItem } from "./data";
-import { kmBearing } from "./geo";
+import { clock, type Entry, type Incident, type PlanItem } from "./data";
 import { PHASES, phaseOf } from "./tasks";
 import { wantOf, type Send } from "./alerts";
-import { Assign, Example, SendTeam, UnitLine, byOwner, type Crew } from "./Teams";
-import { DUTIES, REMIND_MIN, UNIT_TYPES, active, typeOf, type Owner, type Unit } from "./units";
+import { Assign, SendJob, UnitLine, loadText, type Crew } from "./Depts";
+import { DEPTS, DUTIES, REMIND_MIN, UNIT_TYPES, active, isExt, type Dept, type Owner, type Unit } from "./units";
 
 export interface Item extends PlanItem { why?: string; alt?: string; units?: string[] }
 type Record = (b: Entry) => Promise<boolean>;
@@ -33,7 +32,7 @@ export function TaskBoard({ incident, items, dirty, busy, edit, add, record, cre
     </form> : <button className="pbtn" onClick={() => setOwn({ title: "", who: "Nöbetçi görevli" })}>+ Kendi görevini ekle</button>)}
   </section>;
 }
-const Who = ({ value, set }: { value: Owner; set: (o: Owner) => void }) => <label className="pfield">Kim yapacak<select value={value} onChange={(e) => set(e.target.value as Owner)}>{DUTIES.map((d) => <option key={d}>{d}</option>)}</select></label>;
+const Who = ({ value, set }: { value: Owner; set: (o: Owner) => void }) => <label className="pfield">Kim yapacak<select value={value} onChange={(e) => set(e.target.value as Owner)}>{(DUTIES.includes(value) ? DUTIES : [value, ...DUTIES]).map((d) => <option key={d}>{d}</option>)}</select></label>;
 
 function TaskCard({ t, incident, saved, busy, edit, record, crew }: { t: Item; incident: Incident; saved: boolean; busy: boolean; edit: (id: string, p: Partial<Item>) => void; record: Record; crew: Crew }) {
   const [open, setOpen] = useState(false), [editing, setEditing] = useState(false), [pick, setPick] = useState(false), want = wantOf(t.who, t.units, UNIT_TYPES);
@@ -50,7 +49,7 @@ function TaskCard({ t, incident, saved, busy, edit, record, crew }: { t: Item; i
       <div className="ptask__act">
         {saved && !locked && t.state === "ok" && (state === "todo" ? <button className="pbtn pbtn--s" disabled={busy} onClick={() => mark("doing")}>Başladı</button>
           : state === "doing" ? <button className="pbtn pbtn--s pbtn--main" disabled={busy} onClick={() => mark("done")}>Bitti</button> : <button className="plink" disabled={busy} onClick={() => mark("doing")}>Bitmedi</button>)}
-        {!locked && t.state === "ok" && state !== "done" && want.own.length + want.ext.length > 0 && <button className="pbtn pbtn--s" aria-expanded={pick} onClick={() => setPick(!pick)}>{want.own.length ? "Ekip ata" : "Destek iste"}</button>}
+        {!locked && t.state === "ok" && state !== "done" && want.own.length + want.ext.length > 0 && <button className="pbtn pbtn--s" aria-expanded={pick} onClick={() => setPick(!pick)}>{want.own.length ? "Birime ilet" : "Destek iste"}</button>}
         <button className="plink" aria-expanded={open} onClick={() => { setOpen(!open); setEditing(false); }}>{open ? "Kapat" : "Ayrıntı"}</button>
       </div>
       {pick && !locked && <Assign crew={crew} want={want} title={t.title} task={t.id} close={() => setPick(false)} />}
@@ -67,22 +66,20 @@ function TaskCard({ t, incident, saved, busy, edit, record, crew }: { t: Item; i
 }
 
 const ALL_EXT = UNIT_TYPES.filter((t) => t.ext).map((t) => t.key);
-/** Ekipler sekmesi: görevdekiler, dış kurumdan istenenler ve boştakiler. `send`: özet panosundan "Ekip gönder" denen yer. */
+/** Birimler sekmesi: süren işler, dış kurumdan istenenler ve belediyenin birimleri. `send`: "Birime ilet" denen yer. */
 export function TeamBoard({ incident, items, crew, send, setSend, edit }: { incident: Incident; items: Item[]; crew: Crew; send: Send | null; setSend: (s: Send | null) => void; edit: () => void }) {
-  const now = useNow(), { units, closed } = incident, { teams, duty } = crew, [pick, setPick] = useState<number | null>(null), [ask, setAsk] = useState(false);
-  const live = units.filter(active), own = live.filter((u) => !typeOf(u.type).ext), ext = live.filter((u) => typeOf(u.type).ext), past = units.filter((u) => !active(u));
-  const free = teams.filter((t) => !duty.has(t.id)), away = teams.filter((t) => duty.has(t.id) && duty.get(t.id)!.incident !== incident.id), tasks = items.filter((i) => i.state === "ok" && incident.progress[i.id]?.state !== "done"), at = crew.spots[0]?.at;
+  const now = useNow(), { units, closed } = incident, { depts, jobs } = crew, [pick, setPick] = useState<Dept | null>(null), [ask, setAsk] = useState(false);
+  const live = units.filter(active), own = live.filter((u) => !isExt(u)), ext = live.filter(isExt), past = units.filter((u) => !active(u)), tasks = items.filter((i) => i.state === "ok" && incident.progress[i.id]?.state !== "done");
   const late = (u: Unit) => { const m = Math.floor((now - Date.parse(u.at!)) / 60_000); return u.state === "asked" && m >= REMIND_MIN ? m : undefined; };
   const group = (title: string, l: Unit[]) => l.length > 0 && <><h3>{title} ({l.length})</h3><ul className="pcard punits">{l.map((u) => <UnitLine key={u.id} u={u} crew={crew} late={late(u)} />)}</ul></>;
   return <section className="ptasks" aria-labelledby="u-h">
-    <h2 id="u-h">{closed ? "Bu olayda çalışan ekipler" : `${free.length} ekip boşta, ${own.length} ekip görevde`}</h2>
-    {send && !closed && <div className="pcard psend"><h3>{send.text}: {send.name}</h3><Assign key={send.name} crew={crew} want={send} title={send.name} task={null} place={send} close={() => setSend(null)} /></div>}
-    {group("Görevde", own)}{group("Dış kurumdan istenen", ext)}
+    <h2 id="u-h">{closed ? "Bu olayda çalışan birimler" : own.length ? `Birimlerde ${own.length} iş sürüyor` : "Birimlere iş iletilmedi"}</h2>
+    {send && !closed && <div className="pcard psend"><h3>{send.text}: {send.name}</h3><Assign key={send.name + send.text} crew={crew} want={send} title={send.name} task={null} place={send} close={() => setSend(null)} /></div>}
+    {group("Belediye birimlerinde", own)}{group("Dış kurumdan istenen", ext)}
     {!closed && (ask ? <div className="pcard"><Assign crew={crew} want={{ own: [], ext: ALL_EXT }} title="" task={null} close={() => setAsk(false)} /></div> : <button className="pbtn" onClick={() => setAsk(true)}>+ Dış kurumdan ekip iste</button>)}
-    {!closed && byOwner(free).map(([o, l]) => <div key={o}><h3>{o}, boşta ({l.length})</h3><ul className="pcard punits">{l.map((t) => <li key={t.id} className="punitl"><div><b>{t.name} {t.example && <Example />}</b><span>{t.place}{at && `, ${crew.spots[0].name} yerine ${shortKm(kmBearing([t.lon, t.lat], at).km)}`}</span></div>
-      {pick !== t.id && <button type="button" className="pbtn pbtn--s" aria-label={`${t.name} ekibini görevlendir`} onClick={() => setPick(t.id)}>Görevlendir</button>}{pick === t.id && <SendTeam team={t} crew={crew} tasks={tasks} close={() => setPick(null)} />}</li>)}</ul></div>)}
-    {!closed && away.length > 0 && <details><summary>Başka olayda görevde ({away.length})</summary><ul className="pcard punits">{away.map((t) => <li key={t.id} className="punitl"><div><b>{t.name}</b><span>{duty.get(t.id)!.unit.place}</span></div></li>)}</ul></details>}
-    {past.length > 0 && <details open={closed}><summary>Bitenler ve gelmeyenler ({past.length})</summary><ul className="pcard punits">{past.map((u) => <UnitLine key={u.id} u={u} crew={crew} />)}</ul></details>}
-    {!closed && <button type="button" className="plink" onClick={edit}>Ekip listesini düzenle</button>}{!closed && <a className="plink" href="/saha" target="_blank" rel="noreferrer">Saha ekranını aç</a>}
+    {!closed && <><h3>Belediyenin birimleri</h3><ul className="pcard punits">{DEPTS.map((d) => { const load = loadText(depts.find((x) => x.name === d), jobs.get(d)); return <li key={d} className="punitl"><div><b>{d}</b><span>{UNIT_TYPES.filter((t) => t.owner === d).map((t) => t.label).join("; ")}</span>{load && <span><b>{load}</b></span>}</div>
+      {pick !== d ? <button type="button" className="pbtn pbtn--s" aria-label={`${d} birimine iş ilet`} onClick={() => setPick(d)}>İş ilet</button> : <SendJob dept={d} crew={crew} tasks={tasks} close={() => setPick(null)} />}</li>; })}</ul></>}
+    {past.length > 0 && <details open={closed}><summary>Bitenler ve yapılamayanlar ({past.length})</summary><ul className="pcard punits">{past.map((u) => <UnitLine key={u.id} u={u} crew={crew} />)}</ul></details>}
+    {!closed && <button type="button" className="plink" onClick={edit}>Birimler ve araçlar</button>}{!closed && <a className="plink" href="/saha" target="_blank" rel="noreferrer">Saha ekranını aç</a>}
   </section>;
 }

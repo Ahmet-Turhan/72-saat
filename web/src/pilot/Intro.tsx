@@ -11,19 +11,19 @@ const ORDER = [{ name: "Kayaköy", at: KAYAKOY, state: "trapped" }, { name: "Kar
 export const SCENES: Scene[] = [
   { shock: shock(REPORTS), ahead: [], pin: null },
   { shock: shock(REPORTS), ahead: ORDER, pin: null },
-  { shock: shock(REPORTS.slice(0, 1)), ahead: ORDER.slice(0, 1), pin: { name: "En yakın boş ekip: Zabıta 3", at: [29.14025, 36.57089] } },
+  { shock: shock(REPORTS.slice(0, 1)), ahead: ORDER.slice(0, 1), pin: { name: "Zabıta: 2 ekip yola çıktı", at: [29.14025, 36.57089] } },
 ];
 export const SCENE_BOX: [LonLat, LonLat] = [[29.03, 36.555], [29.21, 36.72]];
 
 const STEPS = [
   ["Haberi girin", "Yangının yerine dokunun, deprem ve selde ilçeyi seçin. Mahallelerden gelen bildirimleri haritada işaretleyin."],
   ["Sıraya bakın", "Önce bakılacak mahalleler numaralanır, nedeni yanında yazar."],
-  ["Ekip gönderin", "En yakın boş ekipler önerilir. Ekip yola çıktığını ve vardığını saha ekranından yazar."],
+  ["Birime iletin", "Zabıta'ya, Fen İşleri'ne ya da ilgili birime iletin. Birim kaç ekip çıkardığını, vardığını ve bitirdiğini yazar."],
 ];
 export function Intro({ scene, setScene, onDrill, onDesk }: { scene: number; setScene: (n: number) => void; onDrill: () => void; onDesk: () => void }) {
   return <section className="pintro" aria-labelledby="in-h">
     <h1 id="in-h"><span>Afet haberi geldi.</span>{" "}<span>Önce hangi mahalleye?</span></h1>
-    <p className="pintro__lead">72 Saat, Muğla'da yangın, deprem ve sel sırasında belediyenin afet masasına yardım eder. Gelen haberi siz girersiniz. Bakılacak yerleri sıraya koyar, gönderilecek ekibi önerir.</p>
+    <p className="pintro__lead">72 Saat, Muğla'da yangın, deprem ve sel sırasında belediyenin afet masasına yardım eder. Gelen haberi siz girersiniz. Bakılacak yerleri sıraya koyar, işi hangi birimin yapabileceğini gösterir.</p>
     <ol>{STEPS.map(([title, text], n) => <li key={title}><button type="button" aria-pressed={scene === n} onClick={() => setScene(n)}><b>{n + 1}</b><span><strong>{title}</strong>{text}</span></button></li>)}</ol>
     <div className="pintro__go"><button type="button" className="pbtn pbtn--main" onClick={onDrill}>10 dakikalık tatbikatı dene</button><button type="button" className="pbtn" onClick={onDesk}>Afet masasını aç</button></div>
     <p className="pintro__note">Prototiptir, yalnız tatbikat içindir. Acil durumda 112 aranır.</p>

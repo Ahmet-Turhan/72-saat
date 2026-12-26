@@ -9,11 +9,13 @@ import { OFFICIAL, areaName, isListed, nearestArea, withOfficial } from "./readi
 export const STEP = 1.5;
 const NO_DEPTH = 10;   // derinlik bilinmiyorsa kabul, km
 export const BANDS = ["Merkeze en yakın kuşak", "İkinci kuşak", "Üçüncü kuşak", "Daha uzak"];
-export const KIND: Record<ReportKind, string> = { collapse: "Yıkık bina", fire: "Yangın", flooded: "Su baskını", landslide: "Heyelan", trapped: "Mahsur kalan", unreached: "Ulaşılamadı", ok: "Sorun yok" };
-export const RANK: Record<ReportKind | "none", number> = { trapped: 0, collapse: 1, fire: 1, flooded: 1, landslide: 1, unreached: 2, none: 3, ok: 4 };
+export const KIND: Record<ReportKind, string> = { collapse: "Yıkık bina", fire: "Yangın", smoke: "Yoğun duman", flooded: "Su baskını", landslide: "Heyelan", trapped: "Mahsur kalan", unreached: "Ulaşılamadı", ok: "Sorun yok" };
+export const RANK: Record<ReportKind | "none", number> = { trapped: 0, collapse: 1, fire: 1, smoke: 1, flooded: 1, landslide: 1, unreached: 2, none: 3, ok: 4 };
 
 export interface Check { n: Near; band: number; coast?: number; id: string; state: ReportKind | "none"; reports: Report[] }
 const depthOf = (q: Quake) => q.depth_km ?? NO_DEPTH;
+/** Bildirimin sayılan ve sorulan ayrıntıları. */
+export const factsOf = (r: Pick<Report, "kind" | "count" | "people">) => [r.count && (r.kind === "trapped" ? `${r.count} kişi` : r.kind === "collapse" ? `${r.count} bina` : `${r.count} yer`), r.people && { yes: "içeride insan var", no: "içeride kimse yok", unknown: "içeride insan olup olmadığı bilinmiyor" }[r.people]].filter(Boolean).join(", ");
 export const placeId = ([x, y]: LonLat) => `p-${Math.round(x * 1e5)}-${Math.round(y * 1e5)}`;
 
 const SHAKE = ["hissedilmez", "çok hafif", "zayıf", "hafif", "orta", "kuvvetli", "çok kuvvetli", "şiddetli", "çok şiddetli", "aşırı"], ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
@@ -94,8 +96,12 @@ export function proposeQuakeTasks(info: MapInfo, i: Incident, all: Check[], road
     id: "buyukluk", who: "Nöbetçi görevli", title: "Depremin büyüklüğünü ve yerini AFAD'dan öğren, ekrana ekle",
     why: "deprem.afad.gov.tr adresinde birkaç dakika içinde yayımlanır. Eklenince sarsıntı tahmini ve merkeze göre arama sırası gelir. Aramalar bunu beklemez.", alt: "İnternet yoksa 112'den ya da AFAD İl Müdürlüğü'nden sor" });
   if (collapsed.length) t.push({
-    id: "yikim", who: "Nöbetçi görevli", units: ["afad", "ambulance", "loader"], title: `112'ye ve AFAD'a bildir, yıkım bildirilen yerler: ${list(collapsed)}`,
+    id: "yikim", who: "Nöbetçi görevli", units: ["afad", "ambulance", "loader", "rescue"], title: `112'ye ve AFAD'a bildir, yıkım bildirilen yerler: ${list(collapsed)}`,
     why: `Ekranda işaretlenen bildirimlere göre. Enkaza iş makinesi yalnız AFAD isterse ve gösterdiği yere sokulur.` });
+  const caught = [...new Set(all.filter((c) => c.reports.some((r) => r.kind === "trapped")).map((c) => c.n.name))];
+  if (caught.length) t.push({
+    id: "kurtarma", who: "Nöbetçi görevli", units: ["afad", "ambulance", "engine", "rescue"], title: `112'ye ve AFAD'a bildir, mahsur kalan var: ${list(caught)}`,
+    why: "Kurtarmayı eğitimli ekip yapar. Belediye çevreyi kapatır ve yolu açar." });
   if (burning.length) t.push({
     id: "yangin", who: "Nöbetçi görevli", units: ["engine"], title: `Büyükşehir İtfaiyesi'ne bildir, yangın bildirilen yerler: ${list(burning)}`,
     why: "Şehir içindeki yangını Büyükşehir İtfaiyesi söndürür. Ormana yakınsa orman idaresine de haber verilir." });
@@ -103,7 +109,7 @@ export function proposeQuakeTasks(info: MapInfo, i: Incident, all: Check[], road
     id: "mahsur", who: "Nöbetçi görevli", title: `Kaymakamlığa ve 112'ye bildir, araç yolu kalmayan yerler: ${list(roads.cut.map((e) => e.name))}`,
     why: "İşaretlenen kapalı yollara göre buralara araç giremez.", alt: "Fen İşleri'nden kapalı yolu açmasını iste" });
   if (lost.length) t.push({
-    id: "ulasilamayan", who: "Zabıta", units: ["patrol"], title: `Telefonla ulaşılamayan yerlere ekip gönder: ${list(lost)}`,
+    id: "ulasilamayan", who: "Zabıta", units: ["patrol", "heads"], title: `Telefonla ulaşılamayan yerlere ekip gönder: ${list(lost)}`,
     why: "Haber alınamaması iyi haber değildir: hat kesilmiş ya da yıkım büyük olabilir." });
   if (next.length) t.push({
     id: "yoklama", who: "Nöbetçi görevli", title: `${byShore ? "Önce kıyıdaki muhtarları ara:" : "Muhtarları sırayla ara, önce"} ${next.map((c) => c.n.name).join(", ")}`,
@@ -120,17 +126,17 @@ export function proposeQuakeTasks(info: MapInfo, i: Incident, all: Check[], road
     why: hospitals.length ? `Haritada bu ilçede kayıtlı olanlar: ${list(hospitals)}. Kayıtlar eksik olabilir.` : "Haritada bu ilçede adı kayıtlı sağlık kuruluşu yok." }, {
     id: "enerji", who: "Nöbetçi görevli", units: ["power"], title: "Yıkım olan yerlerde elektrik ve gazın kesilmesini dağıtım şirketlerinden iste",
     why: "Kaçak ve kopuk hat yangın çıkarır. Kesintiyi dağıtım şirketi yapar." }, {
-    id: "su", who: "Fen İşleri", units: ["tanker"], title: "MUSKİ'den su şebekesinin durumunu öğren, içme suyu tankeri hazırla",
+    id: "su", who: "Temizlik İşleri", units: ["tanker", "muski"], title: "MUSKİ'den su şebekesinin durumunu öğren, içme suyu tankeri hazırla",
     why: "Şebeke hasar görürse ilk gün içme suyu tankerle verilir." }, {
-    id: "oncelikli", who: "Sosyal Hizmetler", units: ["access"], title: "Yaşlı, engelli ve hastalar için araç ve görevli hazırla",
+    id: "oncelikli", who: "Sosyal Yardım İşleri", units: ["access", "van"], title: "Yaşlı, engelli ve hastalar için araç ve görevli hazırla",
     why: "Kimin yardıma ihtiyacı olduğunu muhtar bilir; ekrana kişi adı yazılmaz." }, {
-    id: "duyuru", who: "Basın", units: ["speaker"], title: "Kaymakamlığın onayladığı bilgiyi halka duyur",
+    id: "duyuru", who: "Basın Yayın", units: ["press", "speaker"], title: "Kaymakamlığın onayladığı bilgiyi halka duyur",
     why: "Hasarlı binaya girilmemesi, yolların boş bırakılması ve toplanma alanları duyurulur. Metin önce kaymakamlığa onaylatılır." }, {
-    id: "barinma", who: "Sosyal Hizmetler", units: ["supply"], title: "Geçici barınma alanını hazırla: su, tuvalet, aydınlatma",
+    id: "barinma", who: "Sosyal Yardım İşleri", units: ["supply"], title: "Geçici barınma alanını hazırla: su, tuvalet, aydınlatma",
     why: "Geçici barınma alanlarının altyapısını belediyeler hazırlar (aynı yönetmelik, m.15/4). Çadırı AFAD ve Kızılay getirir." }, {
     id: "hasar", who: "Fen İşleri", title: "Hasar tespit ekiplerine araç ve yol gösterecek görevli ayır",
     why: "Hasar tespitini Çevre ve Şehircilik İl Müdürlüğü yapar; belediye binaya \"sağlam\" demez." }, {
-    id: "lojistik", who: "Sosyal Hizmetler", units: ["supply"], title: "Ekiplere ve toplanma alanlarına su, yemek ve yakıt gönder",
+    id: "lojistik", who: "Sosyal Yardım İşleri", units: ["supply", "fuel"], title: "Ekiplere ve toplanma alanlarına su, yemek ve yakıt gönder",
     why: "Çalışma günlerce sürer." });
   return t;
 }

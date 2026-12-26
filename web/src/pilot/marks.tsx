@@ -2,13 +2,14 @@
 import type { ReportKind } from "./data";
 
 export type MarkKey = ReportKind | "road";
-export const MARK_COLOR: Record<MarkKey, string> = { trapped: "#b3261e", collapse: "#b3261e", fire: "#c2410c", flooded: "#0b5fd6", landslide: "#7a4a12", road: "#171c20", unreached: "#5b4a00", ok: "#1d6b3a" };
+export const MARK_COLOR: Record<MarkKey, string> = { trapped: "#b3261e", collapse: "#b3261e", fire: "#c2410c", smoke: "#565b61", flooded: "#0b5fd6", landslide: "#7a4a12", road: "#171c20", unreached: "#5b4a00", ok: "#1d6b3a" };
 /** Etiketteki sıra: en acil olan solda. */
-export const MARK_KEYS: MarkKey[] = ["trapped", "collapse", "fire", "flooded", "landslide", "road", "unreached"];
+export const MARK_KEYS: MarkKey[] = ["trapped", "collapse", "fire", "smoke", "flooded", "landslide", "road", "unreached"];
 const PATH: Record<MarkKey, string> = {
   trapped: "M12 2.5a4 4 0 1 1 0 8a4 4 0 0 1 0-8ZM4 21.500c0-5.500 3.200-9 8-9s8 3.500 8 9Z",
   collapse: "M3 21V11l7-6 1.500 5-2 3 3 3-1.500 5ZM14 21l1.500-5-2.500-3.500 1-5.500 7 4v10Z",
   fire: "M12 2c1 4.500 6.500 6.500 6.500 12.500a6.500 6.500 0 0 1-13 0c0-2.500 1.200-4.200 2.700-5.700.2 1.700.9 2.700 2 3.200C9.500 8.500 10 5 12 2Z",
+  smoke: "M6.500 19a4.500 4.500 0 0 1-.6-8.950A6 6 0 0 1 17.300 8.600 5.200 5.200 0 0 1 17 19Z",
   flooded: "M12 2C12 2 5 10.500 5 15a7 7 0 0 0 14 0C19 10.500 12 2 12 2Z",
   landslide: "M2 21V5l15 16ZM14.500 11a2.700 2.700 0 1 0 5.400 0a2.700 2.700 0 1 0-5.400 0ZM9 5a2.200 2.200 0 1 0 4.400 0A2.200 2.200 0 1 0 9 5Z",
   road: "M3 9h18v6H3Z",

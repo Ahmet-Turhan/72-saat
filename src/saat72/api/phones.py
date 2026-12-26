@@ -1,7 +1,7 @@
 """Saha ekranını yerel ağdaki telefonlara açar. Kapalı başlar; masadaki görevli açınca altı haneli yeni bir PIN üretilir.
 
 Masanın adresi (127.0.0.1) ağa hiç açılmaz. Telefonlar için ayrı ve dar bir uygulama, ayrı kapıda çalışır:
-olayları okur, görevdeki ekibin adımını, saha bildirimini ve destek isteğini yazar; başka hiçbir şey yapamaz.
+olayları okur; birimin yanıtını ve işin adımını, saha bildirimini, mahalle durumunu, destek isteğini yazar; başka hiçbir şey yapamaz.
 Bağlantı şifreli değildir (HTTP): yalnız güvenilen Wi-Fi'de kullanılmalıdır.
 """
 
@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from ipaddress import ip_address
 from pathlib import Path
 from threading import Lock, Thread
-from typing import Annotated, get_args
+from typing import Annotated
 from urllib.parse import urlsplit
 
 import uvicorn
@@ -27,7 +27,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import StringConstraints
 
-from saat72.api import basemap, incidents, teams
+from saat72.api import basemap, depts, incidents
 
 PORT = 8020
 LIFE = 4 * 3600                                    # açık unutulursa bu kadar saniye sonra kapanır
@@ -200,9 +200,13 @@ def build(s: Session) -> FastAPI:
     def list_incidents() -> list[dict]:
         return [i for i in incidents.list_incidents() if not i["closed"]]
 
-    @app.get("/api/teams", dependencies=[Depends(inside)])
-    def list_teams() -> list[dict]:
-        return teams.list_teams()
+    @app.get("/api/depts", dependencies=[Depends(inside)])
+    def list_depts() -> list[dict]:
+        return depts.list_depts()
+
+    @app.put("/api/depts", dependencies=[Depends(inside)])
+    def set_ready(body: depts.Ready) -> list[dict]:
+        return depts.set_ready(body)
 
     @app.post("/api/incidents/{iid}/log", status_code=201, dependencies=[Depends(inside)])
     def add(iid: int, body: incidents.NewEntry) -> dict:
@@ -227,18 +231,23 @@ def build(s: Session) -> FastAPI:
 
 
 def limited(now: dict, body: incidents.NewEntry) -> incidents.NewEntry:
-    """Telefonun yazabileceği: görevdeki kayıtlı ekibin sıradaki adımı, destek isteği, saha bildirimi. Kalanı yok sayılır ya da reddedilir."""
+    """Telefonun yazabileceği: birime iletilen işin yanıtı ve adımı, destek isteği, saha bildirimi, mahalle durumu. Kalanı yok sayılır ya da reddedilir."""
     refuse = HTTPException(403, "not allowed from the field")
     if body.kind in ("unit", "help"):
         uid = (body.unit or body.help).id
-        had = next((u for u in now["units"] if u["id"] == uid and u.get("team") is not None), None)
-        if had is None or (body.kind == "unit" and body.unit.state not in ("enroute", "onscene", "done")):
+        had = next((u for u in now["units"] if u["id"] == uid and u["owner"] in incidents.DEPTS), None)
+        if had is None or (body.kind == "unit" and body.unit.state == "asked"):
             raise refuse
-        role = had["owner"] if had["owner"] in get_args(incidents.Role) else "Muhtar"
+        role = had["owner"]
         if body.kind == "help":
             return incidents.NewEntry(kind="help", role=role, help=body.help)
-        # yer, tür ve ekip masanın yazdığı gibi kalır: telefon yalnız durumu değiştirir
-        return incidents.NewEntry(kind="unit", role=role, unit={**{k: v for k, v in had.items() if k not in ("at", "name")}, "state": body.unit.state})
-    if body.kind == "report" and body.role != "Nöbetçi görevli" and body.report.open and not body.report.ring and body.report.kind != "unreached" and body.report.id[:2] in ("p-", "f-"):
+        # iş, yer ve masanın notu yazıldığı gibi kalır: telefon durumu, ekip sayısını ve yanıtı değiştirir
+        return incidents.NewEntry(kind="unit", role=role, unit={**{k: v for k, v in had.items() if k != "at"}, "state": body.unit.state, "count": body.unit.count, "reply": body.unit.reply})
+    if body.kind == "report" and body.role != "Nöbetçi görevli" and not body.report.ring and body.report.kind != "unreached" and body.report.id[:2] in ("p-", "f-"):
+        # yanlış bildirimi yalnız yazan geri alır
+        if not body.report.open and not any(r["id"] == body.report.id and r["role"] == body.role for r in now["reports"]):
+            raise refuse
         return incidents.NewEntry(kind="report", role=body.role, report=body.report)
+    if body.kind == "hood":
+        return incidents.NewEntry(kind="hood", role="Muhtar", hood=body.hood)
     raise refuse

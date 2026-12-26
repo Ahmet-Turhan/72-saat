@@ -1,10 +1,10 @@
 // Pilot ekranın verisi: harita bilgisi (scripts/build_pilot_map.py), olay kayıtları (/api/incidents) ve rüzgâr (/api/weather).
 import { center, distanceTo, inside, kmBearing, windArea } from "./geo";
-import type { HelpNeed, Owner, Team, Unit } from "./units";
+import type { DeptState, HelpNeed, Owner, Unit } from "./units";
 export type { HelpNeed };
 export interface Help { id: string; need: HelpNeed; open: boolean; at?: string }
 export type LonLat = [number, number];
-export type FacilityKey = "hospital" | "school" | "fire_station" | "lookout" | "hydrant" | "water_tank" | "pond";
+export type FacilityKey = "hospital" | "school" | "fire_station" | "lookout" | "hydrant" | "water_tank" | "pond" | "pharmacy" | "fuel" | "police" | "harbour" | "market" | "camp" | "bridge" | "past";
 /** [ad, tür, boylam, enlem, ilçe, yaklaşık yerleşik nüfus, en yoğun ayda bir gecede konaklayan (en az, en çok)] */
 export type Place = [string, string, number, number, string | null, number | null, [number, number] | null];
 interface Area { name: string; rings: LonLat[][] }
@@ -20,15 +20,21 @@ export type WindIn = { from_deg: number; kmh: number } | "forecast" | null;
 export interface Forecast { provider: string; fetched_at: string; now: Wind & { valid_at: string }; hours: (Wind & { valid_at: string })[] }
 export interface Road { id: string; at: LonLat; name: string | null; closed: boolean }
 export interface PlanItem { id: string; title: string; who: Owner; state: "ok" | "off"; edited: boolean }
-export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report" | "shore" | "drill" | "help"; help?: Help; drill?: string; sim?: string; shore?: "warning" | "none"; quake?: Quake; report?: Report; district?: string; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
+export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report" | "shore" | "drill" | "help" | "hood" | "seen"; hood?: Hood; seen?: { id: string; note: string | null }; help?: Help; drill?: string; sim?: string; shore?: "warning" | "none"; quake?: Quake; report?: Report; district?: string; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
 /** Deprem: değerler AFAD/USGS listesinden ya da elle. Derinlik bilinmiyorsa null. */
 export interface Quake { lon: number; lat: number; mag: number; depth_km: number | null; source: string; place?: string; at?: string | null }
 export interface QuakeEvent { id: string; provider: string; at: string; mag: number; depth_km: number | null; lon: number; lat: number; place: string }
 export type QuakeIn = { event: string } | { lon: number; lat: number; mag: number; depth_km: number | null };
-export type ReportKind = "collapse" | "fire" | "flooded" | "landslide" | "trapped" | "unreached" | "ok";
+export type ReportKind = "collapse" | "fire" | "smoke" | "flooded" | "landslide" | "trapped" | "unreached" | "ok";
 export interface Rain { provider: string; fetched_at: string; hours: { valid_at: string; mm: number }[] }
 /** Saha bildirimi. "p-" ile başlayan kimlik yerleşimin durumudur, diğerleri haritadaki işaretlerdir. */
-export interface Report { id: string; at: LonLat; place: string; kind: ReportKind; open: boolean; ring?: LonLat[] | null }
+export interface Report extends Told { id: string; at: LonLat; place: string; kind: ReportKind; open: boolean; ring?: LonLat[] | null; count?: number | null; people?: "yes" | "no" | "unknown" | null; note?: string | null }
+/** Sunucunun eklediği: kim, ne zaman yazdı, masa ne zaman gördü, son yanıtı ne. Gönderirken yazılmaz. */
+export interface Told { told?: string; role?: string; seen?: string | null; answer?: { at: string; note: string } | null }
+export type HoodNeed = "medical" | "shelter" | "food" | "machine" | "carry" | "animal";
+export type Works = "ok" | "bad" | null;
+/** Muhtarın yazdığı mahalle durumu; sorulmayan boş kalır. */
+export interface Hood extends Told { id: string; at: LonLat; place: string; road: Works; water: Works; power: Works; phone: Works; needs: HoodNeed[]; note: string | null }
 export interface OwnArea { id: number; name: string; lon: number; lat: number }
 export type DrillKey = "deprem" | "sel";
 export interface CardPart { label: string; who: string | null; seconds: number | null; state: "ok" | "late" | "miss" | "open" }
@@ -41,11 +47,11 @@ export interface Incident {
   shore: { state: "warning" | "none"; at: string } | null;  // resmî tsunami uyarısı; boş: henüz sorulmadı
   id: number; mode: "drill"; lon: number; lat: number; started_at: string; created_at: string;
   wind: Wind | null; ring: LonLat[] | null; roads: Road[]; plan: LogEntry | null; closed: boolean;
-  help: Help[]; units: Unit[]; progress: Record<string, { id: string; state: "todo" | "doing" | "done"; at: string }>; log: LogEntry[];
+  help: Help[]; hoods: Hood[]; units: Unit[]; progress: Record<string, { id: string; state: "todo" | "doing" | "done"; at: string }>; log: LogEntry[];
 }
 
 /** Günlüğe eklenen kayıt. */
-export type Entry = { role?: string } & ({ kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" } | { kind: "quake"; quake: QuakeIn } | { kind: "report"; report: Report } | { kind: "shore"; shore: "warning" | "none" } | { kind: "drill"; drill: "pause" | "resume" } | { kind: "help"; help: Help });
+export type Entry = { role?: string } & ({ kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" } | { kind: "quake"; quake: QuakeIn } | { kind: "report"; report: Report } | { kind: "shore"; shore: "warning" | "none" } | { kind: "drill"; drill: "pause" | "resume" } | { kind: "help"; help: Help } | { kind: "hood"; hood: Hood } | { kind: "seen"; seen: { id: string; note: string | null } });
 
 async function call<T>(url: string, body?: object, method = body ? "POST" : "GET"): Promise<T> {
   const r = await fetch(url, body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method });
@@ -98,13 +104,10 @@ export const areaApi = {
   add: (a: Omit<OwnArea, "id">) => call<OwnArea[]>("/api/assembly", a),
   remove: (id: number) => call<OwnArea[]>(`/api/assembly/${id}`, undefined, "DELETE"),
 };
-export const teamApi = {
-  list: () => call<Team[]>("/api/teams"),
-  add: (t: Omit<Team, "id" | "example">) => call<Team[]>("/api/teams", t),
-  change: (id: number, t: Omit<Team, "id" | "example">) => call<Team[]>(`/api/teams/${id}`, t, "PUT"),
-  remove: (id: number) => call<Team[]>(`/api/teams/${id}`, undefined, "DELETE"),
-  clear: () => call<Team[]>("/api/teams/examples", undefined, "DELETE"),
-};
+/** Hazırlık ekranındaki eksiğin durumu (sunucu: gaps.py). */
+export interface GapState { key: string; state: "open" | "plan" | "done"; note: string | null; at: string }
+export const gapApi = { list: () => call<GapState[]>("/api/gaps"), set: (g: Omit<GapState, "at">) => call<GapState[]>("/api/gaps", g, "PUT") };
+export const deptApi = { list: () => call<DeptState[]>("/api/depts"), set: (d: Omit<DeptState, "at">) => call<DeptState[]>("/api/depts", d, "PUT") };
 export const waterApi = {
   list: () => call<OwnWater[]>("/api/water"),
   add: (w: Omit<OwnWater, "id">) => call<OwnWater[]>("/api/water", w),
@@ -113,7 +116,11 @@ export const waterApi = {
 /** Herkes otobüse binerse kaç sefer: üst tahmin, 45 kişilik otobüs. */
 export const busTrips = ({ pop, guests }: Near) => (pop == null && !guests ? null : Math.ceil(((pop ?? 0) + (guests?.[1] ?? 0)) / 45));
 export const roadName = (e: Exit) => e.road?.name ?? "adı haritada yok";
-export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
+/** Harita bilgisi ve ek katmanlar (scripts/build_layers.py). Ek dosya gelmezse harita yine açılır. */
+export const loadInfo = async (): Promise<MapInfo> => {
+  const [info, more] = await Promise.all([call<MapInfo>("/pilot/harita.json"), call<Partial<MapInfo["facilities"]>>("/pilot/yerler.json").catch(() => ({}))]);
+  return { ...info, facilities: { ...info.facilities, ...more } };
+};
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
   get: (id: number) => call<Incident>(`/api/incidents/${id}`),
@@ -125,6 +132,7 @@ export const api = {
   rain: ([x, y]: LonLat) => call<Rain>(`/api/weather/rain?lon=${x}&lat=${y}`),
   quakes: () => call<{ events: QuakeEvent[]; failed: string[]; days: number }>("/api/quakes"),
   single: () => call<Access>("/api/roads/single"),
+  tryRoads: (l: LonLat[]) => call<Record<"cut" | "one", Exit[]>>(`/api/roads/try?${l.map((p) => `at=${p.join()}`).join("&")}`),
   weather: ([x, y]: LonLat) => call<Forecast>(`/api/weather?lon=${x.toFixed(4)}&lat=${y.toFixed(4)}`),
 };
 
@@ -196,14 +204,23 @@ export function describe(info: MapInfo, p: LonLat): string {
   return best.km < 0.3 ? `${full} merkezinde` : `${full} merkezinin ${shortKm(best.km)} ${dirIn(best.deg)}`;
 }
 
-export interface LayerInfo { key: FacilityKey; label: string; short: string; letter: string }
+/** `group`: katman penceresindeki başlık; `many`: çok sayıda, uzaktan yalnız küçük nokta görünür. */
+export interface LayerInfo { key: FacilityKey; label: string; short: string; letter: string; group: "help" | "way" | "risk"; many?: true }
 export const FACILITIES: LayerInfo[] = [
-  { key: "hospital", label: "Hastane ve sağlık ocağı", short: "Hastane", letter: "H" },
-  { key: "school", label: "Okul", short: "Okul", letter: "O" },
-  { key: "fire_station", label: "İtfaiye", short: "İtfaiye", letter: "İ" },
-  { key: "lookout", label: "Yangın gözetleme kulesi", short: "Gözetleme kulesi", letter: "K" },
-  { key: "pond", label: "Göl, gölet, baraj", short: "Göl ve baraj", letter: "S" },
-  { key: "water_tank", label: "Su deposu", short: "Su deposu", letter: "D" },
+  { key: "hospital", label: "Hastane ve sağlık ocağı", short: "Hastane", letter: "H", group: "help" },
+  { key: "school", label: "Okul", short: "Okul", letter: "O", group: "help" },
+  { key: "fire_station", label: "İtfaiye", short: "İtfaiye", letter: "İ", group: "help" },
+  { key: "pharmacy", label: "Eczane", short: "Eczane", letter: "E", group: "help", many: true },
+  { key: "police", label: "Polis veya jandarma", short: "Polis, jandarma", letter: "P", group: "help" },
+  { key: "market", label: "Market", short: "Market", letter: "M", group: "help", many: true },
+  { key: "bridge", label: "Köprü", short: "Köprü", letter: "=", group: "way", many: true },
+  { key: "harbour", label: "Liman veya iskele", short: "Liman, iskele", letter: "L", group: "way" },
+  { key: "fuel", label: "Akaryakıt istasyonu", short: "Akaryakıt", letter: "B", group: "way", many: true },
+  { key: "lookout", label: "Yangın gözetleme kulesi", short: "Gözetleme kulesi", letter: "K", group: "way" },
+  { key: "pond", label: "Göl, gölet, baraj", short: "Göl ve baraj", letter: "S", group: "way" },
+  { key: "water_tank", label: "Su deposu", short: "Su deposu", letter: "D", group: "way" },
+  { key: "camp", label: "Kamp yeri", short: "Kamp yeri", letter: "Ç", group: "risk", many: true },
+  { key: "past", label: "Geçmiş sel veya heyelan", short: "Geçmiş sel, heyelan", letter: "G", group: "risk" },
 ];
 /** Kapalı yol adları; aynı yolda birden çok nokta varsa "(3 yerde)" yazılır. */
 export function roadNames(roads: { name: string | null }[]): string[] {

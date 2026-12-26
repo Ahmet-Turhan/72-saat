@@ -13,9 +13,9 @@ export function DrillForm({ busy, failed, onStart, onCancel }: { busy: boolean; 
   const [pick, setPick] = useState<DrillKey>("deprem");
   return <form className="pform" aria-labelledby="df-h" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} onSubmit={(e) => { e.preventDefault(); onStart(pick); }}>
     <h1 id="df-h">Zamana karşı tatbikat</h1>
-    <p>10 dakika sürer. Olaylar birbiri ardına gelir, siz ekip gönderirsiniz. Sonunda neye yetiştiğinizi gösteren bir karne çıkar.</p>
+    <p>10 dakika sürer. Olaylar birbiri ardına gelir, siz birimlere iletirsiniz. Sonunda neye yetiştiğinizi gösteren bir karne çıkar.</p>
     <fieldset className="pmodes pmodes--two"><legend>Hangi afet?</legend>{CHOICES.map(([k, t, n]) => <label key={k} className="pmode3"><input type="radio" name="tatbikat" checked={pick === k} onChange={() => setPick(k)} /><b>{t}</b><small>{n}</small></label>)}</fieldset>
-    <ol className="pdhow"><li><b>Bildirimi okuyun.</b> Yeni olay üstteki çubukta ve haritada görünür.</li><li><b>Ekip gönderin.</b> "Şimdi ilgilenin" listesinde "Ekip gönder" deyin, gerekirse dış kurumdan da isteyin.</li><li><b>Planı onaylayın.</b> Görevler sekmesinde hazır listeyi gözden geçirin.</li></ol>
+    <ol className="pdhow"><li><b>Bildirimi okuyun.</b> Yeni olay üstteki çubukta ve haritada görünür.</li><li><b>Birime iletin.</b> "Şimdi ilgilenin" listesinde "İlet" deyin, gerekirse dış kurumdan da isteyin. Bir birim aynı anda en çok iki işe ekip çıkarır.</li><li><b>Planı onaylayın.</b> Görevler sekmesinde hazır listeyi gözden geçirin.</li></ol>
     {failed && <p className="perr" role="alert">Başlatılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}
     <FormEnd busy={busy} onCancel={onCancel} />
   </form>;

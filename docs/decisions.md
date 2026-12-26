@@ -419,3 +419,31 @@ All desks were walked through at laptop (1366×768) and phone size. Changes:
 ## D-055 Opening screen
 - A first-time visitor sees one sentence on what the tool is for and three steps, each shown on the live map with a marked example instead of drawings. The example data never reaches the incident log.
 - It opens by itself once and later from "Nasıl çalışır?". Animation stops when a step is chosen and does not run when the system asks for reduced motion.
+
+## D-056 Jobs go to departments, not to numbered teams (replaces the team list of D-051)
+- **Reason:** a desk does not know "Zabıta 2"; it calls the head of Zabıta, who knows who is on duty. The disaster regulation says the same: the manager of a working group directs the teams of that group. The list of numbered teams was invented data in a shape no municipality keeps.
+- **Now:** ten departments from the 2025 activity report. A job is asked, accepted, on the way, at the place, finished, or declined with a reason. The number of teams a department can send is empty until the department states it.
+- **Which department gets which job** is a proposal. The report supports one part of it: the water tanker belongs to Temizlik İşleri.
+- **Timed drill:** a department works on two jobs at a time and queues the rest. This is a rule of the drill, not a capacity.
+- **Old records** with a team name stay readable.
+
+## D-057 Marks stay within reach
+- The marks were at the end of the side panel, so marking needed scrolling while something was happening. They are now a fixed bar on the map, and a long press or right click offers the same marks for that spot. After a mark, a small card offers the next step (pass to a department, undo).
+- The side panel keeps the list of reports, not a second set of buttons.
+
+## D-058 The neighbourhood head can say more, and gets an answer
+- Reports carry a count, whether people are inside (yes, no, unknown) and a note of up to 300 characters. The state of the neighbourhood (road, water, power, phone, needs) is a separate record that replaces the previous one on screen, never in the log.
+- **No personal data:** notes with ten or more digits in a row are refused, since they are phone or identity numbers.
+- The desk marks a message as seen, answers it or passes it to a department, and the phone shows this. A message nobody confirms leaves the sender guessing and calling again.
+- Every field screen has a visible way back, and the back button of the phone works.
+
+## D-059 Readiness: a list of gaps with an owner, still no score
+- **From numbers to work.** The screen gave facts without saying what to do. Each gap now has a reason, an action, a proposed department, the places, a status (open, planned, done) and a note. Gaps come from the data, so a gap that disappears from the data disappears from the list.
+- **"Who is cut off if this road closes?"** uses the road graph of D-037 and writes nothing to the incident log. Settlements that share the same only road are shown together (Faralya, Kabak and Hisar, about 1,200 people). It says what depends on a road, not which road will fail.
+- **Unknowns are listed** with the office that has them, instead of being left out.
+- **15 km** to health and fire services is our own limit, in a straight line.
+
+## D-060 Map layers: only those with enough records
+- Added from OpenStreetMap: pharmacies, police, markets, bridges, harbours, fuel, camp sites; and from data already in the project: past floods and landslides, single roads, population density.
+- **Left out:** helipads (one record in the province) and hydrants (one in Fethiye). A nearly empty layer reads as "there is none".
+- Layers with hundreds of points are small dots from afar and get letters and names when zoomed in.

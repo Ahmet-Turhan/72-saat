@@ -1,0 +1,44 @@
+"""Hazırlık ekranı: eksiklerin durumu saklanır; "bu yol kapanırsa" denemesi hiçbir kayıt bırakmaz."""
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from saat72.api import app as api
+from saat72.api import incidents
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(incidents, "DB", tmp_path / "t.db")
+    return TestClient(api.app)
+
+
+def test_gap_state_is_kept_and_can_be_changed(client):
+    assert client.get("/api/gaps").json() == []
+    client.put("/api/gaps", json={"key": "uzak-alan", "state": "plan", "note": "Mart ayında yer bakılacak"})
+    r = client.put("/api/gaps", json={"key": "uzak-alan", "state": "done"}).json()
+    assert [(g["key"], g["state"], g["note"]) for g in r] == [("uzak-alan", "done", None)]
+    assert client.put("/api/gaps", json={"key": "uzak-alan", "state": "belki"}).status_code == 422
+
+
+def test_closing_a_road_on_trial_shows_who_is_cut_off(client):
+    faralya = next(p for p in client.get("/api/roads/single").json()["places"] if p["name"] == "Faralya")
+    line = faralya["road"]["lines"][0]
+    lon, lat = line[len(line) // 2]
+    r = client.get(f"/api/roads/try?at={lon},{lat}").json()
+    assert "Faralya" in [p["name"] for p in r["cut"]]
+    assert client.get("/api/incidents").json() == []
+    assert client.get("/api/roads/try?at=30,40").json() == {"cut": [], "one": []}          # yakınında yol yok
+    assert client.get("/api/roads/try?at=bozuk").status_code == 422
+    assert client.get("/api/roads/try").status_code == 422
+
+
+def test_extra_layers_are_inside_the_province_and_not_thin():
+    places = json.loads((ROOT / "web/public/pilot/yerler.json").read_text(encoding="utf-8"))
+    assert set(places) == {"pharmacy", "fuel", "police", "harbour", "market", "camp", "bridge"}
+    assert all(len(v) >= 40 and all(27.1 < x[1] < 29.9 and 36.2 < x[2] < 37.7 for x in v) for v in places.values())

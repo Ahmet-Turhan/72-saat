@@ -15,7 +15,7 @@ export function PhonesDialog({ door, set, onClose }: { door: PhoneDoor | null; s
   const run = async (work: Promise<PhoneDoor>) => { setBusy(true); setError(null); try { set(await work); } catch (e) { setError(FAIL[/: (\d{3})$/.exec(String((e as Error).message))?.[1] ?? ""] ?? "İşlem yapılamadı, yeniden deneyin."); } setBusy(false); };
   return <dialog ref={box} className="psources pphones" aria-labelledby="ph-h" onClose={onClose} onClick={(e) => { if (e.target === box.current) box.current.close(); }}><div>
     <header><h1 id="ph-h">Saha ekranı</h1><button type="button" className="pbtn" autoFocus onClick={() => box.current?.close()}>Kapat</button></header>
-    <p>Ekip görevini görür ve durumunu yazar, muhtar mahallesini bildirir. <a className="plink" href="/saha" target="_blank" rel="noreferrer">Bu bilgisayarda aç</a></p>
+    <p>Belediye birimi işini görür ve yanıtlar, muhtar mahallesini anlatır. <a className="plink" href="/saha" target="_blank" rel="noreferrer">Bu bilgisayarda aç</a></p>
     <h2>Telefonlar</h2>
     {error && <p className="pwarn" role="alert">{error}</p>}
     {door?.open ? <>

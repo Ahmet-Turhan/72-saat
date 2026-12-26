@@ -16,8 +16,9 @@ from functools import lru_cache
 from itertools import pairwise
 from pathlib import Path
 from threading import Lock
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Query
 
 from saat72.api import incidents
 
@@ -243,6 +244,18 @@ def access(closed: tuple[Pt, ...] = (), ring: tuple[Pt, ...] | None = None) -> l
 def single_exit() -> dict:
     """İl genelinde, hiçbir yol kapalı değilken tek çıkışı olan yerleşimler."""
     return {"osm_date": network()["osm_date"], "places": [r for r in access() if r["state"] == "one"]}
+
+
+@router.get("/roads/try")
+def try_closing(at: Annotated[list[str], Query(min_length=1, max_length=10)]) -> dict:
+    """Hazırlık denemesi: bu noktalardaki yollar kapansa kim yolsuz kalır, kimin tek çıkışı kalır. Kayıt yazılmaz."""
+    try:
+        pts = tuple(sorted({(round(float(x), 5), round(float(y), 5)) for x, y in (a.split(",") for a in at)}))
+    except ValueError:
+        raise HTTPException(422, "at must be lon,lat") from None
+    was = {tuple(r["at"]): r["state"] for r in access()}
+    new = [r for r in access(pts) if r["state"] != was[tuple(r["at"])]]
+    return {k: [r for r in new if r["state"] == k] for k in ("cut", "one")}
 
 
 @router.get("/incidents/{iid}/access")

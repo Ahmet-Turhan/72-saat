@@ -49,6 +49,10 @@ export function proposeTasks(info: MapInfo, i: Incident, near: Near[], roads: Ro
   if (roads?.cut.length) t.push({
     id: "mahsur", who: "Nöbetçi görevli", title: `Kaymakamlığa ve 112'ye bildir, araç yolu kalmayan yerler: ${list(roads.cut.map((e) => e.name))}`,
     why: `İşaretlenen kapalı yollara ve çizilen sınıra göre buralara araç giremez. ${roads.cut.some((e) => e.track) ? "Haritada toprak yol görünüyor; geçişe uygun olup olmadığı doğrulanmalı." : "Haritada başka yol görünmüyor."}`, alt: "Fen İşleri'nden kapalı yolu açmasını iste" });
+  const calls = (k: "trapped" | "smoke" | "fire") => [...new Set(i.reports.filter((r) => r.kind === k).map((r) => r.place))], caught = calls("trapped");
+  if (caught.length) t.push({
+    id: "kurtarma", who: "Nöbetçi görevli", units: ["engine", "ambulance"], title: `112'ye ve orman idaresine bildir, çıkamayan kişi var: ${list(caught)}`,
+    why: "Mahalleden gelen bildirime göre. Yangına ancak eğitimli ekip girer." });
   if (roads?.risk.length) t.push({
     id: "tekyol", who: "Zabıta", units: ["patrol"], title: `Tek çıkış yolunu açık tut: ${list(roads.risk.map((e) => (e.road?.name ? `${e.name} (${roadName(e)})` : e.name)))}`,
     why: "Bu yerlerin tek araç yolu rüzgârın yangını ittiği yönden geçiyor. Yol kapanırsa ne ekip girebilir ne insanlar çıkabilir; hazırlık yol açıkken yapılmalı." });
@@ -61,9 +65,9 @@ export function proposeTasks(info: MapInfo, i: Incident, near: Near[], roads: Ro
     id: "hava", who: "Nöbetçi görevli", units: ["heli", "plane", "drone"], title: "Orman idaresine hava desteği gerekip gerekmediğini sor, yanıtı kaydet",
     why: `Uçak ve helikopteri orman idaresi görevlendirir; belediye ister ve takip eder. ${pond ? `En yakın göl veya gölet kaydı ${shortKm(pond.km)} uzakta${pond.name === "adsız" ? "" : ` (${pond.name})`}; su almaya uygun mu, orman idaresi bilir.` : ""}` });
   if (a) t.push({
-    id: "tahliye", who: "Ulaşım", units: ["bus"], title: stuck ? `Kaymakamlığa ${a.name} için deniz veya hava yoluyla taşıma gerekebileceğini bildir, otobüsleri yol açılana kadar hazır beklet` : `Kaymakamlığa bilgi ver, ${a.name} için otobüsleri hazır beklet`,
+    id: "tahliye", who: "Nöbetçi görevli", units: ["bus", "van"], title: stuck ? `Kaymakamlığa ${a.name} için deniz veya hava yoluyla taşıma gerekebileceğini bildir, Büyükşehir'den istenen otobüsler yol açılana kadar beklesin` : `Kaymakamlığa bilgi ver, ${a.name} için Büyükşehir'den otobüs iste`,
     why: `${stuck ? "Haritaya göre araç yolu kapalı. " : ""}${a.name} çevresinde bir gecede ${people(a)}${a.guests ? ` (${monthName(i.started_at)} ayı; ${split(a)})` : ""}. ${trips ? `Herkes otobüsle taşınırsa en çok ${num(trips)} sefer (45 kişilik). ` : ""}${way ? `Haritaya göre çıkış ${way.to} yönüne, ${shortKm(way.km!)}${via(way.roads)}. ` : ""}Tahliye kararı kaymakamlığındır.` }, {
-    id: "oncelikli", who: "Sosyal Hizmetler", units: ["access", "ambulance"], title: `${a.name} için yaşlı, engelli ve hastaların taşınmasını hazırla`,
+    id: "oncelikli", who: "Sosyal Yardım İşleri", units: ["access", "ambulance"], title: `${a.name} için yaşlı, engelli ve hastaların taşınmasını hazırla`,
     why: "Kendi başına çıkamayacak kişiler en uzun süreyi ister. Kimlerin yardıma ihtiyacı olduğunu muhtar bilir; ekrana kişi adı yazılmaz." });
   if (risk.length) t.push({
     id: "kurum", who: "Nöbetçi görevli", title: `Rüzgâr yönündeki okul ve sağlık yerlerine haber ver: ${risk.slice(0, 3).join(", ")}${risk.length > 3 ? ` ve ${risk.length - 3} yer daha` : ""}`,
@@ -74,13 +78,13 @@ export function proposeTasks(info: MapInfo, i: Incident, near: Near[], roads: Ro
     id: "yol", who: "Zabıta", units: ["patrol", "traffic"], title: i.roads.length ? "Kapalı yolları duyur, trafiği açık yola yönlendirmek için kolluğa destek öner" : "Ana yolu açık tut, trafiği yönlendirmek için kolluğa destek öner",
     why: kmBearing([i.lon, i.lat], OLUDENIZ).km <= 8 ? "Bu bölgenin ulaşımı tek ana yola bağlı (Muğla İRAP, 2021). Yol tıkanırsa ne ekip girebilir ne insanlar çıkabilir."
       : "Yol tıkanırsa ne ekip girebilir ne insanlar çıkabilir.", alt: "Yol kenarı park araçlarını çektir" }, {
-    id: "su", who: "Fen İşleri", units: ["tanker"], title: `Su tankerlerini doldur${a ? `, ${a.name} girişinde beklet` : ""}`,
+    id: "su", who: "Temizlik İşleri", units: ["tanker"], title: `Su tankerlerini doldur${a ? `, ${a.name} girişinde beklet` : ""}`,
     why: "Tankerin yangına nerede gireceğini orman idaresi söyler; dolu ve yakında beklemesi zaman kazandırır." + (water ? ` Haritadaki en yakın su: ${waterName(info, water)}, yoldan ${shortKm(water.km)}. Su alınıp alınamayacağı doğrulanmalı.` : "") }, {
-    id: "duyuru", who: "Basın", units: ["speaker"], title: "Kaymakamlığın onayladığı bilgiyi halka duyur",
+    id: "duyuru", who: "Basın Yayın", units: ["press", "speaker"], title: "Kaymakamlığın onayladığı bilgiyi halka duyur",
     why: "Doğrulanmamış bilgi paniğe ve yol tıkanmasına yol açar. Duyuru metni önce kaymakamlığa onaylatılır." }, {
     id: "hayvan", who: "Veteriner İşleri", units: ["animal"], title: "Hayvanların taşınacağı yeri ve aracı hazırla",
     why: "Hayvanı olan kişi onu bırakıp çıkmak istemeyebilir." }, {
-    id: "lojistik", who: "Sosyal Hizmetler", units: ["supply"], title: "Ekiplere ve toplanma yerine su, yemek ve yakıt gönder",
+    id: "lojistik", who: "Sosyal Yardım İşleri", units: ["supply", "fuel"], title: "Ekiplere ve toplanma yerine su, yemek ve yakıt gönder",
     why: "Söndürme saatler, bazen günler sürer." });
   return t;
 }

@@ -19,6 +19,8 @@ from fastapi.staticfiles import StaticFiles
 from saat72.api import (
     assembly,
     basemap,
+    depts,
+    gaps,
     incidents,
     phones,
     quake,
@@ -26,7 +28,6 @@ from saat72.api import (
     saved,
     search,
     supply,
-    teams,
     weather,
 )
 
@@ -43,7 +44,7 @@ async def _start(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="72 saat – decision support API", version="0.1.0", lifespan=_start)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
-for module in (basemap, incidents, weather, search, saved, roads, supply, quake, assembly, teams, phones):
+for module in (basemap, incidents, weather, search, saved, roads, supply, quake, assembly, depts, gaps, phones):
     app.include_router(module.router)
 
 

@@ -1,30 +1,45 @@
 // Özet panosu: olayın sayıları ve ilgilenilmesi gereken işler. Yalnız kayıttaki bilgiden çıkar, tahmin içermez.
-import type { Incident, LonLat, ReportKind, Roads } from "./data";
+import type { Hood, HoodNeed, Incident, LonLat, Report, ReportKind, Roads } from "./data";
+import { factsOf } from "./quakeLogic";
 import { PHASES, phaseOf } from "./tasks";
-import { NEED, REMIND_MIN, active, typeOf, unitName, type Duty, type HelpNeed, type Owner, type Team } from "./units";
+import { NEED, REMIND_MIN, active, isExt, typeOf, unitName, type HelpNeed, type Owner } from "./units";
 
-/** Bildirime gönderilebilecek belediye ekipleri ve istenebilecek dış kurum ekipleri. */
+/** Bildirimin iletilebileceği belediye işleri ve istenebilecek dış kurum ekipleri. */
 const HELP: Partial<Record<ReportKind, { text: string; own: string[]; ext: string[] }>> = {
-  trapped: { text: "Mahsur kalan var", own: ["loader", "patrol"], ext: ["afad", "ambulance", "engine", "boat"] },
-  collapse: { text: "Yıkık bina", own: ["loader", "patrol"], ext: ["afad", "ambulance", "engine"] },
+  trapped: { text: "Mahsur kalan var", own: ["patrol", "loader", "rescue"], ext: ["afad", "ambulance", "engine", "boat"] },
+  collapse: { text: "Yıkık bina", own: ["patrol", "loader", "rescue"], ext: ["afad", "ambulance", "engine"] },
   fire: { text: "Yangın", own: ["tanker", "patrol"], ext: ["engine"] },
+  smoke: { text: "Yoğun duman", own: ["patrol", "heads"], ext: ["forest", "engine"] },
   landslide: { text: "Heyelan", own: ["loader", "patrol"], ext: ["traffic", "afad"] },
-  unreached: { text: "Ulaşılamadı", own: ["patrol"], ext: ["traffic"] },
-  flooded: { text: "Su baskını", own: ["pump", "loader"], ext: ["engine"] },
+  unreached: { text: "Ulaşılamadı", own: ["patrol", "heads"], ext: ["traffic"] },
+  flooded: { text: "Su baskını", own: ["pump", "loader"], ext: ["muski", "engine"] },
 };
 /** Sahadan istenen desteğe karşılık gönderilebilecekler. */
 const GIVE: Record<HelpNeed, { own: string[]; ext: string[] }> = { people: { own: ["patrol", "loader"], ext: ["afad"] }, medical: { own: ["access"], ext: ["ambulance"] }, machine: { own: ["loader"], ext: ["dozer"] }, blocked: { own: ["loader"], ext: ["traffic"] } };
 const ORDER = Object.keys(HELP) as ReportKind[];
 export interface Send { name: string; at: LonLat; own: string[]; ext: string[]; text: string }
+export function sendOf(r: Report): Send | null { const h = HELP[r.kind]; return h ? { name: r.place, at: r.at, own: h.own, ext: h.ext, text: [h.text, factsOf(r)].filter(Boolean).join(", ") } : null; }
+/** Muhtarın yazdığı ihtiyaca karşılık gelen işler. */
+const NEEDS: Record<HoodNeed | "road" | "water" | "power" | "phone", { own?: string[]; ext?: string[] }> = {
+  medical: { own: ["access"], ext: ["ambulance"] }, carry: { own: ["access", "van"] }, machine: { own: ["loader"] }, shelter: { own: ["supply"] }, food: { own: ["supply", "tanker"] }, animal: { own: ["animal"] },
+  road: { own: ["loader", "patrol"] }, water: { own: ["tanker"], ext: ["muski"] }, power: { ext: ["power"] }, phone: { own: ["patrol"] } };
+export function hoodSend(h: Hood): Send | null {
+  const l = [...h.needs, ...(["road", "water", "power", "phone"] as const).filter((k) => h[k] === "bad")].map((k) => NEEDS[k]);
+  return l.length ? { name: h.place, at: h.at, own: [...new Set(l.flatMap((x) => x.own ?? []))], ext: [...new Set(l.flatMap((x) => x.ext ?? []))], text: "Mahallenin ihtiyacı" } : null;
+}
 export interface Alert { id: string; text: string; place?: string; act?: ["send", Send] | ["tab", "gorev" | "ekip"] }
 
-/** İlgilenilecek işler, en acil olan önce. Bir yere ekip yazıldıysa o bildirim listeden düşer. */
+/** İlgilenilecek işler, en acil olan önce. Bir yer için birime iş yazıldıysa o bildirim listeden düşer; birim yapamıyorsa geri gelir. */
 export function alertsOf(i: Incident, tasks: { id: string; state: "ok" | "off" }[], roads: Roads | null, now: number, shore: (place: string) => boolean, locate: (place: string) => LonLat | undefined): Alert[] {
   if (i.closed) return [];
-  const helped = new Set(i.units.filter((u) => u.state !== "cancelled").map((u) => u.place)), out: Alert[] = [], seen = new Set<string>();
-  const wet = i.units.filter((u) => u.team != null && active(u) && shore(u.place));
+  // yerin adı → oraya son iş ne zaman yazıldı: sonradan gelen ya da değişen bildirim yeniden listeye girer
+  const born = new Map<string, string>(), helped = new Map<string, string>();
+  for (const e of i.log) if (e.kind === "unit" && !born.has(e.unit!.id)) born.set(e.unit!.id, e.at);
+  for (const u of i.units) if (u.state !== "cancelled" && (helped.get(u.place) ?? "") < born.get(u.id)!) helped.set(u.place, born.get(u.id)!);
+  const out: Alert[] = [], seen = new Set<string>();
+  const wet = i.units.filter((u) => !isExt(u) && active(u) && shore(u.place));
   if (wet.length) out.push({ id: "kiyi", text: "Kıyıdaki ekibi yükseğe çek", place: wet.map((u) => `${unitName(u)} (${u.place})`).join(", "), act: ["tab", "ekip"] });
-  // destek isteği: aynı yere sonradan yeni bir ekip yazılınca ya da ekip "gerek kalmadı" deyince düşer
+  // destek isteği: aynı yer için sonradan yeni bir iş yazılınca ya da ekip "gerek kalmadı" deyince düşer
   for (const h of i.help) {
     const u = i.units.find((x) => x.id === h.id), since = i.log.reduce((m, e, k) => (e.kind === "help" && e.help!.id === h.id ? k : m), 0), known = new Set(i.log.slice(0, since).filter((e) => e.kind === "unit").map((e) => e.unit!.id));
     if (!u || !active(u) || i.log.slice(since).some((e) => e.kind === "unit" && !known.has(e.unit!.id) && e.unit!.place === u.place)) continue;
@@ -42,19 +57,20 @@ export function alertsOf(i: Incident, tasks: { id: string; state: "ok" | "off" }
   return out;
   function add(k: ReportKind) {
     const h = HELP[k]!;
-    for (const r of i.reports) if (r.kind === k && !helped.has(r.place) && !seen.has(k + r.place)) {
+    for (const r of i.reports) if (r.kind === k && (helped.get(r.place) ?? "") < (r.told ?? "x") && !seen.has(k + r.place)) {
       seen.add(k + r.place);
-      if (shore(r.place)) { out.push({ id: r.id, text: `${h.text}: uyarı kalkana kadar ekip göndermeyin`, place: `${r.place}, alçak kıyı` }); continue; }
-      out.push({ id: r.id, text: h.text, place: r.place, act: ["send", { name: r.place, at: r.at, own: h.own, ext: h.ext, text: h.text }] });
+      if (shore(r.place)) { out.push({ id: r.id, text: `${h.text}: uyarı kalkana kadar ekip girmesin`, place: `${r.place}, alçak kıyı` }); continue; }
+      const no = i.units.filter((u) => u.place === r.place && u.state === "cancelled" && u.reply && !isExt(u)).at(-1);
+      out.push({ id: r.id, text: sendOf(r)!.text, place: no ? `${r.place}. ${no.owner} yapamıyor: ${no.reply}` : r.place, act: ["send", sendOf(r)!] });
     }
   }
 }
-export function countsOf(i: Incident, tasks: { id: string; state: "ok" | "off" }[], teams: Team[], duty: Map<number, Duty>) {
-  const on = tasks.filter((t) => t.state === "ok"), ext = i.units.filter((u) => active(u) && typeOf(u.type).ext);
-  return { tasks: on.length, done: on.filter((t) => i.progress[t.id]?.state === "done").length, free: teams.filter((t) => !duty.has(t.id)).length,
-    busy: i.units.filter((u) => active(u) && !typeOf(u.type).ext).length, asked: ext.filter((u) => u.state === "asked").length, coming: ext.filter((u) => u.state !== "asked").length };
+export function countsOf(i: Incident, tasks: { id: string; state: "ok" | "off" }[], now: number) {
+  const on = tasks.filter((t) => t.state === "ok"), live = i.units.filter(active), ext = live.filter(isExt), own = live.filter((u) => !isExt(u));
+  return { tasks: on.length, done: on.filter((t) => i.progress[t.id]?.state === "done").length, own: own.length, waiting: own.filter((u) => u.state === "asked").length, late: own.some((u) => u.state === "asked" && now - Date.parse(u.at!) >= REMIND_MIN * 60_000),
+    asked: ext.filter((u) => u.state === "asked").length, coming: ext.filter((u) => u.state !== "asked").length };
 }
-/** Göreve uygun türler: önerilenler, sonra görevi yapacak birimin diğer ekipleri. */
+/** Göreve uygun türler: önerilenler, sonra görevi yapacak birimin diğer işleri. */
 export function wantOf(who: Owner, units: string[] | undefined, all: { key: string; owner: Owner; ext?: true }[]) {
   const u = units ?? [];
   return { own: [...new Set([...u.filter((k) => !typeOf(k).ext), ...all.filter((t) => !t.ext && t.owner === who).map((t) => t.key)])], ext: u.filter((k) => typeOf(k).ext) };

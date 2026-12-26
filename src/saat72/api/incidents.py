@@ -8,15 +8,17 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, HTTPException
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -41,13 +43,26 @@ CREATE INDEX IF NOT EXISTS log_incident ON log(incident_id, id);
 CREATE TRIGGER IF NOT EXISTS log_no_update BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS log_no_delete BEFORE DELETE ON log BEGIN SELECT RAISE(ABORT, 'log is append-only'); END;
 """
-Role = Literal["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Sosyal Hizmetler", "Veteriner İşleri", "Basın", "Muhtar"]
-# İşi yapacak birim ya da kurum: belediye görevlendirir, dış kurumdan yalnız istenir
-Owner = Literal["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Sosyal Hizmetler", "Veteriner İşleri", "Basın", "Muhtar",
-                "Büyükşehir İtfaiyesi", "Orman idaresi", "112 Sağlık", "Emniyet veya Jandarma", "Sahil Güvenlik", "AFAD", "Elektrik dağıtım"]
+# Belediyenin afette iş alan müdürlükleri (2025 faaliyet raporundaki şemadan): masa işi birime iletir, ekibi birim çıkarır
+Dept = Literal["Zabıta", "Fen İşleri", "Makine İkmal", "Temizlik İşleri", "Park ve Bahçeler", "Sosyal Yardım İşleri", "Veteriner İşleri", "Muhtarlık İşleri", "Afet İşleri", "Basın Yayın"]
+_Old = Literal["Ulaşım", "Sosyal Hizmetler", "Basın"]   # eski olayların planlarında geçen adlar
+Role = Literal["Nöbetçi görevli", "Muhtar", Dept, _Old]
+# İşi yapacak birim ya da kurum: belediyenin birimine iletilir, dış kurumdan yalnız istenir
+Owner = Literal[Role, "Büyükşehir İtfaiyesi", "Büyükşehir Ulaşım", "MUSKİ", "DSİ", "Orman idaresi", "112 Sağlık", "Emniyet veya Jandarma", "Sahil Güvenlik", "AFAD", "Elektrik dağıtım"]
+DEPTS: tuple[str, ...] = get_args(Dept)
 Id = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,40}$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 router = APIRouter(prefix="/api/incidents", tags=["incidents"])
+
+
+def _no_number(v: str) -> str:
+    """Telefon ve kimlik numarası kayda girmesin."""
+    if re.search(r"(?:\d[\s().-]*){10,}", v):
+        raise ValueError("phone or identity numbers are not stored")
+    return v
+
+
+Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), AfterValidator(_no_number)]
 
 
 class _In(BaseModel):
@@ -127,7 +142,7 @@ class Road(_In):
 
 
 class Unit(_In):
-    """Görevlendirilen ya da dış kurumdan istenen ekip/araç. Aynı `id` ile gelen son kayıt geçerlidir."""
+    """Birime iletilen iş ya da dış kurumdan istenen araç. Aynı `id` ile gelen son kayıt geçerlidir."""
     id: Id
     type: Id                                       # araç türü (web/src/pilot/units.ts)
     owner: Owner
@@ -135,18 +150,14 @@ class Unit(_In):
     place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     task: Id | None = None                         # hangi görev için
     state: Literal["asked", "ready", "enroute", "onscene", "done", "cancelled"]
-    team: int | None = None                        # belediyenin kayıtlı ekibi (teams.py); dış kurumda boş
-    name: Annotated[str, StringConstraints(max_length=40)] | None = None   # kayıtlı ekibin adını sunucu yazar
-
-    @model_validator(mode="after")
-    def _one_team(self) -> Unit:
-        if self.team is not None and self.count != 1:
-            raise ValueError("a registered team is one unit")
-        return self
+    note: Note | None = None                       # masanın birime yazdığı
+    reply: Note | None = None                      # birimin yanıtı: kaç ekip çıktı, neden yapamıyor
+    team: int | None = None                        # yalnız eski kayıtlarda dolu: ekipler tek tek tutulurken yazılan numara ve ad
+    name: Annotated[str, StringConstraints(max_length=40)] | None = None
 
 
 class Help(_In):
-    """Sahadaki ekibin masadan istediği destek. `id` ekip kaydınınkidir: ekip başına son istek geçerlidir."""
+    """Sahadaki ekibin masadan istediği destek. `id` işin kaydınınkidir: iş başına son istek geçerlidir."""
     id: Id
     need: Literal["people", "medical", "machine", "blocked"]
     open: bool = True                              # False: gerek kalmadı
@@ -163,8 +174,11 @@ class Report(_In):
     id: Id
     at: Point
     place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-    kind: Literal["collapse", "fire", "flooded", "landslide", "trapped", "unreached", "ok"]
+    kind: Literal["collapse", "fire", "smoke", "flooded", "landslide", "trapped", "unreached", "ok"]
     open: bool = True                              # False: kaldırıldı
+    count: Annotated[int, Field(ge=1, le=99)] | None = None   # kaç bina, kaç kişi; sayılmadıysa boş
+    people: Literal["yes", "no", "unknown"] | None = None     # içeride insan var mı
+    note: Note | None = None
     ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None   # haritada çizilen su alanı
 
     @model_validator(mode="after")
@@ -174,9 +188,28 @@ class Report(_In):
         return self
 
 
-ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "report", "shore"}, "flood": {"report"}}   # başka türün kaydı yazılamaz
-STEPS = {"asked": 0, "ready": 0, "enroute": 1, "onscene": 2, "done": 3}
-REPORTS = {"earthquake": {"collapse", "fire", "unreached", "ok"}, "flood": {"flooded", "landslide", "trapped", "unreached", "ok"}}
+class Hood(_In):
+    """Muhtarın yazdığı mahalle durumu: yol, su, elektrik, telefon ve ihtiyaçlar. Sorulmayan boş kalır."""
+    id: Annotated[str, StringConstraints(pattern=r"^h-[0-9-]{1,38}$")]
+    at: Point
+    place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    road: Literal["ok", "bad"] | None = None
+    water: Literal["ok", "bad"] | None = None
+    power: Literal["ok", "bad"] | None = None
+    phone: Literal["ok", "bad"] | None = None
+    needs: Annotated[list[Literal["medical", "shelter", "food", "machine", "carry", "animal"]], Field(max_length=6)] = []
+    note: Note | None = None
+
+
+class Seen(_In):
+    """Masa sahadan geleni gördü; isterse kısa yanıt yazar."""
+    id: Id
+    note: Note | None = None
+
+
+ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "shore"}, "flood": set()}   # başka türün kaydı yazılamaz
+STEPS = {"asked": 0, "ready": 1, "enroute": 2, "onscene": 3, "done": 4}
+REPORTS = {"wildfire": {"fire", "smoke", "trapped", "ok"}, "earthquake": {"collapse", "fire", "trapped", "unreached", "ok"}, "flood": {"flooded", "landslide", "trapped", "unreached", "ok"}}
 
 
 def _crosses(ring: list[Point]) -> bool:
@@ -190,7 +223,7 @@ def _crosses(ring: list[Point]) -> bool:
 
 class NewEntry(_In):
     """Günlüğe eklenebilen kayıtlar: rüzgâr, yangın sınırı, yol kapatma/açma, plan onayı, ekip/araç, görev durumu, kapatma."""
-    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report", "shore", "drill", "help"]
+    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report", "shore", "drill", "help", "hood", "seen"]
     role: Role = "Nöbetçi görevli"
     wind: Wind | Literal["forecast"] | None = None
     ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None
@@ -198,6 +231,8 @@ class NewEntry(_In):
     unit: Unit | None = None
     task: Progress | None = None
     help: Help | None = None
+    hood: Hood | None = None
+    seen: Seen | None = None
     quake: ManualQuake | ListedQuake | None = None
     report: Report | None = None
     shore: Literal["warning", "none"] | None = None   # AFAD ya da Kandilli'nin tsunami uyarısı; kalkınca "none"
@@ -208,7 +243,7 @@ class NewEntry(_In):
     def _payload(self) -> NewEntry:
         if self.kind == "plan" and not any(i.state == "ok" for i in self.items or []):
             raise ValueError("a plan needs at least one approved task")
-        if self.kind in ("road", "unit", "task", "quake", "report", "shore", "drill", "help") and getattr(self, self.kind) is None:
+        if self.kind in ("road", "unit", "task", "quake", "report", "shore", "drill", "help", "hood", "seen") and getattr(self, self.kind) is None:
             raise ValueError(f"{self.kind} is missing")
         if self.kind == "perimeter" and self.ring and _crosses(self.ring):
             raise ValueError("perimeter crosses itself")
@@ -249,14 +284,37 @@ def _sync(con: sqlite3.Connection, iid: int) -> None:
     first = con.execute("SELECT data FROM log WHERE incident_id = ? ORDER BY id LIMIT 1", (iid,)).fetchone()
     if first is None or "drill" not in json.loads(first["data"]) or con.execute("SELECT 1 FROM log WHERE incident_id = ? AND kind = 'close'", (iid,)).fetchone():
         return
-    teams = con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team'").fetchone()
-    bases = {r["id"]: (r["lon"], r["lat"]) for r in con.execute("SELECT id, lon, lat FROM team")} if teams else {}
-    if not drill.advance(_log(con, iid), bases, _clock()):
+    if not drill.advance(_log(con, iid), _clock()):
         return
     if not con.in_transaction:                     # iki ekran aynı anda sorarsa olay iki kez yazılmasın
         con.execute("BEGIN IMMEDIATE")
-    for e in drill.advance(_log(con, iid), bases, _clock()):
+    for e in drill.advance(_log(con, iid), _clock()):
         _add(con, iid, e["role"], e["kind"], {k: v for k, v in e.items() if k not in ("at", "role", "kind", "identity_verified")}, e["at"])
+
+
+def _told(log: list[dict], kind: str) -> list[dict]:
+    """Sahadan gelenler: kim, ne zaman yazdı, masa gördü mü, son yanıtı ne. Bildirim değişirse masa yeniden bakar."""
+    out: dict[str, dict] = {}
+    for e in log:
+        if e["kind"] == kind:
+            x = e[kind]
+            out[x["id"]] = {**x, "told": e["at"], "role": e["role"], "seen": None, "answer": out.get(x["id"], {}).get("answer")}
+        elif e["kind"] == "seen" and (x := out.get(e["seen"]["id"])):
+            x["seen"] = e["at"]
+            if e["seen"]["note"]:
+                x["answer"] = {"at": e["at"], "note": e["seen"]["note"]}
+    return list(out.values())
+
+
+def _open_reports(log: list[dict]) -> list[dict]:
+    """Kaldırılmamış bildirimler. Muhtar sonradan yazdıysa o yere ulaşılmış demektir: "ulaşılamadı" düşer."""
+    heard, asked = {}, {}                          # yer → muhtarın son yazdığı sıra, bildirim → son yazıldığı sıra
+    for n, e in enumerate(log):
+        if e["kind"] in ("report", "hood"):
+            asked[e[e["kind"]]["id"]] = n
+            if e["role"] == "Muhtar":
+                heard[e[e["kind"]]["place"]] = n
+    return [r for r in _told(log, "report") if r["open"] and not (r["kind"] == "unreached" and heard.get(r["place"], -1) > asked[r["id"]])]
 
 
 def _read(con: sqlite3.Connection, iid: int) -> dict:
@@ -272,35 +330,9 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
     if q:                                          # düzeltilen merkez geçerlidir; ilk değer günlükte kalır
         row |= {"lon": q["quake"]["lon"], "lat": q["quake"]["lat"]}
     return {**row, "wind": last("open", "wind")["wind"], "quake": q and q["quake"], "district": start.get("district"), "parent": start.get("parent"),
-            "reports": [r for r in newest("report").values() if r["open"]], "ring": (last("perimeter") or {}).get("ring"),
+            "reports": _open_reports(log), "hoods": _told(log, "hood"), "ring": (last("perimeter") or {}).get("ring"),
             "roads": [r for r in roads.values() if r["closed"]], "plan": last("plan"), "units": list(newest("unit").values()),
             "progress": newest("task"), "help": [h for h in newest("help").values() if h["open"]], "shore": (e := last("shore")) and {"state": e["shore"], "at": e["at"]}, "closed": last("close") is not None, "drill": drill.view(log, _clock()), "log": log}
-
-
-def busy_team(con: sqlite3.Connection, team: int, but: tuple[int, str] | None = None) -> bool:
-    """Ekip açık bir olayda görevde mi? `but`: sayılmayacak kayıt (olay, ekip kaydı)."""
-    last: dict[tuple[int, str], dict] = {}
-    for r in con.execute("SELECT incident_id, data FROM log WHERE kind = 'unit' AND incident_id NOT IN (SELECT incident_id FROM log WHERE kind = 'close') ORDER BY id"):
-        u = json.loads(r["data"])["unit"]
-        last[(r["incident_id"], u["id"])] = u
-    return any(u.get("team") == team and u["state"] not in ("done", "cancelled") and k != but for k, u in last.items())
-
-
-def _team_name(con: sqlite3.Connection, iid: int, u: Unit, had: dict | None) -> str | None:
-    """Kayıtlı ekip aynı anda iki işe verilemez. Adı kayıt anındaki hâliyle günlüğe yazılır."""
-    if u.team is None:
-        return None
-    if had and had.get("team") == u.team:
-        name = had["name"]                         # ekip sonradan kaldırılsa da kaydı sürer
-    else:
-        t = con.execute("SELECT name, type FROM team WHERE id = ? AND removed_at IS NULL", (u.team,)).fetchone() if con.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team'").fetchone() else None
-        if t is None or t["type"] != u.type:
-            raise HTTPException(409, "unknown team")
-        name = t["name"]
-    if u.state not in ("done", "cancelled") and busy_team(con, u.team, (iid, u.id)):
-        raise HTTPException(409, "team is on duty")
-    return name
 
 
 def _wind_of(w: Wind | str | None, lon: float, lat: float) -> dict | None:
@@ -401,13 +433,17 @@ def add_entry(iid: int, body: NewEntry) -> dict:
         if body.task and body.task.id not in {i["id"] for i in (now["plan"] or {}).get("items", []) if i["state"] == "ok"}:
             raise HTTPException(409, "task is not in the approved plan")
         had = lambda uid: next((u for u in now["units"] if u["id"] == uid), None)
-        # masa ile saha aynı anda yazabilir: biten iş yeniden açılmaz, ekip geriye gitmez
+        # masa ile birim aynı anda yazabilir: biten iş yeniden açılmaz, geriye gitmez
         if body.unit and (was := had(body.unit.id)) and (was["state"] in ("done", "cancelled") or STEPS.get(body.unit.state, 9) < STEPS.get(was["state"], 0)):
             raise HTTPException(409, "unit is already further")
         if body.help and body.help.open and ((was := had(body.help.id)) is None or was["state"] in ("done", "cancelled")):
             raise HTTPException(409, "unit is not on duty")
-        unit = body.unit and {**body.unit.model_dump(), "name": _team_name(con, iid, body.unit, had(body.unit.id))}
-        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "shore": {"shore": body.shore}, "drill": {"drill": body.drill}, "help": {"help": body.help.model_dump() if body.help else None}, "close": {}, "perimeter": {"ring": body.ring},
+        if body.seen and not any(x["id"] == body.seen.id for x in (*now["reports"], *now["hoods"])):
+            raise HTTPException(409, "nothing to answer")
+        old = (body.unit and had(body.unit.id)) or {}
+        unit = body.unit and {**body.unit.model_dump(), "team": old.get("team"), "name": old.get("name")}
+        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "shore": {"shore": body.shore}, "drill": {"drill": body.drill}, "help": {"help": body.help.model_dump() if body.help else None},
+                "hood": {"hood": body.hood.model_dump() if body.hood else None}, "seen": {"seen": body.seen.model_dump() if body.seen else None}, "close": {}, "perimeter": {"ring": body.ring},
                 "road": {"road": body.road.model_dump() if body.road else None},
                 "plan": {"items": [i.model_dump() for i in body.items or []]},
                 "unit": {"unit": unit}, "task": {"task": body.task.model_dump() if body.task else None}}[body.kind]
