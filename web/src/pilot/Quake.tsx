@@ -89,7 +89,7 @@ export function placeFacts(n: Near, areas: SafeArea[], roads: Roads | null, tsun
 /** İlçe seçilince, büyüklük bilinmese de söylenebilenler. */
 function Region({ info, district, own, roads }: { info: MapInfo; district: string; own: OwnArea[]; roads: Roads | null }) {
   const r = regionOf(info, district, own), names = r.hospitals.filter((h) => !h.name.startsWith("Adı ")).map((h) => h.name);
-  return <details className="pcard pregion" open><summary>{district} hakkında bilinenler</summary><dl>
+  return <details className="pcard pregion"><summary>{district} hakkında bilinenler</summary><dl>
     <div><dt>Oturan</dt><dd>yaklaşık {r.people} kişi</dd></div>
     <div><dt>Toplanma</dt><dd>{r.areas ? `${r.areas} alan, haritada yeşil noktalar` : "bu ilçenin listesi eklenmedi"}</dd></div>
     <div><dt>Sağlık</dt><dd>{r.hospitals.length ? `${r.hospitals.length} yer${names.length ? `. Örnek: ${names.slice(0, 2).join(", ")}` : ""}` : "haritada kayıt yok"}</dd></div>
@@ -97,9 +97,9 @@ function Region({ info, district, own, roads }: { info: MapInfo; district: strin
     <div><dt>Yollar</dt><dd>{roads ? `${roads.one.length} yerin tek çıkışı var` : "hesaplanıyor"}</dd></div></dl></details>;
 }
 /** İlk bakış: deprem nerede, bu ilçede önce nereye bakılacak. */
-export function QuakeStatus({ info, incident: i, checks, others, own, areas, roads, busy, record, onEdit, go }: { info: MapInfo; incident: Incident; checks: Check[]; others: Check[]; own: OwnArea[]; areas: SafeArea[]; roads: Roads | null; busy: boolean; record: Rec; onEdit: () => void; go: (p: LonLat, zoom?: number) => void }) {
+export function QuakeStatus({ info, incident: i, checks, others, own, areas, roads, busy, record, onEdit, go, board, marks }: { board: ReactNode; marks: ReactNode; info: MapInfo; incident: Incident; checks: Check[]; others: Check[]; own: OwnArea[]; areas: SafeArea[]; roads: Roads | null; busy: boolean; record: Rec; onEdit: () => void; go: (p: LonLat, zoom?: number) => void }) {
   const warned = i.shore?.state === "warning", shore = <Shore info={info} incident={i} busy={busy} record={record} go={go} />;
-  const q = i.quake, answered = checks.filter((c) => c.state !== "none").length;
+  const q = i.quake;
   const near = checks.length ? Math.min(...checks.map((c) => c.band)) : 0, closer = q && near > 0 ? [...new Set(others.filter((c) => c.band === 0).map((c) => c.n.district).filter(Boolean))] : [];
   return <section className="psum pquake" aria-labelledby="q-h">
     {q ? <><div><p>Deprem nerede oldu?</p><h1 id="q-h">{magText(q)}, {quakeWhere(info, q)}</h1></div>
@@ -107,18 +107,17 @@ export function QuakeStatus({ info, incident: i, checks, others, own, areas, roa
       : <><div><p>{i.district} ilçesinde deprem, {dayClock(i.started_at)}</p><h1 id="q-h">Büyüklüğü ve yeri henüz bilinmiyor</h1></div>
         <p>Beklemeden başlayın: muhtarları arayın, gelen bildirimi işaretleyin. Büyüklük eklenince sarsıntı tahmini ve merkeze göre sıra da gelir.</p>
         {!i.closed && <button className="pbtn pbtn--s" onClick={onEdit}>Depremin bilgilerini ekle</button>}</>}
+    {q && checks.length > 0 && <p>{i.district} ilçesinde sarsıntı: <strong>{topShake(q, checks)}</strong> <span className="src src--forecast">tahmin</span></p>}
+    {board}
     {warned && shore}
+    {marks}
+    {!warned && shore}
     {q && isLong(q) && <p className="pwarn">Bu büyüklükte merkeze uzak bir yer de ağır etkilenmiş olabilir: gelen bildirimlere öncelik verin.</p>}
     {closer.length > 0 && <p className="pwarn">{i.district} merkeze uzak kuşakta. Daha yakındaki ilçeler: {closer.slice(0, 4).join(", ")}.</p>}
-    {q && checks.length > 0 && <div className="pcard pest"><h2>Tahmini sarsıntı</h2>
-      <p>{i.district} ilçesinin merkeze en yakın yerleşiminde <strong>{topShake(q, checks)}</strong>.</p></div>}
-    {i.district && <Region info={info} district={i.district} own={own} roads={roads} />}
-    <h2>{i.district}: önce nereye bakalım?</h2>
-    <p>{checks.length} yerleşimden {answered} tanesinden bilgi var.</p>
-    <progress max={checks.length || 1} value={answered} aria-label="Bilgi alınan yerleşimler" />
+    <h2 id="sira">{i.district}: önce nereye bakalım?</h2>
     <CheckRows checks={checks} closed={i.closed} busy={busy} record={record} buttons={[["collapse", "Yıkım var"], ["unreached", "Ulaşılamadı"], ["ok", "Yıkım yok"]]} marks={["collapse", "fire"]}
       heading={(c) => (c.coast != null ? "Alçak kıyıdaki yerler, kalabalık olan önce" : q ? BANDS[c.band] : "Bilgi bekleyen yerler, kalabalık olan önce")} detail={(c) => <><span>{people(c.n)}{q && `, ${where(c)}`}</span>{placeFacts(c.n, areas, roads, warned).map((t) => <span key={t}>{t}</span>)}{q && shakeText(shakeRange(q, c.n.km)) !== topShake(q, checks) && <span>Tahmini sarsıntı: {shakeText(shakeRange(q, c.n.km))}</span>}</>} />
-    {!warned && shore}
+    {i.district && <Region info={info} district={i.district} own={own} roads={roads} />}
   </section>;
 }
 

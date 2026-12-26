@@ -33,18 +33,17 @@ function RainBox({ at }: { at: LonLat }) {
 }
 const Record = ({ r }: { r: FloodRecord }) => <span>{recordText(r)}{r.source.startsWith("http") && <> <a href={r.source} target="_blank" rel="noreferrer">haber</a></>}</span>;
 
-export function FloodStatus({ incident: i, checks, all, busy, record, tools }: { incident: Incident; checks: FloodCheck[]; all: FloodCheck[]; busy: boolean; record: (b: Entry) => Promise<boolean>; tools: ReactNode }) {
-  const told = checks.filter((c) => c.state !== "none").length, known = checks.filter((c) => c.records.length).length, first = checks.find((c) => c.state === "none");
+export function FloodStatus({ incident: i, checks, all, busy, record, top }: { incident: Incident; checks: FloodCheck[]; all: FloodCheck[]; busy: boolean; record: (b: Entry) => Promise<boolean>; top: ReactNode }) {
+  const known = checks.filter((c) => c.records.length).length, first = checks.find((c) => c.state === "none");
   const count = (k: string) => i.reports.filter((r) => r.kind === k).length, wet = all.filter((c) => c.reports.some((r) => r.kind === "flooded")), living = wet.reduce((a, c) => a + (c.n.pop ?? 0), 0);
   const parts = [wet.length ? `${wet.length} mahallede su baskını` : "", count("trapped") ? `${count("trapped")} yerde mahsur kalan` : "", count("landslide") ? `${count("landslide")} heyelan` : "", i.roads.length ? `${i.roads.length} kapalı yol` : ""].filter(Boolean);
   return <section className="psum pquake" aria-labelledby="f-h">
     <div><p>Sel ve heyelan masası, {i.district}. Başlangıç: {dayClock(i.started_at)}</p><h1 id="f-h">{parts.length ? parts.join(", ") : "Henüz bildirim yok"}</h1></div>
     {wet.length > 0 && <p className="pwet"><strong>{wet.map((c) => c.n.name).join(", ")}</strong>{living >= 100 && <span>Bu mahallelerde yaklaşık {rough(living)} kişi yaşıyor. Hepsinin su altında olduğu anlamına gelmez.</span>}</p>}
-    {tools}
+    {top}
     {!i.closed && <RainBox at={[i.lon, i.lat]} />}
-    <h2>Önce nereyi arayalım?</h2>
-    <p>{checks.length} yerleşimden {told} tanesinden bilgi var. {known ? `${known} yerleşimin geçmiş sel ya da heyelan kaydı var.` : ""}</p>
-    <progress max={checks.length || 1} value={told} aria-label="Bilgi alınan yerleşimler" />
+    <h2 id="sira">Önce nereyi arayalım?</h2>
+    {known > 0 && <p>{known} yerleşimin geçmiş sel ya da heyelan kaydı var.</p>}
     <CheckRows checks={checks} closed={i.closed} busy={busy} record={record} buttons={[["flooded", "Su bastı"], ["unreached", "Ulaşılamadı"], ["ok", "Sorun yok"]]} marks={["trapped", "flooded", "landslide"]}
       heading={(c) => ((c as FloodCheck).records.length ? "Geçmişte kaydı olan yerler" : first?.records.length ? "Kaydı olmayan yerler, kalabalıktan aza" : "Yerleşimler, kalabalıktan aza")}
       detail={(c) => <><span>{people(c.n)}</span>{(c as FloodCheck).records.slice(0, 1).map((r) => <Record key={r.date + r.kind} r={r} />)}{lowText(c as FloodCheck) && <span>{lowText(c as FloodCheck)}</span>}</>} />

@@ -135,6 +135,14 @@ class Unit(_In):
     place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     task: Id | None = None                         # hangi görev için
     state: Literal["asked", "ready", "enroute", "onscene", "done", "cancelled"]
+    team: int | None = None                        # belediyenin kayıtlı ekibi (teams.py); dış kurumda boş
+    name: Annotated[str, StringConstraints(max_length=40)] | None = None   # kayıtlı ekibin adını sunucu yazar
+
+    @model_validator(mode="after")
+    def _one_team(self) -> Unit:
+        if self.team is not None and self.count != 1:
+            raise ValueError("a registered team is one unit")
+        return self
 
 
 class Progress(_In):
@@ -236,6 +244,32 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
             "progress": newest("task"), "shore": (e := last("shore")) and {"state": e["shore"], "at": e["at"]}, "closed": last("close") is not None, "log": log}
 
 
+def busy_team(con: sqlite3.Connection, team: int, but: tuple[int, str] | None = None) -> bool:
+    """Ekip açık bir olayda görevde mi? `but`: sayılmayacak kayıt (olay, ekip kaydı)."""
+    last: dict[tuple[int, str], dict] = {}
+    for r in con.execute("SELECT incident_id, data FROM log WHERE kind = 'unit' AND incident_id NOT IN (SELECT incident_id FROM log WHERE kind = 'close') ORDER BY id"):
+        u = json.loads(r["data"])["unit"]
+        last[(r["incident_id"], u["id"])] = u
+    return any(u.get("team") == team and u["state"] not in ("done", "cancelled") and k != but for k, u in last.items())
+
+
+def _team_name(con: sqlite3.Connection, iid: int, u: Unit, had: dict | None) -> str | None:
+    """Kayıtlı ekip aynı anda iki işe verilemez. Adı kayıt anındaki hâliyle günlüğe yazılır."""
+    if u.team is None:
+        return None
+    if had and had.get("team") == u.team:
+        name = had["name"]                         # ekip sonradan kaldırılsa da kaydı sürer
+    else:
+        t = con.execute("SELECT name, type FROM team WHERE id = ? AND removed_at IS NULL", (u.team,)).fetchone() if con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team'").fetchone() else None
+        if t is None or t["type"] != u.type:
+            raise HTTPException(409, "unknown team")
+        name = t["name"]
+    if u.state not in ("done", "cancelled") and busy_team(con, u.team, (iid, u.id)):
+        raise HTTPException(409, "team is on duty")
+    return name
+
+
 def _wind_of(w: Wind | str | None, lon: float, lat: float) -> dict | None:
     """Tahmin istendiyse değeri sunucu alır: günlükte "tahmin" yazan değer gerçekten kaynaktan gelmiştir."""
     if w != "forecast":
@@ -306,9 +340,10 @@ def add_entry(iid: int, body: NewEntry) -> dict:
             raise HTTPException(409, "entry does not fit this kind of incident")
         if body.task and body.task.id not in {i["id"] for i in (now["plan"] or {}).get("items", []) if i["state"] == "ok"}:
             raise HTTPException(409, "task is not in the approved plan")
+        unit = body.unit and {**body.unit.model_dump(), "name": _team_name(con, iid, body.unit, next((u for u in now["units"] if u["id"] == body.unit.id), None))}
         data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "shore": {"shore": body.shore}, "close": {}, "perimeter": {"ring": body.ring},
                 "road": {"road": body.road.model_dump() if body.road else None},
                 "plan": {"items": [i.model_dump() for i in body.items or []]},
-                "unit": {"unit": body.unit.model_dump() if body.unit else None}, "task": {"task": body.task.model_dump() if body.task else None}}[body.kind]
+                "unit": {"unit": unit}, "task": {"task": body.task.model_dump() if body.task else None}}[body.kind]
         _add(con, iid, body.role, body.kind, data)
         return _read(con, iid)

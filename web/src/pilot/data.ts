@@ -1,6 +1,6 @@
 // Pilot ekranın verisi: harita bilgisi (scripts/build_pilot_map.py), olay kayıtları (/api/incidents) ve rüzgâr (/api/weather).
 import { center, distanceTo, inside, kmBearing, windArea } from "./geo";
-import type { Owner, Unit } from "./units";
+import type { Owner, Team, Unit } from "./units";
 export type LonLat = [number, number];
 export type FacilityKey = "hospital" | "school" | "fire_station" | "lookout" | "hydrant" | "water_tank" | "pond";
 /** [ad, tür, boylam, enlem, ilçe, yaklaşık yerleşik nüfus, en yoğun ayda bir gecede konaklayan (en az, en çok)] */
@@ -86,6 +86,13 @@ export const areaApi = {
   list: () => call<OwnArea[]>("/api/assembly"),
   add: (a: Omit<OwnArea, "id">) => call<OwnArea[]>("/api/assembly", a),
   remove: (id: number) => call<OwnArea[]>(`/api/assembly/${id}`, undefined, "DELETE"),
+};
+export const teamApi = {
+  list: () => call<Team[]>("/api/teams"),
+  add: (t: Omit<Team, "id" | "example">) => call<Team[]>("/api/teams", t),
+  change: (id: number, t: Omit<Team, "id" | "example">) => call<Team[]>(`/api/teams/${id}`, t, "PUT"),
+  remove: (id: number) => call<Team[]>(`/api/teams/${id}`, undefined, "DELETE"),
+  clear: () => call<Team[]>("/api/teams/examples", undefined, "DELETE"),
 };
 export const waterApi = {
   list: () => call<OwnWater[]>("/api/water"),

@@ -4,7 +4,11 @@ export type Owner = "Nöbetçi görevli" | "Zabıta" | "Fen İşleri" | "Ulaşı
 export const DUTIES: Owner[] = ["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Sosyal Hizmetler", "Veteriner İşleri", "Basın", "Muhtar"];
 
 export type UnitState = "asked" | "ready" | "enroute" | "onscene" | "done" | "cancelled";
-export interface Unit { id: string; type: string; owner: Owner; count: number; place: string; task: string | null; state: UnitState; at?: string }
+export interface Unit { id: string; type: string; owner: Owner; count: number; place: string; task: string | null; state: UnitState; at?: string; team?: number | null; name?: string | null }
+/** Belediyenin kayıtlı ekibi ya da aracı (sunucu: teams.py). `example`: ilk açılışta gelen örnek kayıt. */
+export interface Team { id: number; type: string; name: string; place: string; lon: number; lat: number; example: boolean }
+/** Ekibin açık olaydaki görevi. */
+export interface Duty { incident: number; unit: Unit }
 export interface UnitType { key: string; label: string; owner: Owner; ext?: true }
 export const UNIT_TYPES: UnitType[] = [
   { key: "tanker", label: "Su tankeri", owner: "Fen İşleri" },
@@ -32,7 +36,8 @@ export const typeOf = (key: string): UnitType => UNIT_TYPES.find((t) => t.key ==
 export const STATE: Record<UnitState, string> = { asked: "İstendi, yanıt bekleniyor", ready: "Hazırlanıyor", enroute: "Yolda", onscene: "Görev yerinde", done: "Görevi bitti", cancelled: "Gelmiyor" };
 /** Sıradaki adım: düğmenin yazısı ve yeni durum. */
 export const NEXT: Partial<Record<UnitState, [string, UnitState]>> = { asked: ["Yola çıktı", "enroute"], ready: ["Yola çıktı", "enroute"], enroute: ["Vardı", "onscene"], onscene: ["Görevi bitti", "done"] };
+export const dutiesOf = (l: { id: number; closed: boolean; units: Unit[] }[]) => new Map<number, Duty>(l.filter((i) => !i.closed).flatMap((i) => i.units.filter((u) => u.team != null && active(u)).map((u) => [u.team!, { incident: i.id, unit: u }] as [number, Duty])));
 export const active = (u: Unit) => u.state !== "done" && u.state !== "cancelled";
-export const unitName = (u: Unit) => `${u.count > 1 ? `${u.count} ` : ""}${typeOf(u.type).label}`;
+export const unitName = (u: Unit) => u.name ?? `${u.count > 1 ? `${u.count} ` : ""}${typeOf(u.type).label}`;
 /** Dış kurumdan bu kadar dakikadır yanıt yoksa ekran hatırlatır (öneri değeri, resmî süre değil). */
 export const REMIND_MIN = 10;

@@ -3,10 +3,13 @@ import type { Map as MlMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   shortKm, FACILITIES, NEAR_KM, api, roadName, roadsOf, clock, dayClock, describe, differs, distText, hasDir, isOld, loadInfo, nearby, nearest, nextShift, num, people, shapeOf, windText, windTo,
-  areaApi, type OwnArea, type QuakeIn, type Report,
+  areaApi, teamApi, type OwnArea, type QuakeIn, type Report,
   type Access, type OwnWater, type Supply, waterApi, type Exit, type FacilityKey, type Forecast, type Hit, type Incident, type LogEntry, type LonLat, type MapInfo, type Near, type PlanItem, type Road, type Roads, type Wind, type WindIn,
 } from "./data";
-import { TaskBoard, UnitBoard, type Draft, type Item } from "./Board";
+import { TaskBoard, TeamBoard, useNow, type Item } from "./Board";
+import { Summary, type Tile } from "./Summary";
+import { alertsOf, countsOf, type Send } from "./alerts";
+import { TeamsDialog, type Crew } from "./Teams";
 import { Saved, Search, zoomFor } from "./Finder";
 import { Compass, Dir, WindFields } from "./Compass";
 import { ringAt, center, crosses, hectares, insertPoint, inside, kmBearing } from "./geo";
@@ -22,12 +25,12 @@ import { AreaForm, Areas, FormEnd, ReportMarks, GroundKeys, NEW_QUAKE, QuakeForm
 import { ReadyScreen } from "./Ready";
 import { Layers, type LayerKey, type LayerSet } from "./Layers";
 import { Sources } from "./Sources";
-import { highPoints, shoreOf } from "./coast";
+import { highPoints, onCoast, shoreOf } from "./coast";
 import { READY, farPlaces, singleIn, withOfficial, type SafeArea } from "./readiness";
 import { QuakeSheet } from "./QuakeSheet";
 import { KIND, bandRings, checksOf, magText, proposeQuakeTasks, ringLine, type Check } from "./quakeLogic";
 import { baseId, proposeTasks, type Task } from "./tasks";
-import { STATE, active, unitName } from "./units";
+import { STATE, active, dutiesOf, unitName, type Team } from "./units";
 import "./pilot.css";  // en sonda: harita kütüphanesinin stilinden sonra gelmeli, yoksa haritanın boyu sıfır olur
 
 type Tab = "durum" | "gorev" | "ekip" | "kayit";
@@ -90,7 +93,9 @@ export default function Pilot() {
   const [rings, setRings] = useState<LonLat[][]>([]);  // çizim adımları: "Geri al" bir öncekine döner
   const ring = rings.at(-1) ?? NO_RING;
   const [tab, setTab] = useState<Tab>("durum");
-  const [draftUnit, setDraftUnit] = useState<Draft | null>(null);
+  const [teams, setTeams] = useState<Team[]>([]), [teamList, setTeamList] = useState(false), [sendTo, setSendTo] = useState<Send | null>(null), now = useNow();
+  useEffect(() => { teamApi.list().then(setTeams).catch(() => null); }, []);
+  const duty = useMemo(() => dutiesOf(incidents), [incidents]);
   const [air, setAir] = useState<Air>(null);
   const [found, setFound] = useState<Hit | null>(null);
   const pin = useMemo(() => found && { name: found.name, at: [found.lon, found.lat] as LonLat }, [found]);
@@ -243,7 +248,7 @@ export default function Pilot() {
     } catch { setError("save"); return null; } finally { setBusy(false); }
   };
   const show = (i: Incident) => {
-    setCurrent(i.id); setPick({}); setParent(null); setEditQuake(false); setItems(itemsOf(i.hazard !== "wildfire" ? [] : proposeTasks(info!, i, nearby(info!, i, i.wind), null, null, areas), i)); setDirty(false); setError(null); setTool(null); setSpot(null); setRings([]); setTab("durum"); setDraftUnit(null); setPhase("open");
+    setCurrent(i.id); setPick({}); setParent(null); setEditQuake(false); setItems(itemsOf(i.hazard !== "wildfire" ? [] : proposeTasks(info!, i, nearby(info!, i, i.wind), null, null, areas), i)); setDirty(false); setError(null); setTool(null); setSpot(null); setRings([]); setTab("durum"); setSendTo(null); setPhase("open");
   };
   const toList = () => { setTool(null); setPick({}); setParent(null); setEditQuake(false); setSpot(null); setRings([]); setPhase("list"); setCurrent(null); setDraft(null); setHint(null); setError(null); map?.fitBounds(MUGLA, { duration: 600 }); };
   const start = async (startedAt: string, wind: WindIn) => {
@@ -332,6 +337,15 @@ export default function Pilot() {
 
   if (error === "load") return <main className="pmsg"><p>Harita veya kayıtlar yüklenemedi. Sayfayı yenileyin; sürerse sunucunun açık olduğunu kontrol edin.</p></main>;
   if (!info) return <main className="pmsg"><p>Harita yükleniyor…</p></main>;
+  const warnedAt = (at: LonLat) => warned && onCoast(at), spots = front.concat(near.filter((n) => !n.downwind)).map(({ name, at }) => ({ name, at }));
+  const crew: Crew | null = incident && { incident, teams, duty, busy, record: update, low: warnedAt, spots: spots.filter((s, k) => spots.findIndex((x) => x.name === s.name) === k).sort((x, y) => Number(warnedAt(x.at)) - Number(warnedAt(y.at))) };   // uyarıda alçak kıyı sona
+  const count = incident && countsOf(incident, items, teams, duty), told = local.filter((c) => c.state !== "none").length;
+  const tiles: Tile[] = !incident || !count ? [] : [
+    { key: "gorev", big: incident.plan ? `${count.done}/${count.tasks}` : String(count.tasks), text: incident.plan ? "görev bitti" : "görev önerildi", sub: incident.plan ? undefined : "onay bekliyor", go: () => setTab("gorev") },
+    { key: "ekip", big: String(count.free), text: "ekip boşta", sub: `${count.busy} görevde`, go: () => setTab("ekip") },
+    { key: "dis", big: String(count.asked), text: "istek yanıt bekliyor", sub: count.coming ? `${count.coming} yolda veya yerinde` : undefined, go: () => setTab("ekip") },
+    { key: "yer", ...(desk ? { big: `${told}/${local.length}`, text: "yerden bilgi var" } : { big: String(near.filter((n) => n.downwind && n.km <= RINGS_KM[2]).length), text: "yerleşim rüzgâr yönünde", sub: `${RINGS_KM[2]} km içinde` }), go: () => document.getElementById("sira")?.scrollIntoView({ behavior: "smooth", block: "start" }) }];
+  const board = incident && !incident.closed && <Summary tiles={tiles} alerts={alertsOf(incident, items, roads, now, (p) => { const s = spots.find((x) => x.name === p); return !!s && warnedAt(s.at); })} onSend={(s) => { setSendTo(s); setTab("ekip"); }} onTab={setTab} />;
   const marks = incident && desk && <ReportMarks incident={incident} tool={tool} busy={busy} start={startTool} record={update} reopen={(id) => addRoad({ ...incident.roads.find((r) => r.id === id)!, closed: false })} onFire={fireFrom} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 800 })} />;
 
   const quakeForm = (phase === "quake" || (phase === "epicentre" && current == null) || (editQuake && phase === "open")) && <QuakeForm info={info} draft={quakeDraft} set={setQuakeDraft} stage={!editQuake ? "new" : incident?.quake ? "fix" : "add"} busy={busy} failed={error === "save"} onPick={() => { setEditQuake(false); setPhase("epicentre"); window.scrollTo({ top: 0 }); }} onStart={startQuake} onCancel={() => { if (editQuake) setEditQuake(false); else toList(); }} />;
@@ -402,30 +416,30 @@ export default function Pilot() {
             <button className="plink pback" onClick={toList}>← Olay listesi</button>
             {incident.closed && <p className="pwarn">Bu olay kapandı, değiştirilemez.</p>}
             <nav className="ptabs" aria-label="Olay bölümleri">{([["durum", "Durum"], ["gorev", `Görevler${items.length ? ` (${items.filter((t) => t.state === "ok").length})` : ""}`], ["ekip", `Ekipler${incident.units.some(active) ? ` (${incident.units.filter(active).length})` : ""}`], ["kayit", "Kayıtlar"]] as [Tab, string][]).map(([k, t]) =>
-              <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{t}</button>)}</nav>
+              <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => { setSendTo(null); setTab(k); }}>{t}</button>)}</nav>
             {incident.parent != null && incidents.some((i) => i.id === incident.parent) && <p>Bu yangın bir depremin ardından çıktı. <button className="plink" onClick={() => show(incidents.find((i) => i.id === incident.parent)!)}>Deprem kaydını aç</button></p>}
-            {tab === "durum" && desk && <>{flood ? <FloodStatus key={incident.id} incident={incident} checks={local as FloodCheck[]} all={checks as FloodCheck[]} busy={busy} record={update} tools={marks} /> : <QuakeStatus key={incident.id} info={info} incident={incident} checks={local} others={checks} own={areas} areas={safe} roads={roads} busy={busy} record={update} onEdit={() => { setQuakeDraft(draftOf(incident)); setEditQuake(true); }} go={(p, zoom = 15) => { map?.flyTo({ center: p, zoom, duration: 800 }); }} />}
+            {tab === "durum" && desk && <>{flood ? <FloodStatus key={incident.id} incident={incident} checks={local as FloodCheck[]} all={checks as FloodCheck[]} busy={busy} record={update} top={<>{board}{marks}</>} /> : <QuakeStatus key={incident.id} info={info} incident={incident} checks={local} others={checks} own={areas} areas={safe} roads={roads} busy={busy} record={update} board={board} marks={marks} onEdit={() => { setQuakeDraft(draftOf(incident)); setEditQuake(true); }} go={(p, zoom = 15) => { map?.flyTo({ center: p, zoom, duration: 800 }); }} />}
               {error === "save" && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}
-              {!flood && marks}
               {incidents.some((i) => i.parent === incident.id) && <section><h2>Bu depreme bağlı yangınlar</h2><ul className="pinc">{incidents.filter((i) => i.parent === incident.id).map((i) => <li key={i.id}><button onClick={() => show(i)}><strong>{describe(info, [i.lon, i.lat])}</strong><span>{i.closed ? "kapandı" : "açık"}</span></button></li>)}</ul></section>}
               <QuakeRoads roads={roads} failed={access?.key === roadKey && !access.data} district={incident.district} />
               <Areas info={info} list={areas} set={setAreas} district={incident.district} add={incident.closed ? null : () => startTool("area")} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 800 })} /></>}
-            {tab === "durum" && !desk && <><Status key={incident.id} info={info} incident={incident} near={near} front={front} air={here} changeWind={changeWind} busy={busy} />
+            {tab === "durum" && !desk && <><Status key={incident.id} info={info} incident={incident} near={near} front={front} air={here} changeWind={changeWind} busy={busy} top={board} />
               <Marks incident={incident} tool={tool} busy={busy} startTool={startTool} clearRing={() => update({ kind: "perimeter", ring: null })} addRoad={addRoad} />
               <Exits roads={roads} failed={access?.key === roadKey && !access.data} near={near} />
               <WaysOut supply={supply} near={near} wind={hasDir(incident.wind)} route={route} setRoute={showRoute} />
               <WaterBox info={info} supply={supply} failed={supplies?.key === supplyKey && !supplies.data} route={route} setRoute={showRoute} add={incident.closed ? null : () => startTool("water")} />
               <Places list={near} /></>}
             {tab === "gorev" && <Changes list={changes} apply={applyThese} />}
-            {tab === "gorev" && <TaskBoard incident={incident} items={items} dirty={dirty} busy={busy} edit={edit} add={(t) => { setItems((v) => [...v, t]); setDirty(true); }} record={update} assign={(type, task) => { setDraftUnit({ type, task }); setTab("ekip"); }} />}
-            {tab === "ekip" && <UnitBoard incident={incident} items={items} near={front.concat(near.filter((n) => !n.downwind))} busy={busy} draft={draftUnit} setDraft={setDraftUnit} record={update} />}
+            {tab === "gorev" && <TaskBoard incident={incident} items={items} dirty={dirty} busy={busy} edit={edit} add={(t) => { setItems((v) => [...v, t]); setDirty(true); }} record={update} crew={crew!} />}
+            {tab === "ekip" && <TeamBoard key={incident.id} incident={incident} items={items} crew={crew!} send={sendTo} setSend={setSendTo} edit={() => setTeamList(true)} />}
             {tab === "kayit" && <><Log incident={incident} />{!incident.closed && <button className="pbtn" disabled={busy} onClick={close}>Olayı kapat</button>}</>}
             {tab === "durum" && !incident.plan && !incident.closed ? <div className="papprove">{error === "save" && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}<button className="pbtn pbtn--main" onClick={() => setTab("gorev")}>Yapılacak görevlere geç</button></div>
               : <Approve incident={incident} count={items.filter((t) => t.state === "ok").length} dirty={dirty} busy={busy} failed={error === "save"} approve={approve} print={print} ready={ready} changes={changes.length} look={tab === "gorev" ? null : () => setTab("gorev")} />}
           </> : prep ? <ReadyScreen info={info} single={single} areas={areas} setAreas={setAreas} go={(p, zoom = 15) => map?.flyTo({ center: p, zoom, duration: 800 })} add={() => startTool("area")} onQuake={() => newQuake()} onBack={() => { setShowSingle(false); toList(); }} showExits={setShowSingle} showCoast={setCoastOpen} showGround={setGroundOpen} />
-          : <List onReady={openReady} info={info} areas={areas} setAreas={setAreas} onArea={() => startTool("area")} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 900 })} onFlood={() => { view3d(false); setTool(null); setSpot(null); setError(null); setShowSingle(false); setPhase("flood"); }} onQuake={newQuake} own={own} setOwn={setOwn} onWater={() => startTool("water")} onOwn={(w) => map?.flyTo({ center: [w.lon, w.lat], zoom: 15, duration: 900 })} single={single} showSingle={showSingle} setShowSingle={setShowSingle} onPlace={(e) => map?.flyTo({ center: e.at, zoom: 12, duration: 900 })} incidents={incidents} onClose={closeFromList} busy={busy} failed={error === "save"} placing={phase === "placing"} onStart={() => { view3d(false); setTool(null); setSpot(null); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />)}
+          : <List teams={teams} free={teams.filter((t) => !duty.has(t.id)).length} onTeams={() => setTeamList(true)} onReady={openReady} info={info} areas={areas} setAreas={setAreas} onArea={() => startTool("area")} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 900 })} onFlood={() => { view3d(false); setTool(null); setSpot(null); setError(null); setShowSingle(false); setPhase("flood"); }} onQuake={newQuake} own={own} setOwn={setOwn} onWater={() => startTool("water")} onOwn={(w) => map?.flyTo({ center: [w.lon, w.lat], zoom: 15, duration: 900 })} single={single} showSingle={showSingle} setShowSingle={setShowSingle} onPlace={(e) => map?.flyTo({ center: e.at, zoom: 12, duration: 900 })} incidents={incidents} onClose={closeFromList} busy={busy} failed={error === "save"} placing={phase === "placing"} onStart={() => { view3d(false); setTool(null); setSpot(null); setHint(null); setPhase("placing"); window.scrollTo({ top: 0 }); }} onOpen={show} />)}
         </aside>
       </div>
+      {teamList && <TeamsDialog info={info} teams={teams} set={setTeams} duty={duty} onClose={() => setTeamList(false)} />}
       {sources && <Sources info={info} onClose={() => setSources(false)} />}
       {flood && <FloodSheet info={info} incident={incident} all={checks as FloodCheck[]} roads={roads} areas={areas} shot={shot} low={lowOn} />}
       {incident?.hazard === "earthquake" && <QuakeSheet info={info} incident={incident} all={checks} roads={roads} areas={areas} shot={shot} />}
@@ -434,7 +448,7 @@ export default function Pilot() {
   );
 }
 
-function List({ onReady, onClose, busy, failed, areas, setAreas, onArea, go, onQuake, onFlood, info, incidents, placing, onStart, onOpen, single, showSingle, setShowSingle, onPlace, own, setOwn, onWater, onOwn }: { onReady: () => void; onClose: (id: number) => Promise<unknown>; busy: boolean; failed: boolean; areas: OwnArea[]; setAreas: (l: OwnArea[]) => void; onArea: () => void; go: (p: LonLat) => void; onQuake: (tsunami?: boolean) => void; onFlood: () => void; own: OwnWater[]; setOwn: (l: OwnWater[]) => void; onWater: () => void; onOwn: (w: OwnWater) => void; single: Access | null; showSingle: boolean; setShowSingle: (v: boolean) => void; onPlace: (e: Exit) => void; info: MapInfo; incidents: Incident[]; placing: boolean; onStart: () => void; onOpen: (i: Incident) => void }) {
+function List({ teams, free, onTeams, onReady, onClose, busy, failed, areas, setAreas, onArea, go, onQuake, onFlood, info, incidents, placing, onStart, onOpen, single, showSingle, setShowSingle, onPlace, own, setOwn, onWater, onOwn }: { teams: Team[]; free: number; onTeams: () => void; onReady: () => void; onClose: (id: number) => Promise<unknown>; busy: boolean; failed: boolean; areas: OwnArea[]; setAreas: (l: OwnArea[]) => void; onArea: () => void; go: (p: LonLat) => void; onQuake: (tsunami?: boolean) => void; onFlood: () => void; own: OwnWater[]; setOwn: (l: OwnWater[]) => void; onWater: () => void; onOwn: (w: OwnWater) => void; single: Access | null; showSingle: boolean; setShowSingle: (v: boolean) => void; onPlace: (e: Exit) => void; info: MapInfo; incidents: Incident[]; placing: boolean; onStart: () => void; onOpen: (i: Incident) => void }) {
   const open = incidents.filter((i) => !i.closed), past = incidents.filter((i) => i.closed);
   const [ask, setAsk] = useState<number | null>(null);   // kapatılması sorulan olay
   const row = (i: Incident) => <li key={i.id} className={i.closed ? undefined : "pinc__open"}><button onClick={() => onOpen(i)}><strong>{i.hazard === "flood" ? `Sel ve heyelan, ${i.district}` : i.hazard === "earthquake" && !i.quake ? `Deprem, ${i.district} (büyüklüğü bilinmiyor)${i.shore?.state === "warning" ? ", tsunami uyarısı var" : ""}` : `${i.quake ? `${magText(i.quake)}, ` : ""}${describe(info, [i.lon, i.lat])}`}</strong>
@@ -449,6 +463,7 @@ function List({ onReady, onClose, busy, failed, areas, setAreas, onArea, go, onQ
     <h2>{open.length ? `${open.length} açık olay var` : "Açık olay yok"}</h2>
     {open.length > 0 && <ul className="pinc">{open.map(row)}</ul>}
     <button className="pprep" onClick={onReady}><strong>Fethiye depreme hazır mı?</strong><span>Toplanma alanları, uzak kalan mahalleler, kıyı, tek yollu yerler</span></button>
+    <button className="pprep pprep--team" onClick={onTeams}><strong>Ekipler ve araçlar</strong><span>{teams.length ? `${teams.length} kayıtlı, ${free} boşta${teams.some((t) => t.example) ? ". Liste örnektir, kendi ekiplerinizi yazın" : ""}` : "Kayıtlı ekip yok, ekleyin"}</span></button>
     {past.length > 0 && <details><summary>Kapanan olaylar ({past.length})</summary><ul className="pinc">{past.map(row)}</ul></details>}
     {single && <details onToggle={(e) => setShowSingle(e.currentTarget.open)}><summary>Tek çıkışlı yerleşimler ({single.places.length})</summary><SingleList info={info} single={single} shown={showSingle} onPlace={onPlace} /></details>}
     <details><summary>Eklenen su noktaları ({own.length})</summary><p>Hidrant ve depo gibi açık haritada olmayan yerleri buraya ekleyin; olaylarda uzaklıkları hesaplanır.</p><OwnWaterList list={own} set={setOwn} go={onOwn} /><button className="pbtn pbtn--s" onClick={onWater}>+ Su noktası ekle</button></details>
@@ -541,7 +556,7 @@ function Exits({ roads, failed, near }: { roads: Roads | null; failed: boolean; 
 }
 
 /** İlk bakış: yangın nereye itiliyor, önünde kim var. Numaralar haritadakiyle aynıdır. */
-function Status({ info, incident, near, front, air, changeWind, busy }: { info: MapInfo; incident: Incident; near: Near[]; front: Near[]; air: Air; changeWind: (w: WindIn) => Promise<boolean>; busy: boolean }) {
+function Status({ info, incident, near, front, air, changeWind, busy, top }: { top: React.ReactNode; info: MapInfo; incident: Incident; near: Near[]; front: Near[]; air: Air; changeWind: (w: WindIn) => Promise<boolean>; busy: boolean }) {
   const [form, setForm] = useState<{ deg: string; kmh: string } | null>(null);
   const [picked, setPicked] = useState<WindMode | null>(null);
   const w = incident.wind, known = hasDir(w), mode = picked ?? (air && !air.data ? "manual" : "forecast"), a = near[0];
@@ -550,7 +565,8 @@ function Status({ info, incident, near, front, air, changeWind, busy }: { info: 
     <div className="pway"><Compass to={known ? w.from_deg + 180 : null} size={104} />
       <div><p>Yangın nereye gidiyor?</p><h1 id="sum-h">{known ? <>Rüzgâr <b>{windTo(w)}</b> itiyor</> : w ? "Rüzgâr çok hafif, belli bir yön yok" : "Rüzgâr girilmedi, yön bilinmiyor"}</h1></div></div>
     <p>Yangın {describe(info, [incident.lon, incident.lat])}. Başlangıç: {dayClock(incident.started_at)}.</p>
-    {known && <h2>{front.length ? "Bu yöndeki yerleşimler" : `Bu yönde ${NEAR_KM} km içinde yerleşim yok`}</h2>}
+    {top}
+    {known && <h2 id="sira">{front.length ? "Bu yöndeki yerleşimler" : `Bu yönde ${NEAR_KM} km içinde yerleşim yok`}</h2>}
     {known && front.length > 0 && <><ol className="pfront">{front.map((n, k) => <li key={`${n.name}${n.km}`}><b>{k + 1}</b><div><strong>{n.name}</strong><span>{distText(n)}</span></div><span>{people(n)}</span></li>)}</ol>
       <p className="pnote">Yakından uzağa. Yangın yana da ilerleyebilir.</p></>}
     {!(known && front.includes(a)) && a && <p>En yakın yerleşim: <strong>{a.name}</strong>, {distText(a)}, {people(a)}.</p>}

@@ -382,3 +382,11 @@ All desks were walked through at laptop (1366×768) and phone size. Changes:
 - **The working district is outlined** in the main colour and the other districts are slightly faded. The outline fades out when zoomed in, where it would run along the shore and hide the places there.
 - **Soft plain ground is no longer a headline number.** About 63% of the residents of Fethiye live on it, so it does not tell places apart. The boreholes do. The estimate stays as an optional layer (D-047).
 - **Layers start with what the disaster needs**, for example assembly areas for an earthquake and low ground near streams for a flood, and are grouped as view, places and risks.
+
+## D-051 Registered teams, one-tap assignment, summary at the top
+- **Teams are records, not counts.** "Two loaders" cannot tell which one is free or where it is. A municipal team now has a name, a type and a base settlement. The number of teams of the municipality is not open data, so the list starts with 19 entries marked "örnek"; editing an entry removes the mark, and all idle examples can be removed at once. Names of people, phone numbers and plates are not asked for.
+- **One duty at a time.** The server refuses a team that is on duty in any open incident, so two desks cannot send the same team. Closing the incident frees its teams.
+- **Nearest first, straight line.** Free teams that fit the task are sorted by straight-line distance from their base. No travel time is shown: road state is not known and the base is a settlement centre, not a garage. The screen sends no message to a team; it says to call them.
+- **Outside agencies are requested, not assigned.** Ambulance, fire service, AFAD and forestry units have no register here, only a count and an answer.
+- **During a tsunami warning** places outside the low coast are proposed first, choosing a place on the low coast shows a warning, and a team already sent there appears in the summary. It is a warning, not a block, because these settlements also have ground above the low coast.
+- **Summary before details.** Four counts and at most three rows that need attention, derived only from what is recorded: reports without a team, requests unanswered for 10 minutes, places cut off by road, first tasks not started. Background information about the district moved to the end of the screen, closed.

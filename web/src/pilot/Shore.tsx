@@ -22,17 +22,18 @@ export function Shore({ info, incident: i, busy, record, go }: { info: MapInfo; 
   const list = shoreOf(info, i.district, info.visitors.months[monthOf(i.started_at)]), sum = shoreSum(list), on = i.shore?.state === "warning";
   if (!list.length) return null;
   const button = (state: "warning" | "none", text: string) => <button type="button" data-k={state === "none" ? "ok" : "warning"} aria-pressed={i.shore?.state === state} disabled={busy || i.closed} onClick={() => { if (i.shore?.state !== state) void record({ kind: "shore", shore: state }); }}>{text}</button>;
+  const more = <><p>{i.district} ilçesinin alçak kıyısında yaklaşık <strong>{rough(sum.people)} kişi</strong> oturuyor {est}.{sum.guests[1] >= 20 && ` ${monthName(i.started_at)} ayında tesislerde ${span(...sum.guests)} kişi daha kalıyor olabilir.`}</p>
+    {isListed(i.district) ? <LowAreas go={go} /> : null}
+    <h3>Kıyıdaki yerler, kalabalık olan önce</h3>
+    <ShoreRows list={list.slice(0, on ? 10 : 6)} go={go} />
+    {list.length > (on ? 10 : 6) && <details className="pshore__areas"><summary>Diğer kıyı yerleri ({list.length - (on ? 10 : 6)})</summary><ShoreRows list={list.slice(on ? 10 : 6)} go={go} /></details>}</>;
   return <section className="pshore" data-on={on || undefined} aria-labelledby="sh-h"><h2 id="sh-h">{on ? "Tsunami uyarısı var: kıyı" : "Kıyı ve tsunami"}</h2>
     <p id="sh-q">AFAD ya da Kandilli tsunami uyarısı yayımladı mı?</p>
     <span className="pseg3 pseg3--two" role="group" aria-labelledby="sh-q">{button("warning", "Uyarı var")}{button("none", i.shore?.state === "warning" ? "Uyarı kalktı" : "Uyarı yok")}</span>
     {i.shore && <p className="pnote">Saat {clock(i.shore.at)} işaretlendi.</p>}
     {on ? <p className="pwarn">Alçak kıyıya ekip göndermeyin, oradakiler hemen yükseğe çıksın. Araçla değil, yürüyerek; yetişemeyen sağlam ve yüksek bir binanın üst katlarına. Boşaltma kararını kaymakamlık verir. İlk dalga en büyüğü olmayabilir: uyarı resmen kalkmadan dönülmez.</p>
-      : <p className="pwarn">Kıyıda kuvvetli ya da uzun sarsıntı olduysa, deniz birden çekildiyse uyarı beklenmez: herkes hemen yükseğe çıkar.</p>}
-    <p>{i.district} ilçesinin alçak kıyısında yaklaşık <strong>{rough(sum.people)} kişi</strong> oturuyor {est}.{sum.guests[1] >= 20 && ` ${monthName(i.started_at)} ayında tesislerde ${span(...sum.guests)} kişi daha kalıyor olabilir.`}</p>
-    {isListed(i.district) ? <LowAreas go={go} /> : null}
-    <h3>Kıyıdaki yerler, kalabalık olan önce</h3>
-    <ShoreRows list={list.slice(0, on ? 10 : 6)} go={go} />
-    {list.length > (on ? 10 : 6) && <details className="pshore__areas"><summary>Diğer kıyı yerleri ({list.length - (on ? 10 : 6)})</summary><ShoreRows list={list.slice(on ? 10 : 6)} go={go} /></details>}</section>;
+      : <p>Kıyıda sarsıntı kuvvetli ya da uzunsa, deniz çekildiyse uyarı beklenmez: herkes hemen yükseğe çıkar.</p>}
+    {on ? more : <details className="pshore__areas pshore__more"><summary>Kıyıda kimler var, nereye çıkılır?</summary>{more}</details>}</section>;
 }
 
 /** Hazırlık ekranındaki kutunun içi. */
