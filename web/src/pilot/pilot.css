@@ -193,6 +193,15 @@ html, body, #root { height: 100%; }
 .pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .pchips button { min-height: 38px; padding: 0 12px; }
 .pok { color: var(--p-ok); font-weight: 500; }
 
+/* Açılış ve telefon girişi */
+.pintro h1 span { display: inline-block; } .prose[hidden] { display: none; }
+@media (max-width: 900px) { .pa[data-asking][data-intro] { grid-template-rows: 40dvh auto; } .pilot .pintro__tag { font-size: 0.88rem; padding: 3px 8px; top: 8px; left: 8px; } .pintro__go .pbtn { flex: 1 1 100%; } }
+.pintro { display: grid; gap: 20px; align-content: start; } .pilot .pintro h1 { font-size: clamp(2rem, 3.4vw, 3.1rem); line-height: 1.05; text-wrap: balance; } .pintro__lead { font-size: 1.15rem; } .pilot .pintro p { margin: 0; }
+.pintro ol { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--p-line2); } .pintro li { border-bottom: 1px solid var(--p-line2); } .pintro li button { display: grid; grid-template-columns: 34px 1fr; gap: 14px; width: 100%; padding: 14px 10px; text-align: start; border: 0; background: none; color: var(--p-ink2); font: inherit; cursor: pointer; } .pintro li b { display: grid; place-items: center; inline-size: 34px; block-size: 34px; border-radius: 50%; border: 2px solid var(--p-line2); font-size: 1.05rem; } .pintro li strong { display: block; font-size: 1.15rem; color: var(--p-ink); }
+.pintro li button[aria-pressed="true"] { background: var(--p-card); color: var(--p-ink); } .pintro li button[aria-pressed="true"] b { background: var(--p-main); border-color: var(--p-main); color: var(--p-main-ink); }
+.pintro__go { display: flex; flex-wrap: wrap; gap: 10px; } .pintro__go .pbtn { min-height: 52px; padding-inline: 20px; font-size: 1.08rem; } .pintro__note { color: var(--p-ink2); font-size: 0.95rem; }
+.pilot .pintro__tag { position: absolute; z-index: 5; top: 12px; left: 12px; margin: 0; padding: 6px 12px; background: var(--p-card); border: 1px dashed var(--p-line2); border-radius: 4px; }
+.pdoor { border-color: var(--p-alert); color: var(--p-alert); } .pilot .pphones { width: min(620px, calc(100vw - 32px)); } .pphones p, .pphones h2, .pphones dl, .pphones dd { margin: 0; } .pphones > div > .pbtn { justify-self: start; } .pphones__door { display: grid; gap: 14px; padding: 16px; border: 2px solid var(--p-ink); border-radius: 6px; } .pphones__door dt { color: var(--p-ink2); } .pphones__door dd { font-size: 1.5rem; overflow-wrap: anywhere; user-select: all; } .pphones__door .pphones__pin { font-size: 2.6rem; line-height: 1.1; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
   .pkey--wide { display: none; }
   .prose { top: 78px; } .prose .pcompass { width: 68px; height: 68px; } .ptabs { top: 0; margin: 0 -14px; padding: 0 4px; font-size: 0.95rem; }

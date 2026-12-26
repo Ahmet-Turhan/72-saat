@@ -20,6 +20,7 @@ from saat72.api import (
     assembly,
     basemap,
     incidents,
+    phones,
     quake,
     roads,
     saved,
@@ -31,6 +32,7 @@ from saat72.api import (
 
 ROOT = Path(__file__).resolve().parents[3]
 WEB = Path(os.environ.get("SAAT72_WEB_DIST", ROOT / "web/dist"))
+phones.WEB = WEB
 
 
 @asynccontextmanager
@@ -41,7 +43,7 @@ async def _start(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="72 saat – decision support API", version="0.1.0", lifespan=_start)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
-for module in (basemap, incidents, weather, search, saved, roads, supply, quake, assembly, teams):
+for module in (basemap, incidents, weather, search, saved, roads, supply, quake, assembly, teams, phones):
     app.include_router(module.router)
 
 

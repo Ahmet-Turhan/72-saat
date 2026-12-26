@@ -55,7 +55,7 @@ export function Sources({ info, onClose }: { info: MapInfo; onClose: () => void 
       <li>Orman Yangınlarıyla Mücadele Yönetmeliği (5 Eylül 2026), Afet ve Acil Durum Müdahale Hizmetleri Yönetmeliği (2022), Muğla afet planı (İRAP), Aralık 2026 selinde açıklanan işler ve genel hazırlık işlerinden derlendi. Bir görevliyle henüz doğrulanmadı.</li>
       <li>Ekip listesi ilk açılışta örnektir: belediyenin ekip ve araç sayısı açık veri değildir. Ekibin uzaklığı, beklediği mahallenin merkezinden kuş uçuşudur. Ekran hiçbir ekibe kendiliğinden haber göndermez.</li>
       <li>Zamana karşı tatbikatta olaylar kurgudur ve sıkıştırılmıştır: gerçekte saatlere yayılan işler 10 dakikada gelir. Ekiplerin yola çıkma, varma ve bitirme süreleri tatbikat içindir, varış tahmini değildir. Karnedeki 2 dakikalık sınır resmî bir süre değildir.</li>
-      <li>Saha ekranı telefonun konumunu ve kişi adını almaz: bildirim, görevin ya da mahallenin yerine yazılır. Giriş olmadığı için şimdilik yalnız bu bilgisayarda açılır.</li>
+      <li>Saha ekranı telefonun konumunu ve kişi adını almaz: bildirim, görevin ya da mahallenin yerine yazılır. Telefonlara yalnız masadaki görevli açar: Windows'ta "özel" işaretli ağda, altı haneli PIN ile, en çok dört saat. Telefon yalnız ekip durumu, saha bildirimi ve destek isteği yazabilir. Bağlantı şifreli değildir.</li>
       <li>Kayıtlar silinmez, yalnız eklenir. Giriş sistemi olmadığı için kaydı yapanın kimliği doğrulanmaz.</li>
     </Part>
     <Part title="Belediyeden öğrenilecekler">

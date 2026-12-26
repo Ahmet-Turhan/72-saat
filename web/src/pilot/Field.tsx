@@ -1,7 +1,7 @@
 // Saha ekranı (/saha): telefonda tek elle kullanılır. Ekip kendi işini görür ve durumunu yazar; muhtar mahallesini bildirir. Konum ve kişi bilgisi alınmaz.
 import type { Map as MlMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, clock, loadInfo, nearby, roadNames, shortKm, teamApi, type Entry, type HelpNeed, type Incident, type LonLat, type MapInfo, type ReportKind } from "./data";
+import { api, clock, loadInfo, nearby, phoneApi, roadNames, shortKm, teamApi, type Entry, type HelpNeed, type Incident, type LonLat, type MapInfo, type ReportKind } from "./data";
 import { onCoast } from "./coast";
 import { kmBearing } from "./geo";
 import { MarkIcon } from "./marks";
@@ -34,7 +34,7 @@ function useOutbox(onSaved: (i: Incident) => void) {
         const w = box.current[0];
         try { saved.current(await api.add(w.id, w.body)); }
         catch (e) {
-          if (!/: 4\d\d$/.test(String((e as Error).message))) return;   // bağlantı yok ya da sunucu hatası: beklesin
+          if (!/: 4(?!01|29)\d\d$/.test(String((e as Error).message))) return;   // bağlantı yok, sunucu hatası ya da PIN gerekiyor: beklesin
           setNote("Masa bu kaydı almadı: görev değişmiş, bitmiş ya da tatbikat duraklatılmış olabilir.");
         }
         put(box.current.slice(1));
@@ -53,8 +53,8 @@ function readMe(): Me {
 
 export default function Field() {
   const [info, setInfo] = useState<MapInfo | null>(null), [teams, setTeams] = useState<Team[]>([]), [incidents, setIncidents] = useState<Incident[]>([]);
-  const [me, setMe] = useState<Me>(readMe), [state, setState] = useState<"load" | "ok" | "lost">("load");
-  const load = useCallback(() => Promise.all([api.list(), teamApi.list()]).then(([l, t]) => { setIncidents((v) => (JSON.stringify(v) === JSON.stringify(l) ? v : l)); setTeams((v) => (JSON.stringify(v) === JSON.stringify(t) ? v : t)); setState("ok"); }).catch(() => setState((s) => (s === "load" ? s : "lost"))), []);
+  const [me, setMe] = useState<Me>(readMe), [state, setState] = useState<"load" | "ok" | "lost" | "pin">("load");
+  const load = useCallback(() => Promise.all([api.list(), teamApi.list()]).then(([l, t]) => { setIncidents((v) => (JSON.stringify(v) === JSON.stringify(l) ? v : l)); setTeams((v) => (JSON.stringify(v) === JSON.stringify(t) ? v : t)); setState("ok"); }).catch((e) => setState((s) => (/: 401$/.test(String(e.message)) ? "pin" : s === "load" || s === "pin" ? s : "lost"))), []);
   useEffect(() => { loadInfo().then(setInfo).catch(nop); void load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
   const out = useOutbox((r) => setIncidents((v) => v.map((i) => (i.id === r.id ? r : i))));
   const choose = (m: Me) => { setMe(m); history.replaceState(null, "", m == null ? "/saha" : "team" in m ? `/saha?ekip=${m.team}` : `/saha?yer=${m.at.join()}`); scrollTo({ top: 0 }); };
@@ -62,16 +62,30 @@ export default function Field() {
   const team = me && "team" in me ? teams.find((t) => t.id === me.team) ?? null : null, place = me && "at" in me && info ? info.places.find((p) => p[2] === me.at[0] && p[3] === me.at[1]) ?? null : null;
   const duty = team && duties.get(team.id), job = duty && open.find((i) => i.id === duty.incident);
   return <div className="pilot pfield2" data-mode={open.length ? "drill" : "none"}>
-    <header className="pf__top"><div><strong>{team ? team.name : place ? `${place[0]} muhtarlığı` : "72 Saat saha"}</strong>{me && <button type="button" className="plink" onClick={() => choose(null)}>Değiştir</button>}</div>{open.length > 0 ? <span className="pmode">TATBİKAT</span> : <span className="pproto">Prototip</span>}</header>
+    <header className="pf__top"><div><strong>{team ? team.name : place ? `${place[0]} muhtarlığı` : "72 Saat saha"}</strong>{me && state !== "pin" && <button type="button" className="plink" onClick={() => choose(null)}>Değiştir</button>}</div>{open.length > 0 ? <span className="pmode">TATBİKAT</span> : <span className="pproto">Prototip</span>}</header>
     {state === "lost" && <p className="pwarn" role="alert">Masaya ulaşılamıyor. Görünen bilgi eski olabilir, yazdıklarınız bağlantı gelince gönderilir.</p>}
     {out.waiting > 0 && state !== "ok" && <p className="pwarn" role="status">{out.waiting} kayıt gönderilmeyi bekliyor.</p>}
     {out.note && <p className="pwarn" role="alert">{out.note}</p>}
-    <main>{!info || state === "load" ? <p>Yükleniyor…</p>
+    <main>{state === "pin" ? <Pin onIn={() => { setState("load"); void load(); }} /> : !info || state === "load" ? <p>Yükleniyor…</p>
       : team && duty && job ? <Job key={`${job.id}-${duty.unit.id}`} info={info} team={team} unit={duty.unit} incident={job} sending={out.waiting > 0} send={(body) => out.send({ id: job.id, body })} />
       : team ? <section className="pf__idle"><h1>Şu an göreviniz yok</h1><p>Bu sayfayı açık tutun. Masa görev verince burada görünür.</p><p className="pnote">Beklediğiniz yer: {team.place}</p></section>
       : place ? <Hood info={info} place={{ name: place[0], at: [place[2], place[3]], district: place[4] }} incidents={open} sending={out.waiting > 0} send={(id, body) => out.send({ id, body })} />
       : <Who info={info} teams={teams} busy={new Set(duties.keys())} choose={choose} />}</main>
   </div>;
+}
+
+/** Telefonla girişte masadaki altı haneli PIN istenir. */
+function Pin({ onIn }: { onIn: () => void }) {
+  const [pin, setPin] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const enter = async () => {
+    setBusy(true); setError(null);
+    try { await phoneApi.login(pin); onIn(); }
+    catch (e) { const m = String((e as Error).message); setPin(""); setError(/: 403$/.test(m) ? "PIN yanlış. Masadaki PIN'e yeniden bakın." : /: 429$/.test(m) ? "Çok fazla deneme oldu. Bir dakika bekleyip yeniden deneyin." : "Masaya ulaşılamadı. Telefon girişi kapatılmış olabilir."); setBusy(false); }
+  };
+  return <form className="pf__pin" onSubmit={(e) => { e.preventDefault(); void enter(); }}><h1><label htmlFor="pin">Masadaki PIN'i yazın</label></h1>
+    <input id="pin" inputMode="numeric" autoComplete="off" autoFocus maxLength={6} value={pin} aria-describedby={error ? "pin-e" : undefined} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+    {error && <p id="pin-e" className="perr" role="alert">{error}</p>}
+    <button className="pbtn pbtn--main" disabled={busy || pin.length < 6}>{busy ? "Bakılıyor…" : "Gir"}</button></form>;
 }
 
 function Who({ info, teams, busy, choose }: { info: MapInfo; teams: Team[]; busy: Set<number>; choose: (m: Me) => void }) {

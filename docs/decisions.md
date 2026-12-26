@@ -407,3 +407,15 @@ All desks were walked through at laptop (1366×768) and phone size. Changes:
 - **Weak connection.** An entry that cannot be sent waits on the phone and is sent in order when the connection returns. Its time in the log is the time it reached the desk.
 - **Support requests** (more people, ambulance, machine, road closed) come first in the summary of the desk. A request disappears when another unit is recorded for that place or the team withdraws it.
 - **Not open to the network.** Anyone who can reach the server could write as any team. Until login exists the server answers only on the computer it runs on, so the field screen is tried there in a second window.
+
+## D-054 Phones in a drill: a second, narrow server behind a PIN
+- **The desk stays on 127.0.0.1.** Opening the whole application to the network would let anyone close incidents or change plans. The field screen gets its own small server on another port, started only when the desk asks for it.
+- **What a phone can do:** read open incidents and teams, move a registered unit one step forward, send a field report, ask for support. Place, type and team of a unit are taken from the record, not from the phone. Everything else is refused.
+- **PIN:** six random digits, new at every opening, shown only on the desk computer. Five wrong tries per phone and minute; after 30 wrong tries in total the door closes. It also closes after four hours. The phone keeps an HttpOnly, SameSite=Strict cookie.
+- **Private networks only.** If Windows marks the network as public, or the answer is unclear, the door does not open.
+- **Known limits:** the connection is plain HTTP, so someone on the same network could read it; the PIN identifies the drill and not the person, so entries stay "identity not verified". Real incidents still need proper accounts and encryption.
+- **Not chosen:** a tunnel or cloud service (needs an account and sends drill data outside), and a self-signed certificate (phones show a frightening warning that people would learn to ignore).
+
+## D-055 Opening screen
+- A first-time visitor sees one sentence on what the tool is for and three steps, each shown on the live map with a marked example instead of drawings. The example data never reaches the incident log.
+- It opens by itself once and later from "Nasıl çalışır?". Animation stops when a step is chosen and does not run when the system asks for reduced motion.

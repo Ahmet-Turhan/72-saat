@@ -52,6 +52,9 @@ async function call<T>(url: string, body?: object, method = body ? "POST" : "GET
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
 }
+/** Saha ekranının telefonlara açık olup olmadığı; PIN yalnız masada görünür. */
+export interface PhoneDoor { open: boolean; url: string | null; pin: string | null; phones: number; why: "tries" | "time" | null }
+export const phoneApi = { get: () => call<PhoneDoor>("/api/phones"), open: () => call<PhoneDoor>("/api/phones", undefined, "POST"), close: () => call<PhoneDoor>("/api/phones", undefined, "DELETE"), login: (pin: string) => call<{ ok: boolean }>("/api/login", { pin }) };
 export interface Hit { name: string; kind: string; area: string | null; lon: number; lat: number }
 export interface SavedPlace { id: number; name: string; lon: number; lat: number; zoom: number }
 /** Yer araması kendi sunucumuzdaki dizinde yapılır, yazılan metin dışarı gitmez. Haritanın ortasına yakın olan öne geçer. */
