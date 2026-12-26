@@ -31,6 +31,8 @@ import { AreaForm, Areas, FormEnd, ReportMarks, GroundKeys, NEW_QUAKE, QuakeForm
 import { ReadyScreen, type Trial } from "./Ready";
 import { ReadySheet } from "./ReadySheet";
 import { gapsOf, necksOf } from "./gaps";
+import { Heli } from "./heli";
+import { HeliIcon } from "./marks";
 import { Layers, type LayerKey, type LayerSet } from "./Layers";
 import { Sources } from "./Sources";
 import { highPoints, onCoast, shoreOf } from "./coast";
@@ -512,8 +514,8 @@ export default function Pilot() {
           </div>}
           <div className="pfoot">{bar && <MarkBar hazard={incident!.hazard} tool={tool} busy={saving} locked={drawing} start={startTool} />}
           {incident?.hazard === "earthquake" && !tool && <QuakeLegend incident={incident} areas={showAreas} ground={groundOn} coast={coastOn} />}
-          {prep && !tool && <div className="psteps" aria-label="Harita açıklaması"><span className="pkey"><i className="pkey__far">1</i>Alana uzak yer</span><GroundKeys areas={showAreas} ground={groundOn} holes={groundOn} coast={coastOn} />{layers.people && <PeopleKeys />}</div>}
-          {!prep && !tool && layers.people && <div className="psteps" aria-label="Nüfus yoğunluğu"><PeopleKeys /></div>}
+          {prep && !tool && <div className="psteps" aria-label="Harita açıklaması"><span className="pkey"><i className="pkey__far">1</i>Alana uzak yer</span><GroundKeys areas={showAreas} ground={groundOn} holes={groundOn} coast={coastOn} />{layers.people && <PeopleKeys />}{layers.heli && <HeliKeys />}</div>}
+          {!prep && !tool && (layers.people || layers.heli) && <div className="psteps" aria-label="Katman açıklaması">{layers.people && <PeopleKeys />}{layers.heli && <HeliKeys />}</div>}
           {flood && !tool && phase === "open" && <FloodLegend low={lowOn} incident={incident!} />}
           {incident && !desk && !tool && <Legend theme={theme} wind={incident.wind} exit={!!exits?.risk.length} />}</div>
         </div>
@@ -527,11 +529,11 @@ export default function Pilot() {
             {tab === "durum" && desk && <>{incident.drill && board /* tatbikatta acil liste ve karne en üstte */}{over && inbox}{flood ? <FloodStatus key={incident.id} incident={incident} checks={local as FloodCheck[]} all={checks as FloodCheck[]} busy={busy} record={update} top={<>{!incident.drill && board}{marks}</>} /> : <QuakeStatus key={incident.id} info={info} incident={incident} checks={local} others={checks} own={areas} areas={safe} roads={roads} busy={busy} record={update} board={!incident.drill && board} marks={marks} onEdit={() => { setQuakeDraft(draftOf(incident)); setEditQuake(true); }} go={(p, zoom = 15) => { map?.flyTo({ center: p, zoom, duration: 800 }); }} />}
               {error === "save" && <p className="perr" role="alert">Kayıt yapılamadı. Bağlantıyı kontrol edip yeniden deneyin.</p>}
               {incidents.some((i) => i.parent === incident.id) && <section><h2>Bu depreme bağlı yangınlar</h2><ul className="pinc">{incidents.filter((i) => i.parent === incident.id).map((i) => <li key={i.id}><button onClick={() => show(i)}><strong>{describe(info, [i.lon, i.lat])}</strong><span>{i.closed ? "kapandı" : "açık"}</span></button></li>)}</ul></section>}
-              <QuakeRoads roads={roads} failed={access?.key === roadKey && !access.data} district={incident.district} />
+              <QuakeRoads info={info} roads={roads} failed={access?.key === roadKey && !access.data} district={incident.district} />
               <Areas info={info} list={areas} set={setAreas} district={incident.district} add={incident.closed ? null : () => startTool("area")} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 800 })} /></>}
             {tab === "durum" && !desk && <><Status key={incident.id} info={info} incident={incident} near={near} front={front} air={here} changeWind={changeWind} busy={busy} top={board} />
               {marks}
-              <Exits roads={roads} failed={access?.key === roadKey && !access.data} near={near} />
+              <Exits info={info} roads={roads} failed={access?.key === roadKey && !access.data} near={near} />
               <WaysOut supply={supply} near={near} wind={hasDir(incident.wind)} route={route} setRoute={showRoute} />
               <WaterBox info={info} supply={supply} failed={supplies?.key === supplyKey && !supplies.data} route={route} setRoute={showRoute} add={incident.closed ? null : () => startTool("water")} />
               <Places list={near} /></>}
@@ -641,12 +643,12 @@ function SingleList({ info, single, shown, onPlace }: { info: MapInfo; single: A
 }
 
 /** Yollar: kim yolsuz kaldı, kimin tek çıkışı yangının önünde. */
-function Exits({ roads, failed, near }: { roads: Roads | null; failed: boolean; near: Near[] }) {
+function Exits({ info, roads, failed, near }: { info: MapInfo; roads: Roads | null; failed: boolean; near: Near[] }) {
   if (failed) return <section className="pexits"><h2>Yollar</h2><p>Yol durumu hesaplanamadı.</p></section>;
   if (!roads) return <section className="pexits"><h2>Yollar</h2><p>Yollar denetleniyor…</p></section>;
   const who = (e: Exit) => near.find((n) => n.at[0] === e.at[0] && n.at[1] === e.at[1])!, { cut, risk, one, none } = roads;
   return <section className="pexits" aria-labelledby="ex-h"><h2 id="ex-h">Yollar</h2>
-    {cut.length > 0 && <div className="pexit pexit--cut" role="status"><strong>Araç yolu kalmayan yerler</strong><ul>{cut.map((e) => <li key={e.at.join()}><b>{e.name}</b>, {people(who(e))}. {e.track ? "Haritada toprak yol var, geçilip geçilmediği bilinmiyor." : "Haritada başka yol yok."}</li>)}</ul></div>}
+    {cut.length > 0 && <div className="pexit pexit--cut" role="status"><strong>Araç yolu kalmayan yerler</strong><ul>{cut.map((e) => <li key={e.at.join()}><b>{e.name}</b>, {people(who(e))}. {e.track ? "Haritada toprak yol var, geçilip geçilmediği bilinmiyor." : "Haritada başka yol yok."}<Heli info={info} at={e.at} /></li>)}</ul></div>}
     {risk.length > 0 && <div className="pexit"><strong>Tek çıkışı rüzgâr yönünde kalan yerler</strong><ul>{risk.map((e) => <li key={e.at.join()}><b>{e.name}</b>, {people(who(e))}. Tek yol: {roadName(e)}, {shortKm(e.road!.km)}.{e.track ? " Toprak yol da var." : ""}</li>)}</ul></div>}
     {one.length > 0 && <p>Tek çıkışlı, yolu rüzgâr yönünde değil: {one.map((e) => e.name).join(", ")}.</p>}
     {none.length > 0 && <p>Haritada araç yolu bağlantısı bulunamayan: {none.map((e) => e.name).join(", ")}. Kayıt eksik olabilir.</p>}
@@ -717,6 +719,7 @@ function Log({ incident: { log, hazard } }: { incident: Incident }) {
   return <section className="plog"><h2>Kayıtlar, yeniden eskiye</h2><ol>{[...log].reverse().map((e, i) => <li key={i}><time dateTime={e.at}>{clock(e.at)}</time><span>{logText(e, titles, hazard)}</span><small>{e.role}</small></li>)}</ol></section>;
 }
 
+const HeliKeys = () => <><span className="pkey"><i className="pkey__pad"><HeliIcon /></i>Helikopter pisti</span><span className="pkey"><i className="pkey__pad pkey__pad--field"><HeliIcon /></i>Uygun boyda futbol sahası</span></>;
 const PeopleKeys = () => <span className="pkey pkey--holes">Kilometrekarede kişi (tahmin):&nbsp; {[["#f6c1dc", "100+"], ["#e57fb5", "500+"], ["#b8387f", "2.000+"], ["#6d0f4a", "5.000+"]].map(([c, t]) => <span key={t} className="pkey__pop"><i style={{ background: c }} />{t}</span>)}</span>;
 function Legend({ theme, wind, exit }: { theme: Theme; wind: Wind | null; exit: boolean }) {
   return <div className="psteps" aria-label="Harita açıklaması">

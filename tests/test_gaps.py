@@ -40,5 +40,16 @@ def test_closing_a_road_on_trial_shows_who_is_cut_off(client):
 
 def test_extra_layers_are_inside_the_province_and_not_thin():
     places = json.loads((ROOT / "web/public/pilot/yerler.json").read_text(encoding="utf-8"))
-    assert set(places) == {"pharmacy", "fuel", "police", "harbour", "market", "camp", "bridge"}
+    assert set(places) == {"pharmacy", "fuel", "police", "harbour", "market", "camp", "bridge", "heli"}
     assert all(len(v) >= 40 and all(27.1 < x[1] < 29.9 and 36.2 < x[2] < 37.7 for x in v) for v in places.values())
+
+
+def test_helicopter_places_cover_every_district_and_mark_known_landings():
+    places = json.loads((ROOT / "web/public/pilot/yerler.json").read_text(encoding="utf-8"))["heli"]
+    names = {x[0]: x[3:] for x in places}
+    assert names["Fethiye Devlet Hastanesi pisti"] == [] and names["Fethiye Şehir Stadı, helikopter indi"] == [1]
+    assert sum("helikopter indi" in n for n in names) == 6
+    assert not any(abs(x[1] - 28.388) < 0.01 and abs(x[2] - 36.83) < 0.01 for x in places)       # askerî pistler gösterilmez
+    info = json.loads((ROOT / "web/public/pilot/harita.json").read_text(encoding="utf-8"))
+    near = {min(info["places"], key=lambda p: (p[2] - x[1]) ** 2 + (p[3] - x[2]) ** 2)[4] for x in places}
+    assert near >= {d["name"] for d in info["districts"]}

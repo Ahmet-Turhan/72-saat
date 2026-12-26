@@ -267,3 +267,6 @@ html, body, #root { height: 100%; }
 .psheet--ready td:last-child { min-width: 24mm; }
 .pkey__people { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 2px; background: linear-gradient(90deg, #f6c1dc 0 33%, #e57fb5 33% 66%, #6d0f4a 66%); }
 section > p + .pgaps { margin-top: 10px; }
+.pheli { width: 15px; height: 15px; display: block; } .phelis { margin: 6px 0 0; padding-inline-start: 18px; }
+.pkey .pkey__pad { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #11507f; background: #11507f; color: #fff; } .pkey .pkey__pad--field { background: #fff; color: #11507f; } .pkey__pad .pheli { width: 13px; height: 13px; }
+[data-theme="dark"] .pkey .pkey__pad { border-color: #8cc6f5; background: #8cc6f5; color: #171c20; } [data-theme="dark"] .pkey .pkey__pad--field { background: #171c20; color: #8cc6f5; }

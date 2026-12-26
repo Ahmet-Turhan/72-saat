@@ -6,6 +6,7 @@ import { Areas } from "./Quake";
 import { ShoreReady } from "./Shore";
 import { shoreOf, shoreSum } from "./coast";
 import { ASK_TEXT, STATE_TEXT, UNKNOWN, type Gap, type Neck } from "./gaps";
+import { heliNear, heliText } from "./heli";
 import { OFFICIAL, READY, sites, type Site } from "./readiness";
 
 const est = <span className="src src--forecast">tahmin</span>;
@@ -40,7 +41,7 @@ export function ReadyScreen({ info, gaps, necks, states, setStates, trial, start
     <section className="ptrial" aria-labelledby="tr-h"><h2 id="tr-h">Bu yol kapanırsa kim mahsur kalır?</h2>
       {!trial?.at.length ? <p>Haritada bir yola dokunun ya da aşağıdan seçin. Kayıt açılmaz, yalnız denemedir.</p>
         : <div className={trial.cut.length ? "pexit pexit--cut" : "pexit"} role="status">{trial.state === "busy" ? <p>Hesaplanıyor…</p> : trial.state === "error" ? <p>Hesaplanamadı, yeniden deneyin.</p>
-          : trial.cut.length ? <><strong>{trial.cut.length} yerleşime araçla gidilemez, yaklaşık {sum(trial.cut)} kişi</strong><p>{names(trial.cut)}</p>{trial.cut.some((e) => e.track) && <p>Haritada toprak yol da var: {names(trial.cut.filter((e) => e.track))}. Geçilip geçilmediği bilinmiyor.</p>}</>
+          : trial.cut.length ? <><strong>{trial.cut.length} yerleşime araçla gidilemez, yaklaşık {sum(trial.cut)} kişi</strong><p>{names(trial.cut)}</p><ul className="phelis">{trial.cut.map((e) => { const h = heliNear(info, e.at); return h && <li key={e.at.join()}>{e.name}: helikopter için en yakın yer {heliText(h)}</li>; })}</ul>{trial.cut.some((e) => e.track) && <p>Haritada toprak yol da var: {names(trial.cut.filter((e) => e.track))}. Geçilip geçilmediği bilinmiyor.</p>}</>
           : <strong>Hiçbir yerleşim yolsuz kalmıyor.</strong>}
           {trial.state === "ok" && trial.one.length > 0 && <p>Tek yolu kalan: {names(trial.one)}.</p>}</div>}
       <div className="papprove__row"><button type="button" className="pbtn" aria-pressed={trying} onClick={startTrial}>{trial?.at.length ? "Bir yol daha kapat" : "Haritada yol seç"}</button>{!!trial?.at.length && <button type="button" className="pbtn" onClick={clearTrial}>Temizle</button>}</div>

@@ -4,7 +4,7 @@ import type { DeptState, HelpNeed, Owner, Unit } from "./units";
 export type { HelpNeed };
 export interface Help { id: string; need: HelpNeed; open: boolean; at?: string }
 export type LonLat = [number, number];
-export type FacilityKey = "hospital" | "school" | "fire_station" | "lookout" | "hydrant" | "water_tank" | "pond" | "pharmacy" | "fuel" | "police" | "harbour" | "market" | "camp" | "bridge" | "past";
+export type FacilityKey = "hospital" | "school" | "fire_station" | "lookout" | "hydrant" | "water_tank" | "pond" | "pharmacy" | "fuel" | "police" | "harbour" | "market" | "camp" | "bridge" | "past" | "heli";
 /** [ad, tür, boylam, enlem, ilçe, yaklaşık yerleşik nüfus, en yoğun ayda bir gecede konaklayan (en az, en çok)] */
 export type Place = [string, string, number, number, string | null, number | null, [number, number] | null];
 interface Area { name: string; rings: LonLat[][] }
@@ -12,7 +12,7 @@ export interface MapInfo {
   osm_date: string; landcover_date: string; province: LonLat[][]; districts: Area[]; boundaries: Area[];
   visitors: { year: number; months: number[]; peak: number; districts: Record<string, number> };  // months: en yoğun aya oran
   places: Place[]; spots: [string, number, number][];  // mevki adları: yalnız haritada yazı
-  facilities: Record<FacilityKey, [string | null, number, number, 1?][]>;  // sondaki 1: yeri yaklaşık
+  facilities: Record<FacilityKey, [string | null, number, number, 1?][]>;  // sondaki 1: yeri yaklaşık (heli: pist değil, ölçüsü uyan saha)
 }
 export interface Wind { from_deg: number; kmh: number; source?: "manual" | "forecast"; gust_kmh?: number | null; temp_c?: number | null; humidity?: number | null; valid_at?: string; provider?: string }
 /** Kaydedilecek rüzgâr: elle değer, "forecast" (değeri sunucu alır) ya da bilinmiyor. */
@@ -214,6 +214,7 @@ export const FACILITIES: LayerInfo[] = [
   { key: "police", label: "Polis veya jandarma", short: "Polis, jandarma", letter: "P", group: "help" },
   { key: "market", label: "Market", short: "Market", letter: "M", group: "help", many: true },
   { key: "bridge", label: "Köprü", short: "Köprü", letter: "=", group: "way", many: true },
+  { key: "heli", label: "Helikopter inebilecek yer", short: "Helikopter yeri", letter: "", group: "way" },
   { key: "harbour", label: "Liman veya iskele", short: "Liman, iskele", letter: "L", group: "way" },
   { key: "fuel", label: "Akaryakıt istasyonu", short: "Akaryakıt", letter: "B", group: "way", many: true },
   { key: "lookout", label: "Yangın gözetleme kulesi", short: "Gözetleme kulesi", letter: "K", group: "way" },

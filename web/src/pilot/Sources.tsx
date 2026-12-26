@@ -15,7 +15,9 @@ export function Sources({ info, onClose }: { info: MapInfo; onClose: () => void 
       <li>Yollar ve yer adları: OpenStreetMap ({info.osm_date}). Haritada eksik yol olabilir. Yolun genişliği, köprülerin durumu ve olaydan sonra açık olup olmadığı bilinmez; yalnız işaretlediğiniz yollar kapalı sayılır.</li>
       <li>Arazi örtüsü: ESA WorldCover ({info.landcover_date}). Binalar: Microsoft. İşletme adları: Overture Maps, bir kısmının yeri hatalı olabilir. Uydu görüntüsü: Sentinel-2, 2024.</li>
       <li>Hastane, okul, göl, su deposu, eczane, market, akaryakıt, polis ve jandarma, köprü, liman ve kamp yeri: OpenStreetMap, {info.osm_date.slice(0, 7)}. Haritada olmayan yer yok demek değildir; açık olup olmadıkları ve stokları bilinmez. Su deposu ve hidrant kayıtları çok eksiktir.</li>
-      <li>Helikopter pisti ve hidrant katmanı yok: açık haritada bütün ilde bir pist, Fethiye'de bir hidrant kayıtlı.</li>
+      <li>Hidrant katmanı yok: açık haritada Fethiye'de bir hidrant kayıtlı.</li>
+      <li>Helikopter yeri: dolu daire haritada kayıtlı pist, içi boş daire dar kenarı en az 50 metre olan futbol sahası. Kılavuz büyük helikopter için 37 metre boş alan ister (FAA, AIM 10-2-3); tel ve direk için pay bırakıldı. Halı sahalar dar ve telle çevrili olduğu için alınmadı. "Helikopter indi" yazan yerler haberlerden doğrulandı.</li>
+      <li>Bunlar resmî iniş yeri listesi değildir. Elektrik teli, direk, ağaç ve sahanın kilitli olup olmadığı bilinmez; inişe pilot karar verir. Askerî ve çatı pistleri gösterilmez, özel pistlerde sahibinden izin gerekir. Uzaklıklar kuş uçuşudur.</li>
       <li>İtfaiye: Muğla Büyükşehir Belediyesi 2023 faaliyet raporundaki {f.fire_station.length} istasyon. {f.fire_station.filter((x) => x[3]).length} tanesinin adresi açık veride yok; bunlar yerleşim merkezine kondu ve haritada içi boş görünür.</li>
       <li>Yerleşime uzaklık, haritadaki yerleşim merkezine kuş uçuşu ölçülür; dış mahalle evleri daha yakın olabilir. Su, itfaiye, çıkış yolu ve yüksek yer uzaklıkları yoldandır. Hiçbiri süre değildir.</li>
     </Part>

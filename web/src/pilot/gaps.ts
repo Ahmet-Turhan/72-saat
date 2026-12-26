@@ -2,6 +2,7 @@
 import { nearest, num, rough, shortKm, type Access, type Exit, type LonLat, type MapInfo } from "./data";
 import { isLowSite, shoreOf, shoreSum } from "./coast";
 import { kmBearing } from "./geo";
+import { HELI_KM, heliCrowded, heliNear, heliText } from "./heli";
 import { OFFICIAL, READY, farPlaces, singleIn, sites } from "./readiness";
 import { DEPTS, type DeptState } from "./units";
 
@@ -39,11 +40,13 @@ function off(p: LonLat, a: LonLat, b: LonLat): number {
 
 export function gapsOf(info: MapInfo, necks: Neck[], depts: DeptState[]): Gap[] {
   const far = farPlaces(info), shore = shoreOf(info, D, 1), sum = shoreSum(shore), low = OFFICIAL.filter((a) => a.coast === "low"), health = sites(info, "hospital", D).filter((s) => isLowSite("hospital", s.at));
-  const schools = info.facilities.school.filter(([, x, y]) => isLowSite("school", [x, y]) && nearest(info, [x, y])?.n[4] === D), doctor = farFrom(info, "hospital"), fire = farFrom(info, "fire_station"), over = necks.filter((n) => n.bridge), quiet = depts.filter((d) => d.ready == null).length;
+  const schools = info.facilities.school.filter(([, x, y]) => isLowSite("school", [x, y]) && nearest(info, [x, y])?.n[4] === D), doctor = farFrom(info, "hospital"), fire = farFrom(info, "fire_station"), over = necks.filter((n) => n.bridge), crowded = heliCrowded(info), noHeli = necks.flatMap((n) => n.places).map((e) => ({ e, h: heliNear(info, e.at) })).filter((x) => x.h && x.h.km > HELI_KM), quiet = depts.filter((d) => d.ready == null).length;
   const total = (l: { pop: number }[]) => rough(l.reduce((a, p) => a + p.pop, 0)), cut = necks.reduce((a, n) => a + n.places.length, 0), one = (n: Neck) => n.places.map((p) => p.name).slice(0, 3).join(", ") + (n.places.length > 3 ? ` ve ${n.places.length - 3} yer` : "");
   const all: (Gap | false)[] = [
     far.length > 0 && { key: "uzak-alan", title: `${rough(READY.far_people)} kişi toplanma alanına 1 km'den uzak`, why: "Yaklaşık 15 dakikalık yürüyüşten uzakta oturuyorlar.", todo: "Kalabalık olandan başlayarak yeni alan belirle, tabelasını koy, listeyi kaymakamlığa bildir.", who: "Afet İşleri, Emlak ve İstimlak", places: far.map((f) => ({ name: f.name, at: f.at, text: `${rough(f.far)} kişi uzakta` })) },
     cut > 0 && { key: "tek-yol", title: `${cut} yerleşimin tek araç yolu var`, why: "Yol bir yerden kapanınca araç giremez. Aşağıda hangi yerlerin birlikte koptuğu yazıyor.", todo: "Her yol için iş makinesinin bekleyeceği yeri ve yürüyerek ya da denizden ulaşımı önceden belirle.", who: "Fen İşleri", places: necks.map((n) => ({ name: one(n), at: n.at, text: `${rough(n.people)} kişi` })) },
+    noHeli.length > 0 && { key: "heli-yok", title: `Tek yollu ${noHeli.length} yerleşimin yakınında helikopter inecek yer yok`, why: `Yolu kapanırsa hasta helikopterle de alınamayabilir: haritadaki en yakın pist ya da saha ${HELI_KM} km'den uzak.`, todo: "Her yerleşimde 50 x 50 metre düz, üstünden elektrik teli geçmeyen boş bir yer belirle. Resmî kullanım için valiliğin görüşü ve Sivil Havacılık bildirimi gerekir.", who: "Fen İşleri, Afet İşleri", places: noHeli.map(({ e, h }) => ({ name: e.name, at: e.at, text: `en yakını: ${heliText(h!)}` })) },
+    crowded.length > 0 && { key: "heli-kalabalik", title: `${crowded.length} saha hem toplanma alanı hem helikopter yeri`, why: "Kalabalıkken helikopter inemez: insanların en az 60 metre uzakta durması gerekir.", todo: "Her saha için hangisi olacağına karar ver; helikoptere ayrılıyorsa halka yakındaki başka alanı göster.", who: "Afet İşleri, Zabıta", places: crowded.map((c) => ({ name: c.name, at: c.at, text: "toplanma alanı" })) },
     over.length > 0 && { key: "kopru", title: `${over.length} yerde tek yol köprüden geçiyor`, why: "Köprü hasar görürse arkasındaki yerleşimlere araçla gidilemez.", todo: "Köprünün depreme dayanımını yolun sahibinden (Karayolları ya da Büyükşehir) sor, geçici geçiş yerini belirle.", who: "Fen İşleri", places: over.map((n) => ({ name: one(n), at: n.bridge!.at, text: n.bridge!.name ?? "adsız yol üstündeki köprü" })) },
     sum.people > 0 && { key: "kiyi-yol", title: `${rough(sum.people)} kişi alçak kıyıda oturuyor`, why: `${rough(sum.far)} kadarı yüksek yere yoldan 1 km'den uzak. Yakın bir depremde dalga 20 dakika içinde gelebilir.`, todo: "Yürüyüş yollarını ve levhaları belirle, yılda bir yürüyerek dene.", who: "Afet İşleri, Fen İşleri", places: shore.slice(0, 10).map((p) => ({ name: p.name, at: p.at, text: `${rough(p.people)} kişi` })) },
     low.length > 0 && { key: "kiyi-alan", title: `${low.length} toplanma alanı alçak kıyıda`, why: "Depremde kullanılır ama tsunami uyarısında buralara gidilmez.", todo: "Bu alanlara \"tsunamide yükseğe çıkın\" levhası ve yön oku koy.", who: "Afet İşleri, Fen İşleri", places: low.map((a) => ({ name: a.name, at: [a.lon, a.lat], text: a.hood ?? undefined })) },
@@ -62,6 +65,6 @@ export const UNKNOWN: { key: string; title: string; who: string }[] = [
   { key: "bilgi-zemin", title: "Bakanlık onaylı mikrobölgeleme haritası", who: "Belediye, İmar ve Şehircilik" },
   { key: "bilgi-siginak", title: "Sığınak envanteri", who: "Fethiye Kaymakamlığı" },
   { key: "bilgi-hidrant", title: "Hidrantların yeri", who: "Büyükşehir İtfaiyesi, MUSKİ" },
-  { key: "bilgi-helikopter", title: "Helikopterin inebileceği yerler", who: "AFAD İl Müdürlüğü" },
+  { key: "bilgi-helikopter", title: "Afette kullanılacak helikopter iniş yerlerinin resmî listesi", who: "AFAD İl Müdürlüğü, İl Sağlık, Orman İşletme" },
   { key: "bilgi-yardim", title: "Yardımsız çıkamayacak kişilerin mahalle başına sayısı (ad değil, sayı)", who: "Sosyal Yardım İşleri, İlçe Sağlık" },
 ];

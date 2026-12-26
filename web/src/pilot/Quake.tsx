@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { shortKm, api, areaApi, dayClock, num, people, type Entry, type Near, type Incident, type LonLat, type MapInfo, type OwnArea, type Quake, type QuakeEvent, type QuakeIn, type Report, type ReportKind, type Roads } from "./data";
 import { BANDS, KIND, factsOf, depthText, inDistrict, isLong, magText, quakeWhere, sourceText, type Check, shakeRange, shakeText, topShake } from "./quakeLogic";
 import { MARK_KEYS, MarkIcon } from "./marks";
+import { Heli } from "./heli";
 import { hectares } from "./geo";
 import { TOOLS } from "./MapTools";
 import { Shore } from "./Shore";
@@ -142,10 +143,10 @@ export function MarkKeys({ incident: i }: { incident: Incident }) {
   return <>{on.map((k) => <span key={k} className="pkey"><MarkIcon k={k} />{k === "road" ? "Kapalı yol" : KIND[k]}</span>)}</>;
 }
 
-export function QuakeRoads({ roads, failed, district }: { roads: Roads | null; failed: boolean; district: string | null }) {
+export function QuakeRoads({ info, roads, failed, district }: { info: MapInfo; roads: Roads | null; failed: boolean; district: string | null }) {
   if (!roads) return <section className="pexits"><h2>Yollar</h2><p>{failed ? "Yol durumu hesaplanamadı." : "Yollar denetleniyor…"}</p></section>;
   return <section className="pexits" aria-labelledby="qr-h"><h2 id="qr-h">Yollar</h2>
-    {roads.cut.length > 0 && <div className="pexit pexit--cut" role="status"><strong>Araç yolu kalmayan yerler</strong><ul>{roads.cut.map((e) => <li key={e.at.join()}><b>{e.name}</b>. {e.track ? "Haritada toprak yol var, geçilip geçilmediği bilinmiyor." : "Haritada başka yol yok."}</li>)}</ul></div>}
+    {roads.cut.length > 0 && <div className="pexit pexit--cut" role="status"><strong>Araç yolu kalmayan yerler</strong><ul>{roads.cut.map((e) => <li key={e.at.join()}><b>{e.name}</b>. {e.track ? "Haritada toprak yol var, geçilip geçilmediği bilinmiyor." : "Haritada başka yol yok."}<Heli info={info} at={e.at} /></li>)}</ul></div>}
     {roads.one.length > 0 && <p>{district} ilçesinde tek çıkışı olan yerler: {roads.one.map((e) => e.name).join(", ")}. Yolları kapanırsa araç giremez.</p>}
     {!roads.cut.length && !roads.one.length && <p>{district} ilçesindeki yerleşimlerin en az iki çıkış yolu var.</p>}</section>;
 }
