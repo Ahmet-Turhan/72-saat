@@ -83,6 +83,6 @@ export function TeamBoard({ incident, items, crew, send, setSend, edit }: { inci
       {pick !== t.id && <button type="button" className="pbtn pbtn--s" aria-label={`${t.name} ekibini görevlendir`} onClick={() => setPick(t.id)}>Görevlendir</button>}{pick === t.id && <SendTeam team={t} crew={crew} tasks={tasks} close={() => setPick(null)} />}</li>)}</ul></div>)}
     {!closed && away.length > 0 && <details><summary>Başka olayda görevde ({away.length})</summary><ul className="pcard punits">{away.map((t) => <li key={t.id} className="punitl"><div><b>{t.name}</b><span>{duty.get(t.id)!.unit.place}</span></div></li>)}</ul></details>}
     {past.length > 0 && <details open={closed}><summary>Bitenler ve gelmeyenler ({past.length})</summary><ul className="pcard punits">{past.map((u) => <UnitLine key={u.id} u={u} crew={crew} />)}</ul></details>}
-    {!closed && <button type="button" className="plink" onClick={edit}>Ekip listesini düzenle</button>}
+    {!closed && <button type="button" className="plink" onClick={edit}>Ekip listesini düzenle</button>}{!closed && <a className="plink" href="/saha" target="_blank" rel="noreferrer">Saha ekranını aç</a>}
   </section>;
 }

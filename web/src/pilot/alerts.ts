@@ -1,7 +1,7 @@
 // Özet panosu: olayın sayıları ve ilgilenilmesi gereken işler. Yalnız kayıttaki bilgiden çıkar, tahmin içermez.
 import type { Incident, LonLat, ReportKind, Roads } from "./data";
 import { PHASES, phaseOf } from "./tasks";
-import { REMIND_MIN, active, typeOf, unitName, type Duty, type Owner, type Team } from "./units";
+import { NEED, REMIND_MIN, active, typeOf, unitName, type Duty, type HelpNeed, type Owner, type Team } from "./units";
 
 /** Bildirime gönderilebilecek belediye ekipleri ve istenebilecek dış kurum ekipleri. */
 const HELP: Partial<Record<ReportKind, { text: string; own: string[]; ext: string[] }>> = {
@@ -12,16 +12,25 @@ const HELP: Partial<Record<ReportKind, { text: string; own: string[]; ext: strin
   unreached: { text: "Ulaşılamadı", own: ["patrol"], ext: ["traffic"] },
   flooded: { text: "Su baskını", own: ["pump", "loader"], ext: ["engine"] },
 };
+/** Sahadan istenen desteğe karşılık gönderilebilecekler. */
+const GIVE: Record<HelpNeed, { own: string[]; ext: string[] }> = { people: { own: ["patrol", "loader"], ext: ["afad"] }, medical: { own: ["access"], ext: ["ambulance"] }, machine: { own: ["loader"], ext: ["dozer"] }, blocked: { own: ["loader"], ext: ["traffic"] } };
 const ORDER = Object.keys(HELP) as ReportKind[];
 export interface Send { name: string; at: LonLat; own: string[]; ext: string[]; text: string }
 export interface Alert { id: string; text: string; place?: string; act?: ["send", Send] | ["tab", "gorev" | "ekip"] }
 
 /** İlgilenilecek işler, en acil olan önce. Bir yere ekip yazıldıysa o bildirim listeden düşer. */
-export function alertsOf(i: Incident, tasks: { id: string; state: "ok" | "off" }[], roads: Roads | null, now: number, shore: (place: string) => boolean): Alert[] {
+export function alertsOf(i: Incident, tasks: { id: string; state: "ok" | "off" }[], roads: Roads | null, now: number, shore: (place: string) => boolean, locate: (place: string) => LonLat | undefined): Alert[] {
   if (i.closed) return [];
   const helped = new Set(i.units.filter((u) => u.state !== "cancelled").map((u) => u.place)), out: Alert[] = [], seen = new Set<string>();
   const wet = i.units.filter((u) => u.team != null && active(u) && shore(u.place));
   if (wet.length) out.push({ id: "kiyi", text: "Kıyıdaki ekibi yükseğe çek", place: wet.map((u) => `${unitName(u)} (${u.place})`).join(", "), act: ["tab", "ekip"] });
+  // destek isteği: aynı yere sonradan yeni bir ekip yazılınca ya da ekip "gerek kalmadı" deyince düşer
+  for (const h of i.help) {
+    const u = i.units.find((x) => x.id === h.id), since = i.log.reduce((m, e, k) => (e.kind === "help" && e.help!.id === h.id ? k : m), 0), known = new Set(i.log.slice(0, since).filter((e) => e.kind === "unit").map((e) => e.unit!.id));
+    if (!u || !active(u) || i.log.slice(since).some((e) => e.kind === "unit" && !known.has(e.unit!.id) && e.unit!.place === u.place)) continue;
+    const at = i.reports.find((r) => r.place === u.place)?.at ?? locate(u.place), text = `${unitName(u)} destek istiyor: ${NEED[h.need].toLocaleLowerCase("tr")}`;
+    out.push({ id: `d-${h.id}`, text, place: u.place, act: at && !shore(u.place) ? ["send", { name: u.place, at, ...GIVE[h.need], text }] : ["tab", "ekip"] });
+  }
   for (const k of ORDER.filter((x) => x !== "flooded")) add(k);
   for (const u of i.units) if (u.state === "asked") {
     const min = Math.floor((now - Date.parse(u.at!)) / 60_000);

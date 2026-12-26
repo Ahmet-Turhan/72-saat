@@ -31,7 +31,7 @@ import { READY, farPlaces, singleIn, withOfficial, type SafeArea } from "./readi
 import { QuakeSheet } from "./QuakeSheet";
 import { KIND, bandRings, checksOf, magText, proposeQuakeTasks, ringLine, type Check } from "./quakeLogic";
 import { baseId, proposeTasks, type Task } from "./tasks";
-import { STATE, active, dutiesOf, unitName, type Team } from "./units";
+import { NEED, STATE, active, dutiesOf, unitName, type Team } from "./units";
 import "./pilot.css";  // en sonda: harita kütüphanesinin stilinden sonra gelmeli, yoksa haritanın boyu sıfır olur
 
 type Tab = "durum" | "gorev" | "ekip" | "kayit";
@@ -55,6 +55,11 @@ function Src({ k }: { k: "forecast" | "manual" }) {
   return <span className={`src src--${k}`}><span aria-hidden="true">{t[0]}</span> {t[1]}</span>;
 }
 
+/** Sunucudan gelen daha yeni kayıt eskisinin yerine geçer. Günlük yalnız uzar; değişmeyen rüzgâr ve sınır aynı nesne kalır ki harita yerinden oynamasın. */
+const newer = (list: Incident[], r: Incident) => {
+  const o = list.find((i) => i.id === r.id), keep = <T,>(a: T, b: T) => (JSON.stringify(a) === JSON.stringify(b) ? a : b);
+  return o && r.log.length > o.log.length ? list.map((i) => (i === o ? { ...r, wind: keep(o.wind, r.wind), ring: keep(o.ring, r.ring) } : i)) : list;
+};
 /** Onaylı plan varsa o, yoksa öneriler. Öneride olup planda olmayan yeni iş (ör. rüzgâr değişince) kendiliğinden eklenmez, Changes ile gösterilir: plan görevlinindir. */
 const changedAfterPlan = (i: Incident) => { const k = i.log.map((e) => e.kind); return !!i.plan && k.slice(k.lastIndexOf("plan")).some((x) => x === "wind" || x === "perimeter" || x === "road" || x === "quake" || x === "report" || x === "shore"); };
 function itemsOf(tips: Task[], i: Incident): Item[] {
@@ -109,6 +114,14 @@ export default function Pilot() {
     history.replaceState(null, "", `?${u}`);
   }, [theme]);
 
+  // sahadan yazılanlar: açık olay birkaç saniyede bir sorulur (tatbikatta saat çubuğu sorar)
+  const watch = phase === "open" && incidents.some((i) => i.id === current && !i.closed && !i.drill) ? current : null;
+  useEffect(() => {
+    if (watch == null) return;
+    let live = true;
+    const t = setInterval(() => { api.get(watch).then((r) => live && setIncidents((v) => newer(v, r))).catch(() => null); }, 4000);
+    return () => { live = false; clearInterval(t); };
+  }, [watch]);
   // sekme değişince yeni bölüm baştan görünür
   useEffect(() => { const e = document.querySelector(".pside"); if (e) e.scrollTop = 0; if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView(); }, [tab, current, phase === "ready"]); // eslint-disable-line react-hooks/exhaustive-deps
   const incident = phase === "open" ? incidents.find((i) => i.id === current) ?? null : null;
@@ -350,7 +363,7 @@ export default function Pilot() {
     { key: "ekip", big: String(count.free), text: "ekip boşta", sub: `${count.busy} görevde`, go: () => setTab("ekip") },
     { key: "dis", big: String(count.asked), text: "istek yanıt bekliyor", sub: count.coming ? `${count.coming} yolda veya yerinde` : undefined, go: () => setTab("ekip") },
     { key: "yer", ...(desk ? { big: `${told}/${local.length}`, text: "yerden bilgi var" } : { big: String(near.filter((n) => n.downwind && n.km <= RINGS_KM[2]).length), text: "yerleşim rüzgâr yönünde", sub: `${RINGS_KM[2]} km içinde` }), go: () => document.getElementById("sira")?.scrollIntoView({ behavior: "smooth", block: "start" }) }];
-  const board = over ? <DrillCard incident={incident!} busy={saving} again={() => startDrill(incident!.drill!.scenario)} /> : incident && !incident.closed && <Summary tiles={tiles} alerts={alertsOf(incident, items, roads, now, (p) => { const s = spots.find((x) => x.name === p); return !!s && warnedAt(s.at); })} onSend={(s) => { setSendTo(s); setTab("ekip"); }} onTab={setTab} />;
+  const board = over ? <DrillCard incident={incident!} busy={saving} again={() => startDrill(incident!.drill!.scenario)} /> : incident && !incident.closed && <Summary tiles={tiles} alerts={alertsOf(incident, items, roads, now, (p) => { const s = spots.find((x) => x.name === p); return !!s && warnedAt(s.at); }, (p) => spots.find((x) => x.name === p)?.at)} onSend={(s) => { setSendTo(s); setTab("ekip"); }} onTab={setTab} />;
   const marks = incident && desk && <ReportMarks incident={incident} tool={tool} busy={busy} start={startTool} record={update} reopen={(id) => addRoad({ ...incident.roads.find((r) => r.id === id)!, closed: false })} onFire={fireFrom} go={(p) => map?.flyTo({ center: p, zoom: 15, duration: 800 })} />;
 
   const quakeForm = (phase === "quake" || (phase === "epicentre" && current == null) || (editQuake && phase === "open")) && <QuakeForm info={info} draft={quakeDraft} set={setQuakeDraft} stage={!editQuake ? "new" : incident?.quake ? "fix" : "add"} busy={busy} failed={error === "save"} onPick={() => { setEditQuake(false); setPhase("epicentre"); window.scrollTo({ top: 0 }); }} onStart={startQuake} onCancel={() => { if (editQuake) setEditQuake(false); else toList(); }} />;
@@ -368,7 +381,7 @@ export default function Pilot() {
           <button className="pbtn pbtn--quiet" onClick={() => setSources(true)}>Veri ve kaynaklar</button>
         </div>
       </header>
-      {incident?.drill && !incident.closed && <DrillBar key={incident.id} incident={incident} busy={saving} onNews={(r) => setIncidents((v) => (v.some((i) => i.id === r.id && r.log.length > i.log.length) ? v.map((i) => (i.id === r.id ? r : i)) : v))}
+      {incident?.drill && !incident.closed && <DrillBar key={incident.id} incident={incident} busy={saving} onNews={(r) => setIncidents((v) => newer(v, r))}
         onClock={(k) => void save(() => api.add(incident.id, { kind: "drill", drill: k }))} onEnd={() => void close()} go={(p) => map?.flyTo({ center: p, zoom: 13.5, duration: 800 })} />}
       <div className="pa" data-asking={asking || undefined}>
         <div className={phase === "placing" || phase === "epicentre" || tool ? "pmapwrap pmapwrap--placing" : "pmapwrap"}>
@@ -470,6 +483,7 @@ function List({ onDrill, teams, free, onTeams, onReady, onClose, busy, failed, a
     <h2>{open.length ? `${open.length} açık olay var` : "Açık olay yok"}</h2>
     {open.length > 0 && <ul className="pinc">{open.map(row)}</ul>}
     <button className="pprep pprep--drill" onClick={onDrill}><strong>Zamana karşı tatbikat</strong><span>10 dakika: olaylar peş peşe gelir, siz ekip gönderirsiniz, sonunda karne çıkar</span></button>
+    <a className="pprep pprep--field" href="/saha" target="_blank" rel="noreferrer"><strong>Saha ekranı</strong><span>Ekip görevini görür ve durumunu yazar, muhtar mahallesini bildirir</span></a>
     <button className="pprep" onClick={onReady}><strong>Fethiye depreme hazır mı?</strong><span>Toplanma alanları, uzak kalan mahalleler, kıyı, tek yollu yerler</span></button>
     <button className="pprep pprep--team" onClick={onTeams}><strong>Ekipler ve araçlar</strong><span>{teams.length ? `${teams.length} kayıtlı, ${free} boşta${teams.some((t) => t.example) ? ". Liste örnektir, kendi ekiplerinizi yazın" : ""}` : "Kayıtlı ekip yok, ekleyin"}</span></button>
     {past.length > 0 && <details><summary>Kapanan olaylar ({past.length})</summary><ul className="pinc">{past.map(row)}</ul></details>}
@@ -611,6 +625,7 @@ function Places({ list }: { list: Near[] }) {
 
 const logText = (e: LogEntry, titles: Record<string, string>, hazard: Incident["hazard"]) => ({
   quake: () => `Deprem bilgisi kaydedildi: ${magText(e.quake!)}`, report: () => (e.report!.open ? `Bildirim: ${KIND[e.report!.kind].toLocaleLowerCase("tr")}, ${e.report!.place}` : `Bildirim kaldırıldı: ${e.report!.place}`),
+  help: () => `${e.help!.open ? "Saha destek istedi" : "Destek isteği kalktı"}: ${NEED[e.help!.need].toLocaleLowerCase("tr")}`,
   drill: () => (e.drill === "pause" ? "Tatbikat duraklatıldı" : "Tatbikat sürdürüldü"),
   open: () => e.drill ? "Zamana karşı tatbikat başladı" : e.quake ? `Olay açıldı. Deprem: ${magText(e.quake)} (${e.quake.source === "manual" ? "elle girildi" : e.quake.source})` : e.district ? `Olay açıldı. ${hazard === "flood" ? "Sel ve heyelan" : "Deprem"} masası: ${e.district}${hazard === "flood" ? "" : ", büyüklük bilinmiyor"}` : `Olay açıldı. Rüzgâr: ${windText(e.wind ?? null)}${e.wind?.source === "forecast" ? " (tahmin)" : ""}`, wind: () => `Rüzgâr ${e.wind?.source === "forecast" ? "tahminden kaydedildi" : "elle girildi"}: ${windText(e.wind ?? null)}`,
   shore: () => (e.shore === "warning" ? "Tsunami uyarısı var, kıyı görevleri eklendi" : "Tsunami uyarısı yok ya da kalktı"),

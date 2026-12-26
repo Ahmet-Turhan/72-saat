@@ -3,6 +3,9 @@ export type Owner = "Nöbetçi görevli" | "Zabıta" | "Fen İşleri" | "Ulaşı
   | "Büyükşehir İtfaiyesi" | "Orman idaresi" | "112 Sağlık" | "Emniyet veya Jandarma" | "Sahil Güvenlik" | "AFAD" | "Elektrik dağıtım";
 export const DUTIES: Owner[] = ["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Sosyal Hizmetler", "Veteriner İşleri", "Basın", "Muhtar"];
 
+/** Sahadaki ekibin masadan istediği destek (sunucu: incidents.py Help). */
+export type HelpNeed = "people" | "medical" | "machine" | "blocked";
+export const NEED: Record<HelpNeed, string> = { people: "Daha çok ekip", medical: "Ambulans", machine: "İş makinesi", blocked: "Yol kapalı, gidemiyorum" };
 export type UnitState = "asked" | "ready" | "enroute" | "onscene" | "done" | "cancelled";
 export interface Unit { id: string; type: string; owner: Owner; count: number; place: string; task: string | null; state: UnitState; at?: string; team?: number | null; name?: string | null }
 /** Belediyenin kayıtlı ekibi ya da aracı (sunucu: teams.py). `example`: ilk açılışta gelen örnek kayıt. */

@@ -41,7 +41,7 @@ CREATE INDEX IF NOT EXISTS log_incident ON log(incident_id, id);
 CREATE TRIGGER IF NOT EXISTS log_no_update BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS log_no_delete BEFORE DELETE ON log BEGIN SELECT RAISE(ABORT, 'log is append-only'); END;
 """
-Role = Literal["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Basın", "Muhtar"]
+Role = Literal["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Sosyal Hizmetler", "Veteriner İşleri", "Basın", "Muhtar"]
 # İşi yapacak birim ya da kurum: belediye görevlendirir, dış kurumdan yalnız istenir
 Owner = Literal["Nöbetçi görevli", "Zabıta", "Fen İşleri", "Ulaşım", "Sosyal Hizmetler", "Veteriner İşleri", "Basın", "Muhtar",
                 "Büyükşehir İtfaiyesi", "Orman idaresi", "112 Sağlık", "Emniyet veya Jandarma", "Sahil Güvenlik", "AFAD", "Elektrik dağıtım"]
@@ -145,6 +145,13 @@ class Unit(_In):
         return self
 
 
+class Help(_In):
+    """Sahadaki ekibin masadan istediği destek. `id` ekip kaydınınkidir: ekip başına son istek geçerlidir."""
+    id: Id
+    need: Literal["people", "medical", "machine", "blocked"]
+    open: bool = True                              # False: gerek kalmadı
+
+
 class Progress(_In):
     """Onaylı plandaki görevin durumu."""
     id: Id
@@ -168,6 +175,7 @@ class Report(_In):
 
 
 ONLY = {"wildfire": {"wind", "perimeter"}, "earthquake": {"quake", "report", "shore"}, "flood": {"report"}}   # başka türün kaydı yazılamaz
+STEPS = {"asked": 0, "ready": 0, "enroute": 1, "onscene": 2, "done": 3}
 REPORTS = {"earthquake": {"collapse", "fire", "unreached", "ok"}, "flood": {"flooded", "landslide", "trapped", "unreached", "ok"}}
 
 
@@ -182,13 +190,14 @@ def _crosses(ring: list[Point]) -> bool:
 
 class NewEntry(_In):
     """Günlüğe eklenebilen kayıtlar: rüzgâr, yangın sınırı, yol kapatma/açma, plan onayı, ekip/araç, görev durumu, kapatma."""
-    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report", "shore", "drill"]
+    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report", "shore", "drill", "help"]
     role: Role = "Nöbetçi görevli"
     wind: Wind | Literal["forecast"] | None = None
     ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None
     road: Road | None = None
     unit: Unit | None = None
     task: Progress | None = None
+    help: Help | None = None
     quake: ManualQuake | ListedQuake | None = None
     report: Report | None = None
     shore: Literal["warning", "none"] | None = None   # AFAD ya da Kandilli'nin tsunami uyarısı; kalkınca "none"
@@ -199,7 +208,7 @@ class NewEntry(_In):
     def _payload(self) -> NewEntry:
         if self.kind == "plan" and not any(i.state == "ok" for i in self.items or []):
             raise ValueError("a plan needs at least one approved task")
-        if self.kind in ("road", "unit", "task", "quake", "report", "shore", "drill") and getattr(self, self.kind) is None:
+        if self.kind in ("road", "unit", "task", "quake", "report", "shore", "drill", "help") and getattr(self, self.kind) is None:
             raise ValueError(f"{self.kind} is missing")
         if self.kind == "perimeter" and self.ring and _crosses(self.ring):
             raise ValueError("perimeter crosses itself")
@@ -265,7 +274,7 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
     return {**row, "wind": last("open", "wind")["wind"], "quake": q and q["quake"], "district": start.get("district"), "parent": start.get("parent"),
             "reports": [r for r in newest("report").values() if r["open"]], "ring": (last("perimeter") or {}).get("ring"),
             "roads": [r for r in roads.values() if r["closed"]], "plan": last("plan"), "units": list(newest("unit").values()),
-            "progress": newest("task"), "shore": (e := last("shore")) and {"state": e["shore"], "at": e["at"]}, "closed": last("close") is not None, "drill": drill.view(log, _clock()), "log": log}
+            "progress": newest("task"), "help": [h for h in newest("help").values() if h["open"]], "shore": (e := last("shore")) and {"state": e["shore"], "at": e["at"]}, "closed": last("close") is not None, "drill": drill.view(log, _clock()), "log": log}
 
 
 def busy_team(con: sqlite3.Connection, team: int, but: tuple[int, str] | None = None) -> bool:
@@ -391,8 +400,14 @@ def add_entry(iid: int, body: NewEntry) -> dict:
             raise HTTPException(409, "entry does not fit this kind of incident")
         if body.task and body.task.id not in {i["id"] for i in (now["plan"] or {}).get("items", []) if i["state"] == "ok"}:
             raise HTTPException(409, "task is not in the approved plan")
-        unit = body.unit and {**body.unit.model_dump(), "name": _team_name(con, iid, body.unit, next((u for u in now["units"] if u["id"] == body.unit.id), None))}
-        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "shore": {"shore": body.shore}, "drill": {"drill": body.drill}, "close": {}, "perimeter": {"ring": body.ring},
+        had = lambda uid: next((u for u in now["units"] if u["id"] == uid), None)
+        # masa ile saha aynı anda yazabilir: biten iş yeniden açılmaz, ekip geriye gitmez
+        if body.unit and (was := had(body.unit.id)) and (was["state"] in ("done", "cancelled") or STEPS.get(body.unit.state, 9) < STEPS.get(was["state"], 0)):
+            raise HTTPException(409, "unit is already further")
+        if body.help and body.help.open and ((was := had(body.help.id)) is None or was["state"] in ("done", "cancelled")):
+            raise HTTPException(409, "unit is not on duty")
+        unit = body.unit and {**body.unit.model_dump(), "name": _team_name(con, iid, body.unit, had(body.unit.id))}
+        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "shore": {"shore": body.shore}, "drill": {"drill": body.drill}, "help": {"help": body.help.model_dump() if body.help else None}, "close": {}, "perimeter": {"ring": body.ring},
                 "road": {"road": body.road.model_dump() if body.road else None},
                 "plan": {"items": [i.model_dump() for i in body.items or []]},
                 "unit": {"unit": unit}, "task": {"task": body.task.model_dump() if body.task else None}}[body.kind]

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clock, shortKm, teamApi, type Entry, type Incident, type LonLat, type MapInfo } from "./data";
 import { kmBearing } from "./geo";
-import { NEXT, STATE, UNIT_TYPES, active, typeOf, unitName, type Duty, type Team, type Unit, type UnitState } from "./units";
+import { NEED, NEXT, STATE, UNIT_TYPES, active, typeOf, unitName, type Duty, type Team, type Unit, type UnitState } from "./units";
 
 export interface Spot { name: string; at: LonLat }
 /** Olay ekranının ekip bilgisi. `low`: tsunami uyarısı sürerken bir bölümü alçak kıyıda kalan yer. */
@@ -49,7 +49,8 @@ export function Assign({ crew, want, title, task, place, close }: { crew: Crew; 
 /** Görevdeki ekip: durumu ve sıradaki adım. Zamana karşı tatbikatta ekipler kendiliğinden ilerler, düğme gösterilmez. */
 export function UnitLine({ u, crew, late }: { u: Unit; crew: Crew; late?: number }) {
   const drill = !!crew.incident.drill, next = drill ? undefined : NEXT[u.state], set = (state: UnitState) => { const { at: _, ...rest } = u; void crew.record({ kind: "unit", unit: { ...rest, state } }); };
-  return <li className="punitl" data-state={u.state}><div><b>{unitName(u)}</b><span>{u.place}: {STATE[u.state].toLocaleLowerCase("tr")}{u.at && `, ${clock(u.at)}`}</span>{late != null && <strong className="perr">{late} dakikadır yanıt yok, yeniden arayın</strong>}</div>
+  const need = crew.incident.help.find((h) => h.id === u.id);
+  return <li className="punitl" data-state={u.state}><div><b>{unitName(u)}</b><span>{u.place}: {STATE[u.state].toLocaleLowerCase("tr")}{u.at && `, ${clock(u.at)}`}</span>{need && active(u) && <strong className="perr">Destek istiyor: {NEED[need.need].toLocaleLowerCase("tr")}</strong>}{late != null && <strong className="perr">{late} dakikadır yanıt yok, yeniden arayın</strong>}</div>
     {!crew.incident.closed && active(u) && <span className="punitl__act">{(u.state === "ready" || (u.state === "asked" && !drill)) && <button type="button" className="plink" disabled={crew.busy} onClick={() => set("cancelled")}>{u.state === "asked" ? "Verilemedi" : "İptal"}</button>}
       {next && <button type="button" className="pbtn pbtn--s" disabled={crew.busy} onClick={() => set(next[1])}>{next[0]}</button>}</span>}</li>;
 }

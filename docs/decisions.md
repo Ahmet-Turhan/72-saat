@@ -399,3 +399,11 @@ All desks were walked through at laptop (1366×768) and phone size. Changes:
 - **Collapses are reports, not a forecast.** The three collapses of the earthquake scenario name a place in the way a call would. No number of damaged buildings is shown.
 - **Pausing** stops the clock and blocks entries. Leaving for the incident list pauses the drill.
 - **Wildfire has no timed drill yet:** its events would need a fire that grows over time, and the spread model has not passed its test.
+
+## D-053 Field screen for teams and neighbourhood heads
+- **One question per role.** A team needs "where, why, what next"; a neighbourhood head needs "what is asked of me". The screen shows only that, with one large button for the next step. The place, closed roads and the safety rule of the hazard are on the same page.
+- **Same log, own role.** Entries are written with the role of the unit (for example Zabıta) and "identity not verified". No name, phone number or device position is taken: a report belongs to the place of the duty or the neighbourhood.
+- **Desk and field can write at the same time.** The server refuses a step backwards and refuses to reopen a finished or withdrawn duty. The refusal is shown on the phone.
+- **Weak connection.** An entry that cannot be sent waits on the phone and is sent in order when the connection returns. Its time in the log is the time it reached the desk.
+- **Support requests** (more people, ambulance, machine, road closed) come first in the summary of the desk. A request disappears when another unit is recorded for that place or the team withdraws it.
+- **Not open to the network.** Anyone who can reach the server could write as any team. Until login exists the server answers only on the computer it runs on, so the field screen is tried there in a second window.
