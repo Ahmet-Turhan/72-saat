@@ -449,9 +449,18 @@ All desks were walked through at laptop (1366×768) and phone size. Changes:
 - Layers with hundreds of points are small dots from afar and get letters and names when zoomed in.
 
 ## D-061 Where a helicopter can land
-- **Two kinds of place, drawn differently:** helipads recorded in OpenStreetMap (42 after pads next to each other are joined) and football fields that are large enough (44). The first count found one helipad in the province because it looked only at points; most pads are drawn as areas.
+- **Two kinds of place, drawn differently:** helipads recorded in OpenStreetMap (41 after pads next to each other are joined) and football fields that are large enough (44). The first count found one helipad in the province because it looked only at points; most pads are drawn as areas.
 - **Size rule:** the FAA manual asks for a clear square of 120 ft (37 m) for a large helicopter such as the H-60. The narrow side of a field must be at least 50 m, which leaves room for nets and light poles. Small caged pitches (halı saha) are mostly 20 to 25 m wide and are left out.
 - **Evidence:** six places have news of a real landing (Fethiye city stadium 2026, Yalıkavak 2026, fields in Beldibi, Muğla, Düğerek and Kavaklıdere used by fire helicopters in 2021). They are marked so.
 - **Left out:** military pads and unnamed pads next to them, and rooftop pads.
 - **What it is for:** a settlement that loses its road now shows the nearest place for a helicopter. The readiness list gained two gaps: single-road settlements with no such place within 3 km, and fields that are also official assembly areas, since people must stay 60 m away from a landing helicopter.
 - **Limits:** wires, poles, trees and locked gates are not in the data. The pilot decides; an official emergency landing place needs the opinion of the governor and a notice to the civil aviation authority.
+
+## D-062 Place cards and layer lists
+- **Every point layer answers two questions:** touching a mark on the map opens a card ("what is this?"), and the number next to a layer opens its list ("which ones are there?"). A row in the list moves the map and opens the same card.
+- **The card shows only what is known:** kind, place in words, phone, opening hours, size, operator, a warning for the low coast, and the coordinates with a copy button. For a helicopter place the coordinates are also given in degrees and minutes, as pilots use them. Missing details are left out, not filled in.
+- **Personal data:** mobile numbers in OpenStreetMap may belong to a person and are dropped when the file is built. Remaining numbers carry the label "not verified".
+- **Opening hours** are translated only when they are simple. Complicated ones are left out, since a wrong reading is worse than none.
+- **Lists** start with the district on screen. During a wildfire they are ordered by distance from the fire, otherwise by name.
+- **Marks first:** if a report and a layer mark are at the same spot, the report card opens.
+- **No list for calculated areas** (population density, low coast, soft ground): they are surfaces, not places.

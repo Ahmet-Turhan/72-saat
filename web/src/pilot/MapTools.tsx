@@ -22,7 +22,7 @@ export function MarkBar({ hazard, tool, busy, locked, start }: { hazard: Inciden
 
 export type PopAt = { x: number; y: number; w: number; h: number };
 /** Haritadaki noktanın yanında duran küçük kutu; kenara sığmıyorsa içeri kayar. */
-function Pop({ at: { x, y, w, h }, label, close, children }: { at: PopAt; label: string; close: () => void; children: ReactNode }) {
+export function Pop({ at: { x, y, w, h }, label, close, children }: { at: PopAt; label: string; close: () => void; children: ReactNode }) {
   const wide = Math.min(320, w - 16), left = Math.max(8, Math.min(x - wide / 2, w - wide - 8)), up = y > h / 2;
   return <div className="ppop" role="dialog" aria-label={label} style={{ left, width: wide, ...(up ? { bottom: h - y + 18, maxHeight: y - 30 } : { top: y + 18, maxHeight: h - y - 30 }) }} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
     <button type="button" className="ppop__x" aria-label="Kapat" onClick={close}>×</button>{children}</div>;

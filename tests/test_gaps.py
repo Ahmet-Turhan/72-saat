@@ -1,6 +1,7 @@
 """Hazırlık ekranı: eksiklerin durumu saklanır; "bu yol kapanırsa" denemesi hiçbir kayıt bırakmaz."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -53,3 +54,14 @@ def test_helicopter_places_cover_every_district_and_mark_known_landings():
     info = json.loads((ROOT / "web/public/pilot/harita.json").read_text(encoding="utf-8"))
     near = {min(info["places"], key=lambda p: (p[2] - x[1]) ** 2 + (p[3] - x[2]) ** 2)[4] for x in places}
     assert near >= {d["name"] for d in info["districts"]}
+
+
+def test_place_cards_match_the_layers_and_hold_no_mobile_numbers():
+    more, places = (json.loads((ROOT / f"web/public/pilot/{n}.json").read_text(encoding="utf-8")) for n in ("bilgi", "yerler"))
+    places |= json.loads((ROOT / "web/public/pilot/harita.json").read_text(encoding="utf-8"))["facilities"]
+    for key, cards in more.items():
+        assert set(cards) <= {f"{x[1]:.5f}".rstrip("0").rstrip(".") + "," + f"{x[2]:.5f}".rstrip("0").rstrip(".") for x in places[key]}
+        assert all(re.fullmatch(r"444 \d\d \d\d|0([234]\d\d|850) \d{3} \d\d \d\d", c["t"]) for c in cards.values() if "t" in c)
+    assert sum("t" in c for c in more["pharmacy"].values()) > 100
+    assert "14 Ekim 2026: hasta indirildi" in more["heli"]["29.12132,36.62547"]["f"]
+    assert not any("Jandarma" in f for c in more["heli"].values() for f in c.get("f", []))

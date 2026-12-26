@@ -11,7 +11,7 @@ import { OFFICIAL, areaName, nearestArea, withOfficial } from "./readiness";
 /** Kaynaklı geçmiş kayıt: flood = haberde su basan yer, plan = DSİ taşkın alanı, landslide = heyelan kaydı. */
 export interface FloodRecord { at: LonLat; kind: "flood" | "plan" | "landslide"; date: string; note: string | null; source: string }
 const RECORDS = raw as unknown as FloodRecord[], ORDER = { flood: 0, landslide: 1, plan: 2 };
-const recordsAt = (p: LonLat) => RECORDS.filter((r) => r.at[0] === p[0] && r.at[1] === p[1]).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || b.date.localeCompare(a.date));
+export const recordsAt = (p: LonLat) => RECORDS.filter((r) => r.at[0] === p[0] && r.at[1] === p[1]).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || b.date.localeCompare(a.date));
 const month = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("tr-TR", { month: "long" });
 export const recordText = (r: FloodRecord) => r.kind === "plan" ? "DSİ 2010 planında taşkın etki alanında" : r.kind === "landslide" ? `${r.note} (${r.date.slice(0, 4)})`
   : r.date ? `${r.date.slice(0, 4)} ${month(r.date)} ayında su bastı` : "Daha önce su bastı (tarihi kayıtta yok)";

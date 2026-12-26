@@ -119,6 +119,12 @@ export default function PilotMap(p: Props) {
     m.dragRotate.disable(); m.touchZoomRotate.disableRotation(); m.keyboard.disableRotation();
     m.scrollZoom.setWheelZoomRate(1 / 250);  // tekerlek adımı: varsayılanın neredeyse iki katı
     const onPoint = dragPoints(m, () => live.current.draft, (r) => live.current.onRing(r));
+    // katman işaretinin üstünde el imleci: dokununca bilgi kartı açılır
+    m.on("mousemove", ({ point: { x, y } }) => {
+      if (m.getCanvas().style.cursor) return;
+      const ids = [...[...live.current.facilities].map((k) => `p-${k}`), "area-pt"].filter((l) => m.getLayer(l));
+      if (ids.length && m.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: ids }).length) m.getCanvas().style.cursor = "pointer";
+    });
     lasso(m, () => live.current.lasso, (r) => live.current.onLasso(r));
     m.setMissingStyleImageResolver(async (id) => { const img = drawMark(id); if (img && !m.hasImage(id)) m.addImage(id, img, { pixelRatio: MARK_RATIO }); });
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");

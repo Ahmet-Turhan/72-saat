@@ -121,6 +121,10 @@ export const loadInfo = async (): Promise<MapInfo> => {
   const [info, more] = await Promise.all([call<MapInfo>("/pilot/harita.json"), call<Partial<MapInfo["facilities"]>>("/pilot/yerler.json").catch(() => ({}))]);
   return { ...info, facilities: { ...info.facilities, ...more } };
 };
+/** İşarete dokununca açılan kartın bilgisi, "boylam,enlem" ile (scripts/build_layers.py). k: tür, t: telefon, h: çalışma saati, f: bilgiler, u: haber, w: alçak kıyıda. */
+export interface SiteInfo { k?: string; t?: string; h?: string; f?: string[]; u?: string; w?: 1 }
+export type Details = Partial<Record<FacilityKey, Record<string, SiteInfo>>>;
+export const loadDetails = () => call<Details>("/pilot/bilgi.json");
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
   get: (id: number) => call<Incident>(`/api/incidents/${id}`),
