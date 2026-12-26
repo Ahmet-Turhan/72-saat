@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { clock, type Entry, type Incident, type PlanItem } from "./data";
 import { PHASES, phaseOf } from "./tasks";
 import { wantOf, type Send } from "./alerts";
-import { Assign, SendJob, UnitLine, loadText, type Crew } from "./Depts";
+import { Assign, Has, SendJob, UnitLine, loadText, type Crew } from "./Depts";
 import { DEPTS, DUTIES, REMIND_MIN, UNIT_TYPES, active, isExt, type Dept, type Owner, type Unit } from "./units";
 
 export interface Item extends PlanItem { why?: string; alt?: string; units?: string[] }
@@ -77,7 +77,7 @@ export function TeamBoard({ incident, items, crew, send, setSend, edit }: { inci
     {send && !closed && <div className="pcard psend"><h3>{send.text}: {send.name}</h3><Assign key={send.name + send.text} crew={crew} want={send} title={send.name} task={null} place={send} close={() => setSend(null)} /></div>}
     {group("Belediye birimlerinde", own)}{group("Dış kurumdan istenen", ext)}
     {!closed && (ask ? <div className="pcard"><Assign crew={crew} want={{ own: [], ext: ALL_EXT }} title="" task={null} close={() => setAsk(false)} /></div> : <button className="pbtn" onClick={() => setAsk(true)}>+ Dış kurumdan ekip iste</button>)}
-    {!closed && <><h3>Belediyenin birimleri</h3><ul className="pcard punits">{DEPTS.map((d) => { const load = loadText(depts.find((x) => x.name === d), jobs.get(d)); return <li key={d} className="punitl"><div><b>{d}</b><span>{UNIT_TYPES.filter((t) => t.owner === d).map((t) => t.label).join("; ")}</span>{load && <span><b>{load}</b></span>}</div>
+    {!closed && <><h3>Belediyenin birimleri</h3><ul className="pcard punits">{DEPTS.map((d) => { const load = loadText(depts.find((x) => x.name === d), jobs.get(d)); return <li key={d} className="punitl"><div><b>{d}</b><span>{UNIT_TYPES.filter((t) => t.owner === d).map((t) => t.label).join("; ")}</span>{load && <span><b>{load}</b></span>}<Has d={depts.find((x) => x.name === d)} /></div>
       {pick !== d ? <button type="button" className="pbtn pbtn--s" aria-label={`${d} birimine iş ilet`} onClick={() => setPick(d)}>İş ilet</button> : <SendJob dept={d} crew={crew} tasks={tasks} close={() => setPick(null)} />}</li>; })}</ul></>}
     {past.length > 0 && <details open={closed}><summary>Bitenler ve yapılamayanlar ({past.length})</summary><ul className="pcard punits">{past.map((u) => <UnitLine key={u.id} u={u} crew={crew} />)}</ul></details>}
     {!closed && <button type="button" className="plink" onClick={edit}>Birimler ve araçlar</button>}{!closed && <a className="plink" href="/saha" target="_blank" rel="noreferrer">Saha ekranını aç</a>}

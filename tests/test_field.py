@@ -78,6 +78,8 @@ def test_state_of_the_neighbourhood(desk):
     assert add("seen", seen={"id": h["id"]})["hoods"][0]["seen"]
     assert len(add("hood", hood={**h, "water": "ok", "needs": []}, role="Muhtar")["hoods"]) == 1
     add("hood", 422, hood={**h, "needs": ["pizza"]})
+    assert add("hood", hood={**h, "road": "bad", "road_at": [29.09, 36.58]}, role="Muhtar")["hoods"][0]["road_at"] == [29.09, 36.58]
+    add("hood", 422, hood={**h, "road": "ok", "road_at": [29.09, 36.58]})
     add("hood", 422)
 
 

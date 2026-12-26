@@ -34,7 +34,7 @@ export interface Told { told?: string; role?: string; seen?: string | null; answ
 export type HoodNeed = "medical" | "shelter" | "food" | "machine" | "carry" | "animal";
 export type Works = "ok" | "bad" | null;
 /** Muhtarın yazdığı mahalle durumu; sorulmayan boş kalır. */
-export interface Hood extends Told { id: string; at: LonLat; place: string; road: Works; water: Works; power: Works; phone: Works; needs: HoodNeed[]; note: string | null }
+export interface Hood extends Told { id: string; at: LonLat; place: string; road: Works; water: Works; power: Works; phone: Works; needs: HoodNeed[]; note: string | null; road_at?: LonLat | null }
 export interface OwnArea { id: number; name: string; lon: number; lat: number }
 export type DrillKey = "deprem" | "sel";
 export interface CardPart { label: string; who: string | null; seconds: number | null; state: "ok" | "late" | "miss" | "open" }
@@ -107,7 +107,7 @@ export const areaApi = {
 /** Hazırlık ekranındaki eksiğin durumu (sunucu: gaps.py). */
 export interface GapState { key: string; state: "open" | "plan" | "done"; note: string | null; at: string }
 export const gapApi = { list: () => call<GapState[]>("/api/gaps"), set: (g: Omit<GapState, "at">) => call<GapState[]>("/api/gaps", g, "PUT") };
-export const deptApi = { list: () => call<DeptState[]>("/api/depts"), set: (d: Omit<DeptState, "at">) => call<DeptState[]>("/api/depts", d, "PUT") };
+export const deptApi = { list: () => call<DeptState[]>("/api/depts"), set: (d: Partial<Omit<DeptState, "at">> & Pick<DeptState, "name">) => call<DeptState[]>("/api/depts", d, "PUT") };
 export const waterApi = {
   list: () => call<OwnWater[]>("/api/water"),
   add: (w: Omit<OwnWater, "id">) => call<OwnWater[]>("/api/water", w),

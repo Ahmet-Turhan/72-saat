@@ -9,7 +9,7 @@ export type LayerKey = "land" | "shade" | "low" | "ground" | "coast" | "people" 
 export type LayerSet = Record<LayerKey, boolean>;
 const RISKS: [LayerKey, string][] = [["people", "Nüfus yoğunluğu"], ["coast", "Alçak kıyı (tsunami)"], ["low", "Dereye yakın alçak yer (sel)"], ["ground", "Yumuşak ova zemini"]];
 
-export function Layers({ on, set, sat, setSat, theme, sources, count, rows, go, district }: { count: (k: LayerKey) => number; rows: (k: LayerKey) => Site[]; go: (s: Site) => void; district: string | null; on: LayerSet; set: (k: LayerKey, v: boolean) => void; sat: boolean; setSat: (v: boolean) => void; theme: Theme; sources: () => void }) {
+export function Layers({ on, set, sat, setSat, theme, sources, lost, count, rows, go, district }: { lost: boolean; count: (k: LayerKey) => number; rows: (k: LayerKey) => Site[]; go: (s: Site) => void; district: string | null; on: LayerSet; set: (k: LayerKey, v: boolean) => void; sat: boolean; setSat: (v: boolean) => void; theme: Theme; sources: () => void }) {
   const [list, setList] = useState<{ key: LayerKey; label: string } | null>(null), box = useRef<HTMLDetailsElement>(null);
   const tile = (k: LayerKey, label: string, mark: { letter?: ReactNode; swatch?: string }) => { const n = count(k); return <div key={k} className="ptilew"><label className={n ? "ptile ptile--n" : "ptile"}><input type="checkbox" checked={on[k]} onChange={(e) => set(k, e.target.checked)} />
     {mark.letter ? <b className={k === "areas" ? "pletter pletter--area" : "pletter"} aria-hidden="true">{mark.letter}</b> : mark.swatch && <i className={mark.swatch} aria-hidden="true" />}{label}</label>{n > 0 && <button type="button" className="ptile__n" title="Listeyi aç" aria-label={`${label}: ${n} yerin listesini aç`} onClick={() => { setList({ key: k, label }); set(k, true); }}>{n}<i aria-hidden="true">›</i></button>}</div>; };
@@ -18,7 +18,7 @@ export function Layers({ on, set, sat, setSat, theme, sources, count, rows, go, 
     go={(s) => { if (matchMedia("(max-width: 900px)").matches && box.current) box.current.open = false; go(s); }} /></details>;
   return <details className="players" ref={box}><summary>Katmanlar</summary><div>
     <h3>Görünüm</h3>
-    <span className="pseg" role="group" aria-label="Harita görünümü"><button aria-pressed={!sat} onClick={() => setSat(false)}>Harita</button><button aria-pressed={sat} onClick={() => setSat(true)}>Uydu</button></span>
+    <span className="pseg" role="group" aria-label="Harita görünümü"><button aria-pressed={!sat} onClick={() => setSat(false)}>Harita</button><button aria-pressed={sat} onClick={() => setSat(true)}>Uydu</button></span>{lost && <p className="pnote" role="status">Uydu görüntüsü yüklenemedi, internet bağlantısına bakın.</p>}
     <div className="ptiles">{!sat && tile("land", "Arazi örtüsü", {})}{tile("shade", "Dağ gölgesi", {})}</div>
     {!sat && on.land && <details className="pcolors"><summary>Arazi renkleri</summary><ul className="pland">{LAND.map((n, i) => <li key={n}><i style={{ background: COLORS[theme].land[i] }} />{n}</li>)}</ul></details>}
     <h3>Yardım yerleri</h3>

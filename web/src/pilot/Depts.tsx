@@ -1,7 +1,7 @@
 // Birimler: iş müdürlüğe iletilir, hangi ekibin gideceğini birimin koordinatörü seçer. Dış kurumdan yalnız istenir. Ekran kimseye kendiliğinden haber göndermez.
 import { useEffect, useRef, useState } from "react";
 import { clock, dayClock, deptApi, type Entry, type Incident, type LonLat } from "./data";
-import { DEPTS, NEED, UNIT_TYPES, active, isExt, nextOf, stateText, typeOf, unitName, type Dept, type DeptState, type Duty, type Owner, type Unit, type UnitState } from "./units";
+import { DEPTS, NEED, UNIT_TYPES, active, answerText, isExt, lackText, nextOf, readyText, stateText, stockText, typeOf, unitName, type Dept, type DeptState, type Duty, type Owner, type Unit, type UnitState } from "./units";
 
 export interface Spot { name: string; at: LonLat }
 /** Olay ekranının birim bilgisi. `low`: tsunami uyarısı sürerken bir bölümü alçak kıyıda kalan yer. */
@@ -12,8 +12,10 @@ const newId = () => `e-${Date.now().toString(36)}`;
 const spotFor = (title: string, spots: Spot[]) => spots.find((s) => title.includes(s.name))?.name ?? spots[0]?.name ?? "";
 export const BAD_NOTE = /(?:\d[\s().-]*){10,}/;
 export const NOTE_HINT = "Kişi adı, telefon ve kimlik numarası yazmayın.";
-/** Birimin elindeki: hazır ekip (bildirdiyse) ve süren işleri. */
-export const loadText = (d: DeptState | undefined, jobs: Duty[] | undefined) => [d?.ready == null ? "" : d.ready ? `${d.ready} ekip hazır` : "hazır ekip yok", jobs?.length ? `${jobs.length} işi sürüyor` : ""].filter(Boolean).join(", ");
+/** Birimin bildirdiği hazırlık ve süren işleri. */
+export const loadText = (d: DeptState | undefined, jobs: Duty[] | undefined) => [readyText(d), jobs?.length ? `${jobs.length} işi sürüyor` : ""].filter(Boolean).join(", ");
+/** Birimin araçları, eksiği, beklediği yer ve notu: bildirdiyse. */
+export const Has = ({ d }: { d: DeptState | undefined }) => <>{stockText(d) && <span>{stockText(d)}</span>}{lackText(d) && <strong className="perr">{lackText(d)}</strong>}{d?.base && <span>Bekledikleri yer: {d.base}</span>}{d?.note && <span>Notu: {d.note}</span>}</>;
 
 function Where({ spots, value, set, other, setOther }: { spots: Spot[]; value: string; set: (v: string) => void; other: string; setOther: (v: string) => void }) {
   return <><label className="pfield">Nereye?<select value={value} onChange={(e) => set(e.target.value)}>{spots.map((s) => <option key={s.name}>{s.name}</option>)}<option value="">Başka bir yer</option></select></label>
@@ -30,7 +32,7 @@ export function Assign({ crew, want, title, task, place, close }: { crew: Crew; 
   const rest = UNIT_TYPES.filter((t) => !t.ext && !want.own.includes(t.key)).map((t) => t.key);
   const send = async (type: string) => { const { owner } = typeOf(type); if (await record({ kind: "unit", unit: { id: newId(), type, owner, count: 1, place: name, task, state: "asked", note: note.trim() || null } })) { setSent(`${owner} için yazıldı: ${name}. ${incident.drill ? "Tatbikatta birim kendiliğinden yanıtlar." : "Koordinatörü arayın; saha ekranı açıksa oradan da yanıtlar."}`); setNote(""); } };
   const ask = async (type: string) => { if (await record({ kind: "unit", unit: { id: newId(), type, owner: typeOf(type).owner, count: counts[type] ?? 1, place: name, task, state: "asked", note: note.trim() || null } })) setSent(`${typeOf(type).label} istendi olarak yazıldı: ${name}.`); };
-  const row = (k: string) => { const t = typeOf(k), here = incident.units.some((u) => active(u) && u.type === k && u.place === name), load = loadText(depts.find((d) => d.name === t.owner), jobs.get(t.owner)); return <li key={k}><div><b>{t.owner}</b><span>{t.label}{load && <><br />{load}</>}{here && <b>. Burada işi var</b>}</span></div>
+  const row = (k: string) => { const t = typeOf(k), here = incident.units.some((u) => active(u) && u.type === k && u.place === name), d = depts.find((x) => x.name === t.owner), load = [loadText(d, jobs.get(t.owner)), stockText(d), lackText(d)].filter(Boolean).join(". "); return <li key={k}><div><b>{t.owner}</b><span>{t.label}{load && <><br />{load}</>}{here && <b>. Burada işi var</b>}</span></div>
     <button type="button" className="pbtn pbtn--s pbtn--main" aria-label={`${t.owner} birimine ilet: ${t.label}`} disabled={busy || !name || bad} onClick={() => send(k)}>İlet</button></li>; };
   return <div className="passign"><Where spots={spots} value={to} set={setTo} other={other} setOther={setOther} /><NoteField value={note} set={setNote} />
     {sent && <p className="pok" role="status">✓ {sent}</p>}
@@ -48,7 +50,7 @@ export function Assign({ crew, want, title, task, place, close }: { crew: Crew; 
 export function UnitLine({ u, crew, late }: { u: Unit; crew: Crew; late?: number }) {
   const drill = !!crew.incident.drill, ext = isExt(u), next = drill ? undefined : nextOf(u), set = (state: UnitState, reply?: string) => { const { at: _, ...rest } = u; void crew.record({ kind: "unit", unit: { ...rest, state, ...(reply && { reply }) } }); };
   const need = crew.incident.help.find((h) => h.id === u.id);
-  return <li className="punitl" data-state={u.state}><div><b>{unitName(u)}</b><span>{u.place}: {stateText(u).toLocaleLowerCase("tr")}{u.at && `, ${clock(u.at)}`}</span>{!ext && !u.name && <span>{typeOf(u.type).label}</span>}{u.note && <span>Not: {u.note}</span>}{u.reply && <span>Yanıtı: <b>{u.reply}</b></span>}
+  return <li className="punitl" data-state={u.state}><div><b>{unitName(u)}</b><span>{u.place}: {stateText(u).toLocaleLowerCase("tr")}{u.at && `, ${clock(u.at)}`}</span>{!ext && !u.name && <span>{typeOf(u.type).label}</span>}{answerText(u) && <span>{answerText(u)}</span>}{u.note && <span>Not: {u.note}</span>}{u.reply && <span>Yanıtı: <b>{u.reply}</b></span>}
     {need && active(u) && <strong className="perr">Destek istiyor: {NEED[need.need].toLocaleLowerCase("tr")}</strong>}{late != null && <strong className="perr">{late} dakikadır yanıt yok, yeniden arayın</strong>}</div>
     {!crew.incident.closed && active(u) && <span className="punitl__act">{(u.state === "ready" || u.state === "asked") && !(drill && ext) && <button type="button" className="plink" disabled={crew.busy} onClick={() => set("cancelled")}>{ext ? "Verilemedi" : "Geri çek"}</button>}
       {!drill && !ext && u.state === "asked" && <button type="button" className="plink" disabled={crew.busy} onClick={() => set("cancelled", "Telefonda yapamayacağını söyledi")}>Yapamıyor</button>}
@@ -73,12 +75,12 @@ const FLEET: [string, number][] = [["İş makinesi", 53], ["Yük taşıma aracı
 export function DeptsDialog({ depts, set, jobs, onClose }: { depts: DeptState[]; set: (l: DeptState[]) => void; jobs: Map<Owner, Duty[]>; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null), [error, setError] = useState(false), [busy, setBusy] = useState(false);
   useEffect(() => { box.current?.showModal(); }, []);
-  const save = async (name: Dept, ready: number | null) => { setBusy(true); setError(false); try { set(await deptApi.set({ name, ready, note: depts.find((d) => d.name === name)?.note ?? null })); } catch { setError(true); } setBusy(false); };
+  const save = async (name: Dept, ready: number | null) => { setBusy(true); setError(false); try { set(await deptApi.set({ name, ready })); } catch { setError(true); } setBusy(false); };
   return <dialog ref={box} className="psources pteams" aria-labelledby="tm-h" onClose={onClose} onClick={(e) => { if (e.target === box.current) box.current.close(); }}><div>
     <header><h1 id="tm-h">Birimler ve araçlar</h1><button className="pbtn" onClick={() => box.current?.close()}>Kapat</button></header>
-    <p>Masa işi birime iletir. Hangi ekibin gideceğini birimin koordinatörü seçer ve yanıtlar. Hazır ekip sayısını birim söyler; söylemediyse boş kalır.</p>
+    <p>Masa işi birime iletir. Hangi ekibin gideceğini birimin koordinatörü seçer ve yanıtlar. Durumunu saha ekranından birim yazar; ekip sayısını telefonda söylediyse buradan girebilirsiniz.</p>
     {error && <p className="perr" role="alert">Kaydedilemedi, yeniden deneyin.</p>}
-    <ul className="proute pdepts">{DEPTS.map((n) => { const d = depts.find((x) => x.name === n), l = jobs.get(n) ?? []; return <li key={n}><div><b>{n}</b><span>{UNIT_TYPES.filter((t) => t.owner === n).map((t) => t.label).join("; ")}</span>{l.length > 0 && <span><b>Süren iş:</b> {l.map((j) => j.unit.place).join(", ")}</span>}{d?.at && <span>{dayClock(d.at)} bildirildi{d.note ? `: ${d.note}` : ""}</span>}</div>
+    <ul className="proute pdepts">{DEPTS.map((n) => { const d = depts.find((x) => x.name === n), l = jobs.get(n) ?? []; return <li key={n}><div><b>{n}</b><span>{UNIT_TYPES.filter((t) => t.owner === n).map((t) => t.label).join("; ")}</span>{l.length > 0 && <span><b>Süren iş:</b> {l.map((j) => j.unit.place).join(", ")}</span>}{readyText(d) && <span><b>{readyText(d)}</b></span>}<Has d={d} />{d?.at && <span>{dayClock(d.at)} bildirildi</span>}</div>
       <span className="pask" role="group" aria-label={`${n}, hazır ekip`}><button type="button" aria-label="Azalt" disabled={busy || d?.ready == null} onClick={() => void save(n, d!.ready! > 0 ? d!.ready! - 1 : null)}>−</button><output>{d?.ready ?? "?"}</output><button type="button" aria-label="Artır" disabled={busy || (d?.ready ?? 0) > 98} onClick={() => void save(n, d?.ready == null ? 1 : d.ready + 1)}>+</button></span></li>; })}</ul>
     <section><h2>Belediyenin araç parkı</h2><dl className="pfleet">{FLEET.map(([k, n]) => <div key={k}><dt>{n}</dt><dd>{k}</dd></div>)}</dl>
       <p className="pnote">Fethiye Belediyesi 2025 Faaliyet Raporu. Araçların hangi birimde olduğu raporda yazmıyor. Raporun toplamı 258, satırların toplamı 270.</p></section>

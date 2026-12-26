@@ -2,7 +2,7 @@
 import type { Hood, HoodNeed, Incident, LonLat, Report, ReportKind, Roads } from "./data";
 import { factsOf } from "./quakeLogic";
 import { PHASES, phaseOf } from "./tasks";
-import { NEED, REMIND_MIN, active, isExt, typeOf, unitName, type HelpNeed, type Owner } from "./units";
+import { NEED, REMIND_MIN, RESULT, active, isExt, typeOf, unitName, type HelpNeed, type Owner } from "./units";
 
 /** Bildirimin iletilebileceği belediye işleri ve istenebilecek dış kurum ekipleri. */
 const HELP: Partial<Record<ReportKind, { text: string; own: string[]; ext: string[] }>> = {
@@ -45,6 +45,11 @@ export function alertsOf(i: Incident, tasks: { id: string; state: "ok" | "off" }
     if (!u || !active(u) || i.log.slice(since).some((e) => e.kind === "unit" && !known.has(e.unit!.id) && e.unit!.place === u.place)) continue;
     const at = i.reports.find((r) => r.place === u.place)?.at ?? locate(u.place), text = `${unitName(u)} destek istiyor: ${NEED[h.need].toLocaleLowerCase("tr")}`;
     out.push({ id: `d-${h.id}`, text, place: u.place, act: at && !shore(u.place) ? ["send", { name: u.place, at, ...GIVE[h.need], text }] : ["tab", "ekip"] });
+  }
+  // yarım kalan iş: aynı yere sonradan yeni bir iş yazılınca düşer
+  for (const u of i.units) if (u.state === "done" && u.result && u.result !== "full" && !i.units.some((x) => x.place === u.place && born.get(x.id)! > u.at!)) {
+    const at = i.reports.find((r) => r.place === u.place)?.at ?? locate(u.place), text = `${unitName(u)}: ${RESULT[u.result].toLocaleLowerCase("tr")}${u.reply ? ` (${u.reply})` : ""}`;
+    out.push({ id: `y-${u.id}`, text, place: u.place, act: at && !shore(u.place) ? ["send", { name: u.place, at, own: [u.type], ext: [], text }] : ["tab", "ekip"] });
   }
   for (const k of ORDER.filter((x) => x !== "flooded")) add(k);
   for (const u of i.units) if (u.state === "asked") {

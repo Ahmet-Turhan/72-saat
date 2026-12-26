@@ -35,6 +35,7 @@ TRIES, WINDOW = 5, 60                              # bir telefon dakikada en ço
 GIVE_UP = 30                                       # toplam yanlış deneme buna varınca giriş kapanır
 MAX_PHONES = 50
 COOKIE = "saha"
+ANSWER = ("state", "count", "people", "gear", "leave", "result", "reply")   # işte birimin yazdığı alanlar
 WEB = Path("web/dist")                             # app.py doldurur
 router = APIRouter(prefix="/api/phones", tags=["phones"])
 
@@ -241,8 +242,8 @@ def limited(now: dict, body: incidents.NewEntry) -> incidents.NewEntry:
         role = had["owner"]
         if body.kind == "help":
             return incidents.NewEntry(kind="help", role=role, help=body.help)
-        # iş, yer ve masanın notu yazıldığı gibi kalır: telefon durumu, ekip sayısını ve yanıtı değiştirir
-        return incidents.NewEntry(kind="unit", role=role, unit={**{k: v for k, v in had.items() if k != "at"}, "state": body.unit.state, "count": body.unit.count, "reply": body.unit.reply})
+        # iş, yer ve masanın notu yazıldığı gibi kalır: telefon yalnız birimin yanıtını değiştirir
+        return incidents.NewEntry(kind="unit", role=role, unit={**{k: v for k, v in had.items() if k != "at"}, **{k: getattr(body.unit, k) for k in ANSWER}})
     if body.kind == "report" and body.role != "Nöbetçi görevli" and not body.report.ring and body.report.kind != "unreached" and body.report.id[:2] in ("p-", "f-"):
         # yanlış bildirimi yalnız yazan geri alır
         if not body.report.open and not any(r["id"] == body.report.id and r["role"] == body.role for r in now["reports"]):

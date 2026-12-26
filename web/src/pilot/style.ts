@@ -268,10 +268,10 @@ export function buildStyle(s: MapState): StyleSpecification {
   if (s.wet) sources.wet = { type: "geojson", data: fc([...s.wet.hoods.map((h) => poly(h.rings, { k: "hood", whole: h.whole })), ...s.wet.areas.map((r) => poly([[...r, r[0]]], { k: "area" })), ...s.wet.spots.map((p) => pt(...p, { k: "spot" }))]) };
   if (s.shock?.at) sources.shock = { type: "geojson", data: fc([...s.shock.rings.map((c): GeoJSON.Feature => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: c } })), pt(...s.shock.at, { label: s.shock.label })]) };
   if (s.shock) {
-    const { reports, roads } = s.shock, here = (r: Report) => s.ahead.some((x) => x.at[0] === r.at[0] && x.at[1] === r.at[1]);  // listede numarası olan yer ayrıca işaretlenmez
+    const { reports, roads } = s.shock, own = (r: Report) => r.id === `p-${Math.round(r.at[0] * 1e5)}-${Math.round(r.at[1] * 1e5)}`, here = (r: Report) => s.ahead.some((x) => x.at[0] === r.at[0] && x.at[1] === r.at[1]);  // listede numarası olan yer ayrıca işaretlenmez
     sources.fine = { type: "geojson", data: fc(reports.filter((r) => r.kind === "ok").map((r) => pt(...r.at, {}))) };
     sources.marks = { type: "geojson", cluster: true, clusterRadius: 58, clusterMaxZoom: 14, clusterProperties: Object.fromEntries(MARK_KEYS.map((k) => [`c_${k}`, ["+", ["case", ["==", ["get", "k"], k], 1, 0]]])),
-      data: fc([...reports.filter((r) => r.kind !== "ok" && !r.ring && !(here(r) && r.id.startsWith("p-")) && !(r.kind === "flooded" && r.id.startsWith("p-"))).map((r) => pt(...r.at, { k: r.kind, label: KIND_SHORT[r.kind] ?? "" })),
+      data: fc([...reports.filter((r) => r.kind !== "ok" && !r.ring && !(here(r) && r.id.startsWith("p-")) && !(r.kind === "flooded" && own(r))).map((r) => pt(...r.at, { k: r.kind, label: KIND_SHORT[r.kind] ?? "" })),
         ...roads.map((r) => pt(...r.at, { k: "road", label: `Kapalı: ${r.name ?? "adsız yol"}` }))]) };
   }
   if (s.areas.length) sources.areas = { type: "geojson", data: fc(s.areas.map((a) => pt(a.lon, a.lat, { name: a.name, mark: a.mark ?? (a.own != null ? "own" : "") }))) };

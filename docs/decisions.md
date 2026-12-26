@@ -464,3 +464,16 @@ All desks were walked through at laptop (1366×768) and phone size. Changes:
 - **Lists** start with the district on screen. During a wildfire they are ordered by distance from the fire, otherwise by name.
 - **Marks first:** if a report and a layer mark are at the same spot, the report card opens.
 - **No list for calculated areas** (population density, low coast, soft ground): they are surfaces, not places.
+
+## D-063 Field screen: disaster first, exact place, nothing lost, fuller answers
+- **A neighbourhood head first picks the disaster** (earthquake, wildfire, flood). Two open incidents used to stand one above the other on the same page and could be mixed up. A tsunami warning is still shown before the choice.
+- **Every kind of report has the small map**, including flooding, and a closed road can be pointed at as well. A flood report from a neighbourhood head is therefore a point and no longer colours the whole neighbourhood; the desk can still colour it.
+- **Unsent text stays on the phone** (browser storage, at most three days) and is marked "not sent yet", with a button to send it. It is removed once sent. It is not sent by itself: a half-written sentence could mislead the desk.
+- **Departments describe what they have:** teams, people on duty, when they can leave, vehicles and equipment of that department, shortages, waiting place and a note. When accepting a job they write who goes with what; when finishing, whether it is complete. An unfinished job returns to the "needs attention" list. All numbers start empty. "When can you leave" is the department's own word, not a computed time.
+- **The list of vehicles per department is our proposal**; open sources give only the total fleet of the municipality.
+
+## D-064 The desk opens dark with the satellite picture and remembers
+- Theme, map view and, after a reload or a return from the field screen, the open incident, tab, layers and map position are kept in the browser. A fresh start opens the incident list.
+- The satellite picture comes from the internet. If no tile arrives, the desk changes to the local map and says so; the saved choice stays.
+- Printed forms always use the light drawn map, because a satellite picture is unreadable on paper.
+- The field screen stays light, for reading in sunlight.

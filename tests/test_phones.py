@@ -65,7 +65,8 @@ def test_phone_can_only_do_field_work(desk, session):
     desk.post(url, json={"kind": "report", "report": {"id": "b1", "at": [29.1, 36.6], "place": "Ovacık", "kind": "trapped"}})
     p = phone(session)
     p.post("/api/login", json={"pin": "123456"})
-    r = p.post(url, json={"kind": "unit", "role": "Nöbetçi görevli", "unit": {**unit, "place": "Başka yer", "note": "değişti", "state": "enroute", "count": 2, "reply": "İki ekip"}})
+    r = p.post(url, json={"kind": "unit", "role": "Nöbetçi görevli", "unit": {**unit, "place": "Başka yer", "note": "değişti", "state": "enroute", "count": 2, "people": 5, "result": "part", "reply": "İki ekip"}})
+    assert (r.json()["units"][0]["people"], r.json()["units"][0]["result"]) == (5, "part")
     assert (r.json()["units"][0]["note"], r.json()["units"][0]["count"], r.json()["units"][0]["reply"]) == ("Yolu kapatın", 2, "İki ekip")
     assert (r.status_code, r.json()["units"][0]["place"], r.json()["units"][0]["state"], r.json()["log"][-1]["role"]) == (201, "Kayaköy", "enroute", "Zabıta")
     report = {"id": "p-2908746-3657813", "at": [29.08746, 36.57813], "place": "Kayaköy", "kind": "ok"}

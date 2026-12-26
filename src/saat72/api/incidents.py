@@ -63,6 +63,7 @@ def _no_number(v: str) -> str:
 
 
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), AfterValidator(_no_number)]
+Leave = Literal["now", "half", "later"]            # hemen, yarım saat içinde, daha geç: birimin kendi sözü, hesap değil
 
 
 class _In(BaseModel):
@@ -152,6 +153,10 @@ class Unit(_In):
     state: Literal["asked", "ready", "enroute", "onscene", "done", "cancelled"]
     note: Note | None = None                       # masanın birime yazdığı
     reply: Note | None = None                      # birimin yanıtı: kaç ekip çıktı, neden yapamıyor
+    people: Annotated[int, Field(ge=1, le=999)] | None = None   # kaç kişi çıkıyor
+    gear: Note | None = None                       # yanlarındaki araç ve malzeme
+    leave: Leave | None = None
+    result: Literal["full", "part", "handover"] | None = None   # bitince: tamamı, bir kısmı, başka birim sürdürmeli
     team: int | None = None                        # yalnız eski kayıtlarda dolu: ekipler tek tek tutulurken yazılan numara ve ad
     name: Annotated[str, StringConstraints(max_length=40)] | None = None
 
@@ -199,6 +204,13 @@ class Hood(_In):
     phone: Literal["ok", "bad"] | None = None
     needs: Annotated[list[Literal["medical", "shelter", "food", "machine", "carry", "animal"]], Field(max_length=6)] = []
     note: Note | None = None
+    road_at: Point | None = None                   # yolun kapandığı yer
+
+    @model_validator(mode="after")
+    def _road(self) -> Hood:
+        if self.road_at and self.road != "bad":
+            raise ValueError("only a closed road has a position")
+        return self
 
 
 class Seen(_In):
