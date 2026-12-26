@@ -26,7 +26,7 @@ from pydantic import (
     model_validator,
 )
 
-from saat72.api import quake, weather
+from saat72.api import drill, quake, weather
 
 DB = Path(os.environ.get("SAAT72_DB", Path(__file__).resolve().parents[3] / "data/pilot/kayitlar.db"))
 BBOX = (27.0, 36.2, 30.0, 37.7)                    # Muğla ve çevresi
@@ -182,7 +182,7 @@ def _crosses(ring: list[Point]) -> bool:
 
 class NewEntry(_In):
     """Günlüğe eklenebilen kayıtlar: rüzgâr, yangın sınırı, yol kapatma/açma, plan onayı, ekip/araç, görev durumu, kapatma."""
-    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report", "shore"]
+    kind: Literal["wind", "perimeter", "road", "plan", "unit", "task", "close", "quake", "report", "shore", "drill"]
     role: Role = "Nöbetçi görevli"
     wind: Wind | Literal["forecast"] | None = None
     ring: Annotated[list[Point], Field(min_length=3, max_length=200)] | None = None
@@ -192,13 +192,14 @@ class NewEntry(_In):
     quake: ManualQuake | ListedQuake | None = None
     report: Report | None = None
     shore: Literal["warning", "none"] | None = None   # AFAD ya da Kandilli'nin tsunami uyarısı; kalkınca "none"
+    drill: Literal["pause", "resume"] | None = None   # zamana karşı tatbikatın saati
     items: Annotated[list[PlanItem], Field(max_length=30)] | None = None
 
     @model_validator(mode="after")
     def _payload(self) -> NewEntry:
         if self.kind == "plan" and not any(i.state == "ok" for i in self.items or []):
             raise ValueError("a plan needs at least one approved task")
-        if self.kind in ("road", "unit", "task", "quake", "report", "shore") and getattr(self, self.kind) is None:
+        if self.kind in ("road", "unit", "task", "quake", "report", "shore", "drill") and getattr(self, self.kind) is None:
             raise ValueError(f"{self.kind} is missing")
         if self.kind == "perimeter" and self.ring and _crosses(self.ring):
             raise ValueError("perimeter crosses itself")
@@ -216,21 +217,44 @@ def _db() -> Iterator[sqlite3.Connection]:
             yield con
 
 
+def _clock() -> datetime:
+    return datetime.now(UTC)
+
+
 def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return _clock().isoformat(timespec="seconds")
 
 
-def _add(con: sqlite3.Connection, iid: int, role: str, kind: str, data: dict) -> None:
+def _add(con: sqlite3.Connection, iid: int, role: str, kind: str, data: dict, at: str | None = None) -> None:
     con.execute("INSERT INTO log(incident_id, at, role, kind, data) VALUES (?,?,?,?,?)",
-                (iid, _now(), role, kind, json.dumps(data, ensure_ascii=False)))
+                (iid, at or _now(), role, kind, json.dumps(data, ensure_ascii=False)))
+
+
+def _log(con: sqlite3.Connection, iid: int) -> list[dict]:
+    return [{"at": r["at"], "role": r["role"], "identity_verified": bool(r["identity_verified"]), "kind": r["kind"],
+             **json.loads(r["data"])} for r in con.execute("SELECT * FROM log WHERE incident_id = ? ORDER BY id", (iid,))]
+
+
+def _sync(con: sqlite3.Connection, iid: int) -> None:
+    """Zamana karşı tatbikatta şimdiye kadar olması gerekenleri günlüğe yazar."""
+    first = con.execute("SELECT data FROM log WHERE incident_id = ? ORDER BY id LIMIT 1", (iid,)).fetchone()
+    if first is None or "drill" not in json.loads(first["data"]) or con.execute("SELECT 1 FROM log WHERE incident_id = ? AND kind = 'close'", (iid,)).fetchone():
+        return
+    teams = con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team'").fetchone()
+    bases = {r["id"]: (r["lon"], r["lat"]) for r in con.execute("SELECT id, lon, lat FROM team")} if teams else {}
+    if not drill.advance(_log(con, iid), bases, _clock()):
+        return
+    if not con.in_transaction:                     # iki ekran aynı anda sorarsa olay iki kez yazılmasın
+        con.execute("BEGIN IMMEDIATE")
+    for e in drill.advance(_log(con, iid), bases, _clock()):
+        _add(con, iid, e["role"], e["kind"], {k: v for k, v in e.items() if k not in ("at", "role", "kind", "identity_verified")}, e["at"])
 
 
 def _read(con: sqlite3.Connection, iid: int) -> dict:
     row = con.execute("SELECT * FROM incident WHERE id = ?", (iid,)).fetchone()
     if row is None:
         raise HTTPException(404, "unknown incident")
-    log = [{"at": r["at"], "role": r["role"], "identity_verified": bool(r["identity_verified"]), "kind": r["kind"],
-            **json.loads(r["data"])} for r in con.execute("SELECT * FROM log WHERE incident_id = ? ORDER BY id", (iid,))]
+    log = _log(con, iid)
     last = lambda *kinds: next((e for e in reversed(log) if e["kind"] in kinds), None)
     roads = {e["road"]["id"]: e["road"] for e in log if e["kind"] == "road"}
     newest = lambda kind: {e[kind]["id"]: {"at": e["at"], **e[kind]} for e in log if e["kind"] == kind}
@@ -241,7 +265,7 @@ def _read(con: sqlite3.Connection, iid: int) -> dict:
     return {**row, "wind": last("open", "wind")["wind"], "quake": q and q["quake"], "district": start.get("district"), "parent": start.get("parent"),
             "reports": [r for r in newest("report").values() if r["open"]], "ring": (last("perimeter") or {}).get("ring"),
             "roads": [r for r in roads.values() if r["closed"]], "plan": last("plan"), "units": list(newest("unit").values()),
-            "progress": newest("task"), "shore": (e := last("shore")) and {"state": e["shore"], "at": e["at"]}, "closed": last("close") is not None, "log": log}
+            "progress": newest("task"), "shore": (e := last("shore")) and {"state": e["shore"], "at": e["at"]}, "closed": last("close") is not None, "drill": drill.view(log, _clock()), "log": log}
 
 
 def busy_team(con: sqlite3.Connection, team: int, but: tuple[int, str] | None = None) -> bool:
@@ -294,12 +318,16 @@ def _quake_of(q: ManualQuake | ListedQuake) -> dict:
 @router.get("")
 def list_incidents() -> list[dict]:
     with _db() as con:
-        return [_read(con, r["id"]) for r in con.execute("SELECT id FROM incident ORDER BY id DESC LIMIT 50").fetchall()]
+        ids = [r["id"] for r in con.execute("SELECT id FROM incident ORDER BY id DESC LIMIT 50").fetchall()]
+        for iid in ids:
+            _sync(con, iid)
+        return [_read(con, iid) for iid in ids]
 
 
 @router.get("/{iid}")
 def get_incident(iid: int) -> dict:
     with _db() as con:
+        _sync(con, iid)
         return _read(con, iid)
 
 
@@ -322,6 +350,25 @@ def open_incident(body: NewIncident) -> dict:
         return _read(con, iid)
 
 
+class NewDrill(_In):
+    scenario: Literal["deprem", "sel"]
+
+
+@router.post("/drill", status_code=201)
+def open_drill(body: NewDrill) -> dict:
+    """Zamana karşı tatbikatı başlatır: olaylar kayıt okundukça sırayla gelir (drill.py)."""
+    s = drill.SCENARIOS[body.scenario]
+    data = {"wind": None, "district": s.district, "drill": body.scenario}
+    if s.quake:
+        data["quake"] = _quake_of(ListedQuake(event=s.quake))
+    lon, lat = (data["quake"]["lon"], data["quake"]["lat"]) if s.quake else s.at
+    with _db() as con:
+        iid = con.execute("INSERT INTO incident(hazard, mode, lon, lat, started_at, created_at) VALUES (?,'drill',?,?,?,?)",
+                          (s.hazard, lon, lat, _now(), _now())).lastrowid
+        _add(con, iid, "Nöbetçi görevli", "open", data)
+        return _read(con, iid)
+
+
 @router.post("/{iid}/log", status_code=201)
 def add_entry(iid: int, body: NewEntry) -> dict:
     wind = shock = None
@@ -332,16 +379,20 @@ def add_entry(iid: int, body: NewEntry) -> dict:
         wind = _wind_of(body.wind, i["lon"], i["lat"])
     with _db() as con:
         con.execute("BEGIN IMMEDIATE")             # aynı anda iki masadan yazılırsa kapanmış olaya kayıt düşmesin
+        _sync(con, iid)
         now = _read(con, iid)
         if now["closed"]:
             raise HTTPException(409, "incident is closed")
+        game = now["drill"]
+        if (body.kind == "drill" and (game is None or game["paused"] == (body.drill == "pause"))) or (game and game["paused"] and body.kind not in ("drill", "close")):
+            raise HTTPException(409, "drill clock does not allow this entry")
         special = set().union(*ONLY.values())
         if (body.kind in special - ONLY[now["hazard"]]) or (body.kind == "report" and body.report.kind not in REPORTS[now["hazard"]]):
             raise HTTPException(409, "entry does not fit this kind of incident")
         if body.task and body.task.id not in {i["id"] for i in (now["plan"] or {}).get("items", []) if i["state"] == "ok"}:
             raise HTTPException(409, "task is not in the approved plan")
         unit = body.unit and {**body.unit.model_dump(), "name": _team_name(con, iid, body.unit, next((u for u in now["units"] if u["id"] == body.unit.id), None))}
-        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "shore": {"shore": body.shore}, "close": {}, "perimeter": {"ring": body.ring},
+        data = {"wind": {"wind": wind}, "quake": {"quake": shock}, "report": {"report": body.report.model_dump() if body.report else None}, "shore": {"shore": body.shore}, "drill": {"drill": body.drill}, "close": {}, "perimeter": {"ring": body.ring},
                 "road": {"road": body.road.model_dump() if body.road else None},
                 "plan": {"items": [i.model_dump() for i in body.items or []]},
                 "unit": {"unit": unit}, "task": {"task": body.task.model_dump() if body.task else None}}[body.kind]

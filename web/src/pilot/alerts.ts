@@ -35,6 +35,7 @@ export function alertsOf(i: Incident, tasks: { id: string; state: "ok" | "off" }
     const h = HELP[k]!;
     for (const r of i.reports) if (r.kind === k && !helped.has(r.place) && !seen.has(k + r.place)) {
       seen.add(k + r.place);
+      if (shore(r.place)) { out.push({ id: r.id, text: `${h.text}: uyarı kalkana kadar ekip göndermeyin`, place: `${r.place}, alçak kıyı` }); continue; }
       out.push({ id: r.id, text: h.text, place: r.place, act: ["send", { name: r.place, at: r.at, own: h.own, ext: h.ext, text: h.text }] });
     }
   }

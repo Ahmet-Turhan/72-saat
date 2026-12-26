@@ -18,7 +18,7 @@ export type WindIn = { from_deg: number; kmh: number } | "forecast" | null;
 export interface Forecast { provider: string; fetched_at: string; now: Wind & { valid_at: string }; hours: (Wind & { valid_at: string })[] }
 export interface Road { id: string; at: LonLat; name: string | null; closed: boolean }
 export interface PlanItem { id: string; title: string; who: Owner; state: "ok" | "off"; edited: boolean }
-export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report" | "shore"; shore?: "warning" | "none"; quake?: Quake; report?: Report; district?: string; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
+export interface LogEntry { at: string; role: string; identity_verified: boolean; kind: "open" | "wind" | "perimeter" | "road" | "plan" | "unit" | "task" | "close" | "quake" | "report" | "shore" | "drill"; drill?: string; sim?: string; shore?: "warning" | "none"; quake?: Quake; report?: Report; district?: string; unit?: Unit; task?: { id: string; state: "todo" | "doing" | "done" }; wind?: Wind | null; ring?: LonLat[] | null; road?: Road; items?: PlanItem[] }
 /** Deprem: değerler AFAD/USGS listesinden ya da elle. Derinlik bilinmiyorsa null. */
 export interface Quake { lon: number; lat: number; mag: number; depth_km: number | null; source: string; place?: string; at?: string | null }
 export interface QuakeEvent { id: string; provider: string; at: string; mag: number; depth_km: number | null; lon: number; lat: number; place: string }
@@ -28,7 +28,13 @@ export interface Rain { provider: string; fetched_at: string; hours: { valid_at:
 /** Saha bildirimi. "p-" ile başlayan kimlik yerleşimin durumudur, diğerleri haritadaki işaretlerdir. */
 export interface Report { id: string; at: LonLat; place: string; kind: ReportKind; open: boolean; ring?: LonLat[] | null }
 export interface OwnArea { id: number; name: string; lon: number; lat: number }
+export type DrillKey = "deprem" | "sel";
+export interface CardPart { label: string; who: string | null; seconds: number | null; state: "ok" | "late" | "miss" | "open" }
+export interface CardRow { id: string; title: string; state: "ok" | "late" | "miss" | "open"; parts: CardPart[]; tip: string }
+/** Zamana karşı tatbikat (sunucu: drill.py). `news`: gelen olaylar; `card`: bitince karne. */
+export interface Drill { scenario: DrillKey; title: string; total: number; target: number; elapsed: number; paused: boolean; news: { id: string; text: string; seconds: number; at: LonLat | null }[]; card: CardRow[] | null }
 export interface Incident {
+  drill: Drill | null;
   hazard: "wildfire" | "earthquake" | "flood"; quake: Quake | null; district: string | null; parent: number | null; reports: Report[];
   shore: { state: "warning" | "none"; at: string } | null;  // resmî tsunami uyarısı; boş: henüz sorulmadı
   id: number; mode: "drill"; lon: number; lat: number; started_at: string; created_at: string;
@@ -37,7 +43,7 @@ export interface Incident {
 }
 
 /** Günlüğe eklenen kayıt. */
-export type Entry = { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" } | { kind: "quake"; quake: QuakeIn } | { kind: "report"; report: Report } | { kind: "shore"; shore: "warning" | "none" };
+export type Entry = { kind: "wind"; wind: WindIn } | { kind: "perimeter"; ring: LonLat[] | null } | { kind: "road"; road: Road } | { kind: "plan"; items: PlanItem[] } | { kind: "unit"; unit: Unit } | { kind: "task"; task: { id: string; state: "todo" | "doing" | "done" } } | { kind: "close" } | { kind: "quake"; quake: QuakeIn } | { kind: "report"; report: Report } | { kind: "shore"; shore: "warning" | "none" } | { kind: "drill"; drill: "pause" | "resume" };
 
 async function call<T>(url: string, body?: object, method = body ? "POST" : "GET"): Promise<T> {
   const r = await fetch(url, body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method });
@@ -105,6 +111,8 @@ export const roadName = (e: Exit) => e.road?.name ?? "adı haritada yok";
 export const loadInfo = () => call<MapInfo>("/pilot/harita.json");
 export const api = {
   list: () => call<Incident[]>("/api/incidents"),
+  get: (id: number) => call<Incident>(`/api/incidents/${id}`),
+  drill: (scenario: DrillKey) => call<Incident>("/api/incidents/drill", { scenario }),
   open: (b: { mode: "drill"; started_at: string } & ({ lon: number; lat: number; wind: WindIn; parent?: number } | { hazard: "earthquake"; quake: QuakeIn; district: string } | { hazard: "earthquake"; lon: number; lat: number; district: string } | { hazard: "flood"; lon: number; lat: number; district: string })) => call<Incident>("/api/incidents", b),
   add: (id: number, b: Entry) => call<Incident>(`/api/incidents/${id}/log`, b),
   access: (id: number) => call<Access>(`/api/incidents/${id}/access`),

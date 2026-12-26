@@ -390,3 +390,12 @@ All desks were walked through at laptop (1366×768) and phone size. Changes:
 - **Outside agencies are requested, not assigned.** Ambulance, fire service, AFAD and forestry units have no register here, only a count and an answer.
 - **During a tsunami warning** places outside the low coast are proposed first, choosing a place on the low coast shows a warning, and a team already sent there appears in the summary. It is a warning, not a block, because these settlements also have ground above the low coast.
 - **Summary before details.** Four counts and at most three rows that need attention, derived only from what is recorded: reports without a team, requests unanswered for 10 minutes, places cut off by road, first tasks not started. Background information about the district moved to the end of the screen, closed.
+
+## D-052 Timed drill with a report card
+- **The server owns the clock, without a timer.** Whenever a record is read, everything that should have happened by then is written to the log with the time it was due. A reload, a closed tab or two open screens give the same drill, and the rules are tested with a fake clock.
+- **Compressed, and said so.** Reports that would spread over hours arrive in ten minutes. Teams leave, arrive and finish by fixed rules (a farther team arrives later) so that the few loaders run out and must be chosen. These are not travel time estimates, and the source window says it.
+- **No single score.** The card lists each report with the time until a municipal team and an outside agency were recorded, and a sentence on what to do better. "In time" is two minutes, chosen for the drill, not an official limit. Work whose time had not run out when the drill was ended early is not counted.
+- **The low coast is part of the lesson.** One fire is reported on the low coast during the tsunami warning. The time for the municipal team starts when the warning is lifted; sending one earlier is listed as a mistake. The summary, in every incident, no longer offers to send a team there while a warning is on.
+- **Collapses are reports, not a forecast.** The three collapses of the earthquake scenario name a place in the way a call would. No number of damaged buildings is shown.
+- **Pausing** stops the clock and blocks entries. Leaving for the incident list pauses the drill.
+- **Wildfire has no timed drill yet:** its events would need a fire that grows over time, and the spread model has not passed its test.

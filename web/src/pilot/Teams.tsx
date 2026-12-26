@@ -46,11 +46,11 @@ export function Assign({ crew, want, title, task, place, close }: { crew: Crew; 
     <button type="button" className="pbtn pbtn--s" onClick={close}>Tamam</button></div>;
 }
 
-/** Görevdeki ekip: durumu ve sıradaki adım. */
+/** Görevdeki ekip: durumu ve sıradaki adım. Zamana karşı tatbikatta ekipler kendiliğinden ilerler, düğme gösterilmez. */
 export function UnitLine({ u, crew, late }: { u: Unit; crew: Crew; late?: number }) {
-  const next = NEXT[u.state], set = (state: UnitState) => { const { at: _, ...rest } = u; void crew.record({ kind: "unit", unit: { ...rest, state } }); };
+  const drill = !!crew.incident.drill, next = drill ? undefined : NEXT[u.state], set = (state: UnitState) => { const { at: _, ...rest } = u; void crew.record({ kind: "unit", unit: { ...rest, state } }); };
   return <li className="punitl" data-state={u.state}><div><b>{unitName(u)}</b><span>{u.place}: {STATE[u.state].toLocaleLowerCase("tr")}{u.at && `, ${clock(u.at)}`}</span>{late != null && <strong className="perr">{late} dakikadır yanıt yok, yeniden arayın</strong>}</div>
-    {!crew.incident.closed && active(u) && <span className="punitl__act">{(u.state === "asked" || u.state === "ready") && <button type="button" className="plink" disabled={crew.busy} onClick={() => set("cancelled")}>{u.state === "asked" ? "Verilemedi" : "İptal"}</button>}
+    {!crew.incident.closed && active(u) && <span className="punitl__act">{(u.state === "ready" || (u.state === "asked" && !drill)) && <button type="button" className="plink" disabled={crew.busy} onClick={() => set("cancelled")}>{u.state === "asked" ? "Verilemedi" : "İptal"}</button>}
       {next && <button type="button" className="pbtn pbtn--s" disabled={crew.busy} onClick={() => set(next[1])}>{next[0]}</button>}</span>}</li>;
 }
 
