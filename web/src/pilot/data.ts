@@ -107,7 +107,9 @@ export const areaApi = {
 /** Hazırlık ekranındaki eksiğin durumu (sunucu: gaps.py). */
 export interface GapState { key: string; state: "open" | "plan" | "done"; note: string | null; at: string }
 export const gapApi = { list: () => call<GapState[]>("/api/gaps"), set: (g: Omit<GapState, "at">) => call<GapState[]>("/api/gaps", g, "PUT") };
-export const deptApi = { list: () => call<DeptState[]>("/api/depts"), set: (d: Partial<Omit<DeptState, "at">> & Pick<DeptState, "name">) => call<DeptState[]>("/api/depts", d, "PUT") };
+/** Yeniden başlatılmamış eski sunucu yeni alanları göndermez: boş sayılır. */
+const full = (l: DeptState[]) => l.map((d) => ({ ...d, stock: d.stock ?? {}, lacks: d.lacks ?? [], staff: d.staff ?? null, leave: d.leave ?? null, base: d.base ?? null }));
+export const deptApi = { list: () => call<DeptState[]>("/api/depts").then(full), set: (d: Partial<Omit<DeptState, "at">> & Pick<DeptState, "name">) => call<DeptState[]>("/api/depts", d, "PUT").then(full) };
 export const waterApi = {
   list: () => call<OwnWater[]>("/api/water"),
   add: (w: Omit<OwnWater, "id">) => call<OwnWater[]>("/api/water", w),
